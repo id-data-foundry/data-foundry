@@ -221,6 +221,14 @@ public class FormDSController extends AbstractDSController {
 			        "Dataset is closed (adjust start and end dates to open).");
 		}
 
+		if (!isValidFormTokenForDataset(ds, invite_token)) {
+			logger.warn("Form token does not match dataset configuration for dataset " + id);
+			return redirect(controllers.routes.HomeController.index()).addingToSession(request, "error",
+			        "Form token is not recognized.");
+		}
+
+
+
 		// make sure the text is available for rendering
 		if (ds.getConfiguration().get(FORM_HTML_TEXT) == null) {
 			// render again?
@@ -273,6 +281,13 @@ public class FormDSController extends AbstractDSController {
 			return redirect(controllers.routes.DatasetsController.view(ds.getId())).addingToSession(request, "error",
 			        "Dataset is closed (adjust start and end dates to open).");
 		}
+
+		if (!isValidFormTokenForDataset(ds, invite_token)) {
+			logger.warn("Form token does not match dataset configuration for dataset " + id);
+			return redirect(controllers.routes.HomeController.index()).addingToSession(request, "error",
+			        "Form token is not recognized.");
+		}
+
 
 		Map<String, String[]> df = request.body().asFormUrlEncoded();
 		if (df == null) {
@@ -408,7 +423,7 @@ public class FormDSController extends AbstractDSController {
 	private Source<ByteString, ?> internalExport(Dataset ds, long limit, long start, long end) {
 		FormDS fmsc = (FormDS) datasetConnector.getDatasetDS(ds);
 		return createStream().mapMaterializedValue(sourceActor -> {
-			CompletableFuture.runAsync(() -> fmsc.exportProjected(sourceActor, limit, start, end), dbExecutor());
+			CompletableFuture.runAsync(() -> fmsc.exportProjected(sourceActor, limit, start, end));
 			return sourceActor;
 		});
 	}
@@ -422,7 +437,7 @@ public class FormDSController extends AbstractDSController {
 	private Source<ByteString, ?> internalExportRaw(Dataset ds, long limit, long start, long end) {
 		FormDS fmsc = (FormDS) datasetConnector.getDatasetDS(ds);
 		return createStream().mapMaterializedValue(sourceActor -> {
-			CompletableFuture.runAsync(() -> fmsc.export(sourceActor, limit, start, end), dbExecutor());
+			CompletableFuture.runAsync(() -> fmsc.export(sourceActor, limit, start, end));
 			return sourceActor;
 		});
 	}
@@ -432,6 +447,18 @@ public class FormDSController extends AbstractDSController {
 	public String getParticipantViewLink(Dataset ds, String host) {
 		return controllers.api.routes.FormDSController
 		        .recordForm(ds.getId(), tokenResolverUtil.getDatasetToken(ds.getId())).absoluteURL(true, host);
+	}
+
+	private boolean isValidFormTokenForDataset(Dataset ds, String invite_token) {
+		if (ds == null || invite_token == null || invite_token.isEmpty()) {
+			return false;
+		}
+		String configuredToken = ds.configuration(Dataset.API_TOKEN, "");
+		String publicToken = ds.configuration(Dataset.PUBLIC_ACCESS_TOKEN, "");
+		String expectedDatasetToken = tokenResolverUtil.getDatasetToken(ds.getId());
+		return (!configuredToken.isEmpty() && tokenResolverUtil.isTokenMatch(invite_token, configuredToken))
+				|| (!publicToken.isEmpty() && tokenResolverUtil.isTokenMatch(invite_token, publicToken))
+				|| tokenResolverUtil.isTokenMatch(invite_token, expectedDatasetToken);
 	}
 
 	/**

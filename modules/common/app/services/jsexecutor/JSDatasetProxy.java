@@ -150,7 +150,8 @@ public class JSDatasetProxy {
 			break;
 		}
 
-		return datasetConnector.getDatasetDS(dataset).retrieveProjected(cluster, limit, start, end);
+		Cluster filterCluster = cluster.isFilterable() ? cluster : null;
+		return datasetConnector.getDatasetDS(dataset).retrieveProjected(filterCluster, limit, start, end);
 	}
 
 	/**

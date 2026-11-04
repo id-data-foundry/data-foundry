@@ -721,7 +721,8 @@ public class DatasetApiController extends AbstractApiController {
 		}
 
 		// download the internal version here with filtering by cluster
-		return datasetsController.downloadInternal(request, id, ds, cluster, limit, start, end);
+		return datasetsController.downloadInternal(request, id, ds, cluster.isFilterable() ? cluster : null, limit,
+				start, end);
 	}
 
 	/**
@@ -792,8 +793,9 @@ public class DatasetApiController extends AbstractApiController {
 			}
 		}
 
+		final Cluster filterCluster = cluster.isFilterable() ? cluster : null;
 		return CompletableFuture.supplyAsync(() -> {
-			return datasetsController.downloadJsonCluster(request, id, cluster, limit, start, end);
+			return datasetsController.downloadJsonCluster(request, id, filterCluster, limit, start, end);
 		}, dbExecutor());
 	}
 

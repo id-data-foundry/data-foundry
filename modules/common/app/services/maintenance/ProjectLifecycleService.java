@@ -7,6 +7,7 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedList;
 import java.util.List;
@@ -37,7 +38,10 @@ import models.ds.LinkedDS;
 import models.ds.MediaDS;
 import models.ds.MovementDS;
 import models.sr.Cluster;
+import models.sr.Participant;
+import models.sr.ParticipationStatus;
 import models.sr.TelegramSession;
+import models.vm.TimedMedia;
 import play.Logger;
 import play.cache.SyncCacheApi;
 import play.libs.Files;
@@ -232,6 +236,11 @@ public class ProjectLifecycleService implements ScheduledService {
 
 		// export all project data
 		TemporaryFile tf = exportProject(request, p);
+		if (tf == null || !tf.path().toFile().exists() || tf.path().toFile().length() == 0) {
+			logger.error("Project export failed or produced an empty file for project (" + p.getId()
+					+ "). Aborting freeze to prevent data loss.");
+			return;
+		}
 		logger.info("  Exported project data");
 
 		// delete all files in complete and derivative datasets & then drop all dataset tables
@@ -379,9 +388,19 @@ public class ProjectLifecycleService implements ScheduledService {
 			});
 			AssetsHelper.zipString(zipOut, zipFileName + "/logbook.csv", logbook.toString());
 
-			// write datasets and dataset files
-			Cluster cluster = new Cluster("data");
-			cluster.setId(-1l);
+			// write datasets and dataset files (cluster with non-declined participants; null if project has no participants)
+			Cluster cluster = null;
+			List<Participant> activeParticipants = null;
+			if (project.getParticipants() != null && !project.getParticipants().isEmpty()) {
+				cluster = new Cluster("data");
+				activeParticipants = new ArrayList<>();
+				for (Participant p : project.getParticipants()) {
+					if (p.getStatus() != ParticipationStatus.DECLINE) {
+						cluster.add(p);
+						activeParticipants.add(p);
+					}
+				}
+			}
 
 			int datasetIndex = 0;
 			for (Dataset ds : datasetsToExport) {
@@ -399,7 +418,7 @@ public class ProjectLifecycleService implements ScheduledService {
 				try (FileWriter fw = new FileWriter(tempFileJSON.path().toFile());) {
 					datasetConnector.getDatasetDS(ds).exportProjectedToFile(fw, cluster, -1l, -1l, -1l);
 				} catch (Exception e) {
-					// do nothing
+					logger.error("Error exporting dataset " + ds.getName() + " to JSON during project export", e);
 				}
 				AssetsHelper.zipFile(zipOut, pathPrefix + ".json", tempFileJSON.path().toFile());
 				tempFileJSON.path().toFile().delete();
@@ -408,7 +427,7 @@ public class ProjectLifecycleService implements ScheduledService {
 				try (FileWriter fw = new FileWriter(tempFileCSV.path().toFile());) {
 					datasetConnector.getDatasetDS(ds).exportToFile(fw, cluster, -1l, -1l, -1l);
 				} catch (Exception e) {
-					// do nothing
+					logger.error("Error exporting dataset " + ds.getName() + " to CSV during project export", e);
 				}
 				AssetsHelper.zipFile(zipOut, pathPrefix + ".csv", tempFileCSV.path().toFile());
 				tempFileCSV.path().toFile().delete();
@@ -416,25 +435,37 @@ public class ProjectLifecycleService implements ScheduledService {
 				switch (ds.getDsType()) {
 				case COMPLETE:
 					final CompleteDS cds = datasetConnector.getTypedDatasetDS(ds);
-					cds.getFiles().stream().forEach(tm -> {
+					final List<TimedMedia> cdsFiles = activeParticipants != null
+							? cds.getFiles().stream().filter(tm -> tm.participant == null || tm.participant.getStatus() != ParticipationStatus.DECLINE).collect(Collectors.toList())
+							: cds.getFiles();
+					cdsFiles.stream().forEach(tm -> {
 						AssetsHelper.zipFile(zipOut, pathPrefix + "/" + tm.link, cds.getFile(tm.id));
 					});
 					break;
 				case MEDIA:
 					final MediaDS mds = datasetConnector.getTypedDatasetDS(ds);
-					mds.getFiles().stream().forEach(tm -> {
+					final List<TimedMedia> mdsFiles = activeParticipants != null
+							? mds.getFiles(activeParticipants)
+							: mds.getFiles();
+					mdsFiles.stream().forEach(tm -> {
 						AssetsHelper.zipFile(zipOut, pathPrefix + "/" + tm.link, mds.getFile(tm.id));
 					});
 					break;
 				case MOVEMENT:
 					final MovementDS mvds = datasetConnector.getTypedDatasetDS(ds);
-					mvds.getFiles().stream().forEach(tm -> {
+					final List<TimedMedia> mvdsFiles = activeParticipants != null
+							? mvds.getFiles(activeParticipants)
+							: mvds.getFiles();
+					mvdsFiles.stream().forEach(tm -> {
 						AssetsHelper.zipFile(zipOut, pathPrefix + "/" + tm.link, mvds.getFile(tm.id));
 					});
 					break;
 				case ES:
 					final ExpSamplingDS esds = datasetConnector.getTypedDatasetDS(ds);
-					esds.getFiles().stream().forEach(tm -> {
+					final List<TimedMedia> esdsFiles = activeParticipants != null
+							? esds.getFiles(activeParticipants)
+							: esds.getFiles();
+					esdsFiles.stream().forEach(tm -> {
 						AssetsHelper.zipFile(zipOut, pathPrefix + "/" + tm.link, esds.getFile(tm.link));
 					});
 					break;

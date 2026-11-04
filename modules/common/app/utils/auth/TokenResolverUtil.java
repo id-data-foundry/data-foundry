@@ -468,6 +468,12 @@ public class TokenResolverUtil {
 			}
 			long expectedCreationMs = participant.getCreation().getTime();
 			if (Math.abs(thirdId - expectedCreationMs) >= 1000L) {
+				// DF-108 dual-read compatibility path:
+				// V2 tokens minted before creation-timestamp binding used randomNumberGenerator.nextInt()
+				// where thirdId <= Integer.MAX_VALUE. Accept these tokens and validate against participant's creation timestamp.
+				if (thirdId <= Integer.MAX_VALUE) {
+					return isTimestampValid(expectedCreationMs);
+				}
 				return false;
 			}
 			return isTimestampValid(thirdId);

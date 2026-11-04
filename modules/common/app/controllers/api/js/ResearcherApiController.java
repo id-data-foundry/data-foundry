@@ -110,7 +110,8 @@ public class ResearcherApiController extends AbstractApiController {
 			break;
 		}
 
-		return datasetsController.downloadInternal(request, id, dataset, cluster, limit, start, end);
+		Cluster filterCluster = cluster.isFilterable() ? cluster : null;
+		return datasetsController.downloadInternal(request, id, dataset, filterCluster, limit, start, end);
 	}
 
 	public CompletionStage<Result> getDataJson(Request request, long id, String filterId, long limit, long start,
@@ -161,8 +162,9 @@ public class ResearcherApiController extends AbstractApiController {
 			break;
 		}
 
+		Cluster filterCluster = cluster.isFilterable() ? cluster : null;
 		return CompletableFuture.supplyAsync(() -> {
-			return datasetsController.downloadJsonCluster(request, id, cluster, limit, start, end);
+			return datasetsController.downloadJsonCluster(request, id, filterCluster, limit, start, end);
 		}, dbExecutor());
 	}
 

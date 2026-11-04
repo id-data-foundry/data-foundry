@@ -367,7 +367,8 @@ public class TokenResolverUtilBackwardsCompatibilityTest {
 	}
 
 	@Test
-	public void testLegacyTokenFallbackWithoutProjectKeyPrefix() {
+	public void testLegacyTokenFallbackResolvesDatasetId() {
+		// Legacy tokens decrypt and resolve dataset ID for URL routing
 		// Exact token from user request: QWw4bDRpOEV6Y3RaQTBtUlY1UXAzZz09
 		// It outer-decodes to Al8l4i8EzctZA0mRV5Qp3g== and decrypts to "15:-:87346929" under key "_dataset"
 		String exactUserToken = "QWw4bDRpOEV6Y3RaQTBtUlY1UXAzZz09";
@@ -463,6 +464,32 @@ public class TokenResolverUtilBackwardsCompatibilityTest {
 		String forgedReviewToken = tokenResolverUtil.base64Encode(SymEncryption.getToken(99L, 321L, "_reviewer"));
 		assertEquals(Long.valueOf(-1L), tokenResolverUtil.getProjectIdFromReviewToken(forgedReviewToken));
 		assertEquals(Long.valueOf(-1L), tokenResolverUtil.getReviewerIdFromReviewToken(forgedReviewToken));
+
+		// Forging dataset token using unauthenticated static suffix "_dataset" does NOT match the dataset secret
+		String forgedDsLegacy = tokenResolverUtil.base64Encode(generateLegacyToken("15:-:0", "_dataset"));
+		String forgedDsV2 = tokenResolverUtil.base64Encode(SymEncryption.getToken(15L, "-:0", "_dataset"));
+		// Token may resolve dataset ID 15 for routing, but must fail caller token authentication against stored secret
+		assertFalse(tokenResolverUtil.isTokenMatch(forgedDsLegacy, "legitimate_configured_api_token"));
+		assertFalse(tokenResolverUtil.isTokenMatch(forgedDsV2, "legitimate_configured_api_token"));
+	}
+
+	@Test
+	public void testDualReadParticipationTokenWithRandomThirdId() {
+		models.Project project = new models.Project();
+		project.setId(42L);
+
+		models.sr.Participant participant = new models.sr.Participant("p777");
+		participant.setId(777L);
+		participant.setProject(project);
+		long creationMs = System.currentTimeMillis() - 60_000L;
+		participant.setCreation(new java.util.Date(creationMs));
+
+		// V2 token minted with random 3rd ID (<= Integer.MAX_VALUE), representing pre-Nov-1 tokens
+		long randomThirdId = 12345678L;
+		String oldV2Token = tokenResolverUtil.base64Encode(
+				SymEncryption.getTokenWithThirdId(42L, 777L, randomThirdId, participationKey));
+		assertTrue("Dual-read path must accept v2 tokens minted with random 3rd integer component",
+				tokenResolverUtil.isValidParticipationToken(oldV2Token, participant));
 	}
 
 	@Test
@@ -481,10 +508,10 @@ public class TokenResolverUtilBackwardsCompatibilityTest {
 		assertTrue("Valid participation token must pass verification",
 				tokenResolverUtil.isValidParticipationToken(validToken, participant));
 
-		// 2. Forged v2 token with random 32-bit int 3rd component must be rejected
-		String forgedRandom3rd = tokenResolverUtil.base64Encode(SymEncryption.getToken(42L, 777L, participationKey));
-		assertFalse("Token with random 32-bit int instead of creation timestamp must be rejected",
-				tokenResolverUtil.isValidParticipationToken(forgedRandom3rd, participant));
+		// 2. Under dual-read mode, v2 token with random 32-bit int component is accepted for field study compatibility
+		String legacyV2Random3rd = tokenResolverUtil.base64Encode(SymEncryption.getToken(42L, 777L, participationKey));
+		assertTrue("Under dual-read mode, legacy v2 token with random int component must be accepted",
+				tokenResolverUtil.isValidParticipationToken(legacyV2Random3rd, participant));
 
 		// 3. Token with wrong creation timestamp (e.g., off by 10 seconds) must be rejected
 		String wrongCreationToken = tokenResolverUtil.base64Encode(
