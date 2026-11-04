@@ -2,6 +2,7 @@ package models;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import java.sql.Connection;
@@ -520,5 +521,38 @@ public class DatasetTest extends WithApplication {
 						indexes.stream().anyMatch(i -> i.contains(expectedSubstring.toLowerCase())));
 			}
 		}
+	}
+
+	@Test
+	public void testDatasetConfiguration100KbPayloadLoading() {
+		Project project = new Project();
+		project.setName("Large Config Project");
+		project.setDescription("Project for testing large dataset configuration payloads");
+		project.save();
+
+		Dataset ds = new Dataset();
+		ds.setName("Large Script Dataset");
+		ds.setProject(project);
+		ds.setDsType(DatasetType.COMPLETE);
+		ds.setCollectorType(Dataset.ACTOR);
+
+		// Payload around 94.5 KB (> 50,000 character default limit that previously triggered PersistenceException)
+		String largeScript = "console.log('test');\n".repeat(4500);
+		assertTrue("Test payload must exceed default 50,000 char limit", largeScript.length() > 50000);
+		ds.getConfiguration().put(Dataset.ACTOR_CODE, largeScript);
+		ds.getConfiguration().put(Dataset.API_TOKEN, "token123");
+		ds.save();
+
+		// 1. Direct fetch from DB
+		Dataset reloaded = Dataset.find.byId(ds.getId());
+		assertNotNull("Reloaded dataset must not be null", reloaded);
+		assertEquals("Actor code should match saved payload", largeScript, reloaded.configuration(Dataset.ACTOR_CODE, null));
+
+		// 2. Project UI query (the exact path that threw PersistenceException on /projects)
+		Project reloadedProject = Project.find.byId(project.getId());
+		assertNotNull("Reloaded project must not be null", reloadedProject);
+		java.util.Map<String, String> uiSet = reloadedProject.getAllDatasetUIStringSet();
+		assertTrue("UI string set must contain SCRIPT entry", uiSet.containsKey("SCRIPT"));
+		assertEquals("orange lighten-3", uiSet.get("SCRIPT"));
 	}
 }

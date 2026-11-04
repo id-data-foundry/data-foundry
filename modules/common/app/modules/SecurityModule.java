@@ -83,6 +83,11 @@ public class SecurityModule extends AbstractModule {
 		logoutController.setDestroySession(true);
 		bind(LogoutController.class).toInstance(logoutController);
 
+		// ensure Avaje JSON parser string buffer limit (default 50,000) accommodates 100 KB dataset configurations
+		if (System.getProperty("jsonb.parserMaxStringBuffer") == null) {
+			System.setProperty("jsonb.parserMaxStringBuffer", "200000");
+		}
+
 		// ensure that EJson loads
 		// Note: do NOT remove this otherwise TelegramSessions cannot be loaded or persisted anymore
 		try {

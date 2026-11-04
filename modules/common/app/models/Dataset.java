@@ -45,6 +45,12 @@ public class Dataset extends Model {
 
 	private static final Logger.ALogger logger = Logger.of(Dataset.class);
 
+	static {
+		if (System.getProperty("jsonb.parserMaxStringBuffer") == null) {
+			System.setProperty("jsonb.parserMaxStringBuffer", "200000");
+		}
+	}
+
 	// DS sub types when reusing a dataset type
 	public static final String ACTOR = "ACTOR";
 	public static final String CHATBOT = "CHATBOT";

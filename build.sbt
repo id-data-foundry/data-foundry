@@ -23,11 +23,14 @@ Compile / packageDoc / publishArtifact := false
 
 // pack the documentation files for distribution
 PlayKeys.externalizeResources := false
-PlayKeys.devSettings := Seq("play.pekko.dev-mode.pekko.http.parsing.max-uri-length" -> "20480")
+PlayKeys.devSettings := Seq(
+  "play.pekko.dev-mode.pekko.http.parsing.max-uri-length" -> "20480",
+  "jsonb.parserMaxStringBuffer" -> "200000"
+)
 
 // show out error messages for test
 Test / testOptions := Seq(Tests.Argument(TestFrameworks.JUnit, "-a"))
-Test / javaOptions += "-Dconfig.resource=tests.conf"
+Test / javaOptions ++= Seq("-Dconfig.resource=tests.conf", "-Djsonb.parserMaxStringBuffer=200000")
 
 // Java project. Don't expect Scala IDE
 EclipseKeys.projectFlavor := EclipseProjectFlavor.Java
@@ -38,7 +41,8 @@ Universal / javaOptions ++= Seq(
   "-J-Xms512M",
   "-J-Xmx2048M",
   "-J-Xss2M",
-  "-J-XX:MaxMetaspaceSize=2048M"
+  "-J-XX:MaxMetaspaceSize=2048M",
+  "-Djsonb.parserMaxStringBuffer=200000"
 )
 
 // OpenAPI / Swagger configuration
