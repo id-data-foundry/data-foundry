@@ -63,7 +63,8 @@ public class MarkdownRenderer {
 		if (cleaned.startsWith("/") || cleaned.startsWith("#") || cleaned.startsWith("?") || !cleaned.contains(":")) {
 			return false;
 		}
-		return !(cleaned.startsWith("http://") || cleaned.startsWith("https://") || cleaned.startsWith("mailto:"));
+		return !(cleaned.startsWith("http://") || cleaned.startsWith("https://") || cleaned.startsWith("mailto:")
+				|| cleaned.startsWith("tel:") || cleaned.startsWith("sms:"));
 	}
 
 	public String render(String input) {

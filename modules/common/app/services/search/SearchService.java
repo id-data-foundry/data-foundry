@@ -294,7 +294,19 @@ public class SearchService implements ScheduledService {
 			mlt.setAnalyzer(analyzer);
 			mlt.setFieldNames(null);
 
-			Query query = mlt.like((int) (id - 1));
+			int targetDocId = -1;
+			for (int i = 0; i < reader.maxDoc(); i++) {
+				Document d = reader.document(i);
+				if (d != null && d.getField("id") != null && d.getField("id").numericValue().longValue() == id) {
+					targetDocId = i;
+					break;
+				}
+			}
+			if (targetDocId < 0) {
+				return Collections.emptyList();
+			}
+
+			Query query = mlt.like(targetDocId);
 			searcher.search(query, collector);
 			ScoreDoc[] hits = collector.topDocs().scoreDocs;
 			for (int i = 0; i < hits.length; ++i) {

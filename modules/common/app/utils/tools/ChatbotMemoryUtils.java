@@ -112,9 +112,13 @@ public class ChatbotMemoryUtils {
 			if (legacyDir.exists() && legacyDir.isDirectory()) {
 				try {
 					File marker = new File(legacyDir, USER_ID_MARKER_FILE);
-					boolean canMigrate = !marker.exists()
-							|| FileUtils.readFileToString(marker, StandardCharsets.UTF_8).trim().equals(normalized);
-					if (canMigrate) {
+					if (marker.exists()) {
+						if (FileUtils.readFileToString(marker, StandardCharsets.UTF_8).trim().equals(normalized)) {
+							FileUtils.moveDirectory(legacyDir, userDir);
+							FileUtils.writeStringToFile(new File(userDir, USER_ID_MARKER_FILE), normalized,
+									StandardCharsets.UTF_8);
+						}
+					} else {
 						FileUtils.moveDirectory(legacyDir, userDir);
 						FileUtils.writeStringToFile(new File(userDir, USER_ID_MARKER_FILE), normalized,
 								StandardCharsets.UTF_8);

@@ -17,17 +17,54 @@ public class Validators {
 	};
 
 	static {
+		// NOTE (DF-21): OOCSI channel names are global across projects by architectural design.
+		// Channels are not namespaced per project to allow intended cross-project sensor streams
+		// and shared hardware broker channels. Reserved broker system channels are blocked below.
 		AbstractValidator channelValidator = new AbstractValidator() {
 			private final List<String> BUSY_CHANNELS = new ArrayList<String>(
 			        Arrays.asList("testchannel", "timechannel", "echochannel", "OOCSI_events", "OOCSI_connections",
 			                "OOCSI_channels", "OOCSI_clients", "OOCSI_metrics"));
 
+			private String extractRootChannel(String value) {
+				if (value == null) {
+					return "";
+				}
+				String s = value.trim().toLowerCase(java.util.Locale.ROOT);
+				while (s.startsWith("/")) {
+					s = s.substring(1).trim();
+				}
+				if (s.startsWith("presence(") && s.endsWith(")")) {
+					s = s.substring("presence(".length(), s.length() - 1).trim();
+				}
+				int bracketIndex = s.indexOf('[');
+				if (bracketIndex >= 0) {
+					s = s.substring(0, bracketIndex).trim();
+				}
+				int delimiterIndex = -1;
+				for (int i = 0; i < s.length(); i++) {
+					char ch = s.charAt(i);
+					if (ch == ':' || ch == '?' || ch == '/') {
+						delimiterIndex = i;
+						break;
+					}
+				}
+				if (delimiterIndex >= 0) {
+					s = s.substring(0, delimiterIndex).trim();
+				}
+				return s;
+			}
+
 			@Override
 			public boolean validate(String value) {
-				if (value == null) {
+				if (value == null || value.trim().isEmpty()) {
 					return true;
 				}
-				return BUSY_CHANNELS.stream().noneMatch(c -> value.startsWith(c));
+				String root = extractRootChannel(value);
+				String lower = value.toLowerCase(java.util.Locale.ROOT);
+				return BUSY_CHANNELS.stream().noneMatch(c -> {
+					String busyLower = c.toLowerCase(java.util.Locale.ROOT);
+					return root.equals(busyLower) || root.startsWith(busyLower) || lower.startsWith(busyLower);
+				});
 			}
 
 			@Override
@@ -43,12 +80,46 @@ public class Validators {
 			        Arrays.asList("testchannel", "timechannel", "echochannel", "OOCSI_events", "OOCSI_connections",
 			                "OOCSI_channels", "OOCSI_clients", "OOCSI_metrics"));
 
+			private String extractRootChannel(String value) {
+				if (value == null) {
+					return "";
+				}
+				String s = value.trim().toLowerCase(java.util.Locale.ROOT);
+				while (s.startsWith("/")) {
+					s = s.substring(1).trim();
+				}
+				if (s.startsWith("presence(") && s.endsWith(")")) {
+					s = s.substring("presence(".length(), s.length() - 1).trim();
+				}
+				int bracketIndex = s.indexOf('[');
+				if (bracketIndex >= 0) {
+					s = s.substring(0, bracketIndex).trim();
+				}
+				int delimiterIndex = -1;
+				for (int i = 0; i < s.length(); i++) {
+					char ch = s.charAt(i);
+					if (ch == ':' || ch == '?' || ch == '/') {
+						delimiterIndex = i;
+						break;
+					}
+				}
+				if (delimiterIndex >= 0) {
+					s = s.substring(0, delimiterIndex).trim();
+				}
+				return s;
+			}
+
 			@Override
 			public boolean validate(String value) {
-				if (value == null) {
+				if (value == null || value.trim().isEmpty()) {
 					return true;
 				}
-				return BUSY_CHANNELS.stream().noneMatch(c -> value.startsWith(c));
+				String root = extractRootChannel(value);
+				String lower = value.toLowerCase(java.util.Locale.ROOT);
+				return BUSY_CHANNELS.stream().noneMatch(c -> {
+					String busyLower = c.toLowerCase(java.util.Locale.ROOT);
+					return root.equals(busyLower) || root.startsWith(busyLower) || lower.startsWith(busyLower);
+				});
 			}
 
 			@Override

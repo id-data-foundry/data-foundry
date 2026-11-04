@@ -140,4 +140,8 @@ In short, this means you are free to use, study, share, and modify the software.
 
 For the full license text, see the `LICENSE` file.
 
+## Team
+
+Data Foundry was developed by Mathias Funk, Eden Chiang, Eva van der Born and Diede van Marle since 2019, funded and supported by the Industrial Design department at Eindhoven University of Technology. The open-sourcing and finalisation of the platform has been made possible by [NWO under the TDDC-NES funding scheme](https://doi.org/10.61686/WKVTQ62126), as the [Open Design Data Infrastructure (ODeDaI)](https://www.nwo.nl/en/projects/icttdcc002003) project.
+
 ---
