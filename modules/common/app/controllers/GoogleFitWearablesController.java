@@ -12,6 +12,7 @@ import models.Project;
 import models.sr.Cluster;
 import models.sr.Participant;
 import models.sr.Wearable;
+import play.cache.SyncCacheApi;
 import play.data.DynamicForm;
 import play.data.FormFactory;
 import play.filters.csrf.AddCSRFToken;
@@ -33,16 +34,18 @@ public class GoogleFitWearablesController extends AbstractAsyncController {
 	private final GoogleFitService googleFitService;
 	private final TokenResolverUtil tokenResolverUtil;
 	private final OnboardingSupport onboardingSupport;
+	private final SyncCacheApi cache;
 
 	@Inject
 	public GoogleFitWearablesController(Configurator configurator, FormFactory formFactory,
 			GoogleFitService googleFitService, TokenResolverUtil tokenResolverUtil,
-			OnboardingSupport onboardingSupport) {
+			OnboardingSupport onboardingSupport, SyncCacheApi cache) {
 		this.configurator = configurator;
 		this.formFactory = formFactory;
 		this.googleFitService = googleFitService;
 		this.tokenResolverUtil = tokenResolverUtil;
 		this.onboardingSupport = onboardingSupport;
+		this.cache = cache;
 	}
 
 	@Authenticated(UserAuth.class)
@@ -277,6 +280,9 @@ public class GoogleFitWearablesController extends AbstractAsyncController {
 
 		// check wearable in correct project
 		Wearable wearable = Wearable.find.byId(state);
+		if (wearable == null) {
+			return redirect(routes.HomeController.index()).addingToSession(request, "error", "Wearable not found!");
+		}
 		if (!wearable.getProject().getId().equals(project_id)) {
 			return redirect(LANDING).addingToSession(request, "error", "Wearable not in project.");
 		}
@@ -309,12 +315,17 @@ public class GoogleFitWearablesController extends AbstractAsyncController {
 	}
 
 	public Result finishWearableRegistration(Request request, String state) {
-		// split state with "==" into wearable_id and invite_token
 		if (!nnne(state)) {
 			return redirect(LANDING).addingToSession(request, "error", "Participant token not found.");
 		}
 
-		String states[] = state.split("==");
+		String resolvedState = cache.get("oauth_state_" + state).map(Object::toString).orElse(null);
+		if (resolvedState == null) {
+			return redirect(LANDING).addingToSession(request, "error", "Invalid or expired state nonce.");
+		}
+		cache.remove("oauth_state_" + state);
+
+		String states[] = resolvedState.split("==");
 		if (states.length < 2) {
 			return redirect(routes.HomeController.index()).addingToSession(request, "error", "Insufficient info!");
 		}

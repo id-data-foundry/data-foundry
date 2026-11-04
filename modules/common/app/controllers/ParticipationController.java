@@ -7,6 +7,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.Executors;
 
 import javax.inject.Inject;
@@ -118,7 +119,7 @@ public class ParticipationController extends Controller {
 			return redirect(routes.HomeController.index());
 		}
 
-		if (participant.declined()) {
+		if (isDeclined(participant)) {
 			return redirect(routes.ParticipationController.declinedStatus(invite_token));
 		} else if (participant.pending()) {
 			return redirect(routes.ParticipationController.confirm(invite_token));
@@ -222,7 +223,7 @@ public class ParticipationController extends Controller {
 
 		// check participant object
 		Participant participant = Participant.find.byId(participant_id);
-		if (participant == null || !project.hasParticipant(participant)) {
+		if (!isAuthorizedActiveParticipant(participant, project)) {
 			return redirect(routes.HomeController.index());
 		}
 
@@ -276,7 +277,7 @@ public class ParticipationController extends Controller {
 
 		// check participant access
 		Participant participant = Participant.find.byId(participant_id);
-		if (participant == null || !project.hasParticipant(participant)) {
+		if (!isAuthorizedActiveParticipant(participant, project)) {
 			return redirect(routes.HomeController.index());
 		}
 
@@ -357,7 +358,7 @@ public class ParticipationController extends Controller {
 
 		// check participant access
 		Participant participant = Participant.find.byId(participant_id);
-		if (participant == null || !project.hasParticipant(participant)) {
+		if (!isAuthorizedActiveParticipant(participant, project)) {
 			return redirect(controllers.routes.ParticipationController.view(invite_token));
 		}
 
@@ -539,6 +540,9 @@ public class ParticipationController extends Controller {
 		if (participant.accepted()) {
 			return redirect(routes.ParticipationController.view(invite_token));
 		}
+		if (isDeclined(participant)) {
+			return redirect(routes.ParticipationController.declinedStatus(invite_token));
+		}
 
 		// check participant in the correct project
 		long project_id = tokenResolverUtil.getProjectIdFromParticipationToken(invite_token);
@@ -665,6 +669,10 @@ public class ParticipationController extends Controller {
 			return redirect(routes.HomeController.index());
 		}
 
+		if (isDeclined(participant)) {
+			return redirect(routes.ParticipationController.declinedStatus(invite_token));
+		}
+
 		// check participant in the correct project
 		if (project_id != participant.getProject().getId()) {
 			return redirect(routes.HomeController.index());
@@ -715,6 +723,10 @@ public class ParticipationController extends Controller {
 		// check object
 		if (participant == null) {
 			return redirect(routes.HomeController.index());
+		}
+
+		if (isDeclined(participant)) {
+			return redirect(routes.ParticipationController.declinedStatus(invite_token));
 		}
 
 		// check participant in the correct project
@@ -982,17 +994,20 @@ public class ParticipationController extends Controller {
 							"expect some scopes.");
 				}
 
+				String fitbitOauthState = UUID.randomUUID().toString();
+				cache.set("oauth_state_" + fitbitOauthState, wearable.getId() + "==" + invite_token, 600);
+
 				switch (determineLanguage(request)) {
 				case "nl":
 					return ok(views.html.participation.nl.signupFitbit.render(wearable, redirectUrl,
-							fitbitService.APP_CLIENT_ID, scopes, signupStatus, invite_token));
+							fitbitService.APP_CLIENT_ID, scopes, signupStatus, fitbitOauthState));
 				case "de":
 					return ok(views.html.participation.de.signupFitbit.render(wearable, redirectUrl,
-							fitbitService.APP_CLIENT_ID, scopes, signupStatus, invite_token));
+							fitbitService.APP_CLIENT_ID, scopes, signupStatus, fitbitOauthState));
 				case "en":
 				default:
 					return ok(views.html.participation.en.signupFitbit.render(wearable, redirectUrl,
-							fitbitService.APP_CLIENT_ID, scopes, signupStatus, invite_token));
+							fitbitService.APP_CLIENT_ID, scopes, signupStatus, fitbitOauthState));
 				}
 			case Wearable.GOOGLEFIT:
 				// need url which domain is authorized by google as redirectURL
@@ -1012,17 +1027,20 @@ public class ParticipationController extends Controller {
 							"expect some scopes.");
 				}
 
+				String googleFitOauthState = UUID.randomUUID().toString();
+				cache.set("oauth_state_" + googleFitOauthState, wearable.getId() + "==" + invite_token, 600);
+
 				switch (determineLanguage(request)) {
 				case "nl":
 					return ok(views.html.participation.nl.signupGoogleFit.render(wearable, redirectURL,
-							googlefitService.APP_CLIENT_ID, scopes, signupStatus, invite_token));
+							googlefitService.APP_CLIENT_ID, scopes, signupStatus, googleFitOauthState));
 				case "de":
 					return ok(views.html.participation.de.signupGoogleFit.render(wearable, redirectURL,
-							googlefitService.APP_CLIENT_ID, scopes, signupStatus, invite_token));
+							googlefitService.APP_CLIENT_ID, scopes, signupStatus, googleFitOauthState));
 				case "en":
 				default:
 					return ok(views.html.participation.en.signupGoogleFit.render(wearable, redirectURL,
-							googlefitService.APP_CLIENT_ID, scopes, signupStatus, invite_token));
+							googlefitService.APP_CLIENT_ID, scopes, signupStatus, googleFitOauthState));
 				}
 			default:
 				return redirect(routes.HomeController.index());
@@ -1095,6 +1113,14 @@ public class ParticipationController extends Controller {
 	 */
 	protected final String cf(String s) {
 		return StringUtils.cf(s);
+	}
+
+	private boolean isAuthorizedActiveParticipant(Participant participant, Project project) {
+		return participant != null && project.hasParticipant(participant) && participant.accepted();
+	}
+
+	private boolean isDeclined(Participant participant) {
+		return participant != null && participant.declined();
 	}
 
 }

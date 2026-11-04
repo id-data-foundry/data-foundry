@@ -179,7 +179,9 @@ public class Cluster extends Model {
 	 * @return
 	 */
 	public List<Long> getParticipantList() {
-		return participants.stream().map(l -> l.getId()).collect(Collectors.toList());
+		return participants.stream()
+				.filter(p -> p.getStatus() != ParticipationStatus.DECLINE)
+				.map(l -> l.getId()).collect(Collectors.toList());
 	}
 
 	/**

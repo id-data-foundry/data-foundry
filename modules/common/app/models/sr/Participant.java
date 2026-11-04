@@ -1,11 +1,17 @@
 package models.sr;
 
+import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -13,14 +19,23 @@ import utils.auth.Hash;
 
 import com.vdurmont.emoji.EmojiParser;
 
+import datasets.DatasetConnector;
+import io.ebean.DB;
 import io.ebean.Finder;
 import io.ebean.annotation.Cache;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Entity;
 import jakarta.persistence.ManyToMany;
+import models.Dataset;
 import models.LabNotesEntry;
 import models.LabNotesEntry.LabNotesEntryType;
 import models.Project;
+import models.ds.CompleteDS;
+import models.ds.ExpSamplingDS;
+import models.ds.LinkedDS;
+import models.ds.MediaDS;
+import models.ds.MovementDS;
+import models.vm.TimedMedia;
 import play.Logger;
 import play.data.format.Formats;
 import play.libs.Json;
@@ -51,7 +66,7 @@ public class Participant extends DataResource {
 	private String identity;
 	private ParticipationStatus status;
 
-	@ManyToMany(mappedBy = "participants", cascade = CascadeType.ALL)
+	@ManyToMany(mappedBy = "participants", cascade = { CascadeType.PERSIST, CascadeType.MERGE })
 	private List<Cluster> clusters = new LinkedList<Cluster>();
 
 	@Formats.DateTime(pattern = "yyyy/MM/dd")
@@ -501,6 +516,183 @@ public class Participant extends DataResource {
 
 	public void setFirstname(String firstname) {
 		this.firstname = nss(firstname);
+	}
+
+	/**
+	 * Real GDPR Article 17 erasure routine:
+	 * 1. For each dataset in the project, DELETE FROM &lt;dataTableName&gt; WHERE participant_id = ?
+	 * 2. Delete backing files for those rows through the typed DS
+	 * 3. Delete matching TelegramSession rows
+	 * 4. Reset linked wearables
+	 * 5. Remove participant from clusters explicitly
+	 */
+	public Map<String, Integer> eraseData() {
+		Map<String, Integer> counts = new HashMap<>();
+
+		// 1 & 2: Dataset rows and backing files
+		Project project = getProject();
+		if (project != null) {
+			project.refresh();
+			List<Dataset> datasets = project.getDatasets();
+			if (datasets != null) {
+				for (Dataset dataset : datasets) {
+					try {
+						LinkedDS ds = DatasetConnector.getDatasetDSUnmanaged(dataset);
+						if (ds != null) {
+							// Delete files for file-based datasets
+							if (ds instanceof ExpSamplingDS) {
+								ExpSamplingDS eds = (ExpSamplingDS) ds;
+								try {
+									List<TimedMedia> files = eds.getFiles(Collections.singletonList(this));
+									if (files != null) {
+										for (TimedMedia tm : files) {
+											try {
+												File f = eds.getFile(tm.getLink());
+												if (f != null && f.exists()) {
+													f.delete();
+												}
+											} catch (Exception e) {
+												logger.error("Error deleting ExpSampling file for participant " + getId(), e);
+											}
+										}
+									}
+									try (Connection conn = DB.getDefault().dataSource().getConnection();
+											PreparedStatement stmt = conn.prepareStatement("DELETE FROM " + eds.getDataTableName() + "_raw_files WHERE participant_id = ?;")) {
+										stmt.setLong(1, getId());
+										stmt.executeUpdate();
+									}
+								} catch (Exception e) {
+									logger.error("Error cleaning ExpSampling raw files for participant " + getId(), e);
+								}
+							} else if (ds instanceof MediaDS) {
+								MediaDS mds = (MediaDS) ds;
+								try {
+									List<TimedMedia> files = mds.getFiles(Collections.singletonList(this));
+									if (files != null) {
+										for (TimedMedia tm : files) {
+											try {
+												Optional<File> f = mds.getFile(tm.getId());
+												if (f.isPresent() && f.get().exists()) {
+													f.get().delete();
+												}
+											} catch (Exception e) {
+												logger.error("Error deleting Media file for participant " + getId(), e);
+											}
+										}
+									}
+									try (Connection conn = DB.getDefault().dataSource().getConnection();
+											PreparedStatement stmt = conn.prepareStatement("DELETE FROM " + mds.getDataTableName() + "_raw_files WHERE participant_id = ?;")) {
+										stmt.setLong(1, getId());
+										stmt.executeUpdate();
+									}
+								} catch (Exception e) {
+									logger.error("Error cleaning Media raw files for participant " + getId(), e);
+								}
+							} else if (ds instanceof MovementDS) {
+								MovementDS mvds = (MovementDS) ds;
+								try {
+									List<TimedMedia> files = mvds.getFiles(Collections.singletonList(this));
+									if (files != null) {
+										for (TimedMedia tm : files) {
+											try {
+												Optional<File> f = mvds.getFile(tm.getId());
+												if (f.isPresent() && f.get().exists()) {
+													f.get().delete();
+												}
+											} catch (Exception e) {
+												logger.error("Error deleting Movement file for participant " + getId(), e);
+											}
+										}
+									}
+									try (Connection conn = DB.getDefault().dataSource().getConnection();
+											PreparedStatement stmt = conn.prepareStatement("DELETE FROM " + mvds.getDataTableName() + "_raw_files WHERE participant_id = ?;")) {
+										stmt.setLong(1, getId());
+										stmt.executeUpdate();
+									}
+								} catch (Exception e) {
+									logger.error("Error cleaning Movement raw files for participant " + getId(), e);
+								}
+							} else if (ds instanceof CompleteDS) {
+								CompleteDS cds = (CompleteDS) ds;
+								try {
+									List<TimedMedia> files = cds.getFiles();
+									if (files != null) {
+										for (TimedMedia tm : files) {
+											if (tm.participant != null && tm.participant.getId().equals(getId())) {
+												try {
+													Optional<File> f = cds.getFile(tm.getId());
+													if (f.isPresent() && f.get().exists()) {
+														f.get().delete();
+													}
+												} catch (Exception e) {
+													logger.error("Error deleting CompleteDS file for participant " + getId(), e);
+												}
+											}
+										}
+									}
+								} catch (Exception e) {
+									logger.error("Error cleaning CompleteDS files for participant " + getId(), e);
+								}
+							}
+
+							int rowsDeleted = ds.selectiveDelete("participant_id", String.valueOf(getId()));
+							Dataset.invalidateTableCache(ds.getDataTableName());
+							counts.put(dataset.getName(), rowsDeleted);
+						}
+					} catch (Exception e) {
+						logger.error("Error erasing dataset data for participant " + getId() + " in dataset " + dataset.getName(), e);
+					}
+				}
+			}
+		}
+
+		// 3. Delete matching TelegramSession rows
+		try {
+			if (getEmail() != null && !getEmail().isEmpty() && project != null) {
+				List<TelegramSession> sessions = TelegramSession.find.query().where()
+						.ieq("email", getEmail())
+						.eq("activeProjectId", project.getId())
+						.findList();
+				for (TelegramSession s : sessions) {
+					s.delete();
+				}
+			}
+		} catch (Exception e) {
+			logger.error("Error deleting Telegram sessions for participant " + getId(), e);
+		}
+
+		// 4. Reset linked wearables
+		try {
+			List<Wearable> wearables = getClusterWearables();
+			if (wearables != null && !wearables.isEmpty()) {
+				for (Wearable w : wearables) {
+					w.reset();
+				}
+			}
+		} catch (Exception e) {
+			logger.error("Error resetting wearables for participant " + getId(), e);
+		}
+
+		// 5. Remove participant from clusters explicitly
+		try {
+			if (clusters != null) {
+				for (Cluster cluster : new ArrayList<>(clusters)) {
+					cluster.getParticipants().removeIf(p -> p.getId().equals(getId()));
+					cluster.update();
+				}
+				clusters.clear();
+			}
+		} catch (Exception e) {
+			logger.error("Error removing participant " + getId() + " from clusters", e);
+		}
+
+		return counts;
+	}
+
+	@Override
+	public boolean delete() {
+		eraseData();
+		return super.delete();
 	}
 
 }

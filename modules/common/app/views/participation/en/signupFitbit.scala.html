@@ -1,4 +1,4 @@
-@(w: sr.Wearable, redirectUrl: String, client_id: String, scopes: String, signupStatus: String, invite_token: String)
+@(w: sr.Wearable, redirectUrl: String, client_id: String, scopes: String, signupStatus: String, state: String)
 
 @participating("Connect Fitbit wearable", "") {
 
@@ -25,7 +25,7 @@
 		  <p>
         	Click connect below, if you agree and would like to proceed:
         	<br><br>
-        	<a href="https://www.fitbit.com/oauth2/authorize?response_type=code&client_id=@client_id&scope=@scopes&redirect_uri=@redirectUrl&state=@w.getId()==@invite_token" class="btn">Connect the Fitbit</a>
+        	<a href="https://www.fitbit.com/oauth2/authorize?response_type=code&client_id=@client_id&scope=@scopes&redirect_uri=@redirectUrl&state=@state" class="btn">Connect the Fitbit</a>
         	<a href="@routes.ParticipationController.view("")" class="btn-flat">Skip this step</a>
     	</p>
     </div>

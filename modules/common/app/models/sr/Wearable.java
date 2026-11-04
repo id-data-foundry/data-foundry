@@ -470,8 +470,6 @@ public class Wearable extends DataResource {
 
 	public void showInfo() {
 		logger.info(getBrand() + " wearable name:" + getName());
-		logger.info(getBrand() + " access token:" + getApiToken());
-		logger.info(getBrand() + " refresh token:" + getApiKey());
 		logger.info(getBrand() + " expiry:" + getExpiry());
 		logger.info(getBrand() + " dataset id:" + getDatasetId());
 		logger.info(getBrand() + " scopes:" + getScopeFromDataset());

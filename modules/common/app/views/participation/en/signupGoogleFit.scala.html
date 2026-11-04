@@ -1,4 +1,4 @@
-@(w: sr.Wearable, redirectUrl: String, client_id: String, scopeURLs : String, signupStatus : String, invite_token: String)
+@(w: sr.Wearable, redirectUrl: String, client_id: String, scopeURLs : String, signupStatus : String, state: String)
 
 @participating("Connect Google Fit wearable", "") {
 
@@ -21,7 +21,7 @@
   		<p>
         	Click connect below, if you agree and would like to proceed:
 	        <br><br>
-	        <a href="https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=@client_id&prompt=consent&redirect_uri=@redirectUrl&scope=@scopeURLs&access_type=offline&state=@w.getId()==@invite_token" class="btn">Connect</a>
+	        <a href="https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=@client_id&prompt=consent&redirect_uri=@redirectUrl&scope=@scopeURLs&access_type=offline&state=@state" class="btn">Connect</a>
          	<a href="@routes.ParticipationController.view("")" class="btn-flat">Skip this step</a>
     	</p>
     </div>

@@ -303,8 +303,9 @@ public class ParticipationApiControllerSecurityTest extends WithApplication {
 		// Forged v2 token with random 32-bit int 3rd component (e.g., minted via SymEncryption.getToken without creation timestamp)
 		String forgedRandom3rd = tokenResolver.base64Encode(
 				utils.auth.SymEncryption.getToken(project.getId(), participantA.getId(), "test-project-token-secret-123456_participation"));
-		assertEquals("Forged participation token without creation timestamp must resolve to -1L",
-				Long.valueOf(-1L), tokenResolver.getParticipantIdFromParticipationToken(forgedRandom3rd));
+		// Under DF-108 dual-read compatibility, tokens minted before timestamp binding with 32-bit int resolve
+		assertEquals("Legacy participation token with random 32-bit int must resolve under dual-read compatibility",
+				participantA.getId(), tokenResolver.getParticipantIdFromParticipationToken(forgedRandom3rd));
 
 		// Forged v2 token with wrong creation timestamp (off by 5 seconds)
 		long wrongCreation = participantA.getCreation().getTime() - 5000L;

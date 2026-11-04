@@ -510,67 +510,58 @@ public class ParticipationApiController extends AbstractApiController {
 
 	public CompletionStage<Result> getDataCSV(Request request, long id, long limit, long start, long end) {
 
-		// high-load possibility, wrap in CompletableFuture
-		return CompletableFuture.supplyAsync(() -> {
+		// only resolve the participant from session token
+		String invite_token = session(request, ParticipantAuth.PARTICIPANT_ID);
 
-			// only resolve the participant from session token
-			String invite_token = session(request, ParticipantAuth.PARTICIPANT_ID);
+		// check participant id from invite_id
+		long participant_id = tokenResolverUtil.getParticipantIdFromParticipationToken(invite_token);
+		if (participant_id <= 0) {
+			return CompletableFuture.completedFuture(notFound("Invalid token"));
+		}
 
-			// check participant id from invite_id
-			long participant_id = tokenResolverUtil.getParticipantIdFromParticipationToken(invite_token);
-			if (participant_id <= 0) {
-				return notFound("Invalid token");
+		// check participant object
+		Participant participant = Participant.find.byId(participant_id);
+		if (participant == null) {
+			return CompletableFuture.completedFuture(notFound("Participant not found"));
+		}
+
+		// check participant in the correct project
+		long project_id = tokenResolverUtil.getProjectIdFromParticipationToken(invite_token);
+		if (project_id != participant.getProject().getId()) {
+			return CompletableFuture.completedFuture(notFound("Project not found"));
+		}
+
+		// check dataset and dataset type
+		Dataset ds = Dataset.find.byId(id);
+		if (ds == null || ds.getProject() == null
+				|| !ds.getProject().getId().equals(participant.getProject().getId())) {
+			return CompletableFuture.completedFuture(notFound("No or invalid dataset ID given."));
+		}
+
+		if (ds.getDsType() == DatasetType.FORM || ds.getDsType() == DatasetType.COMPLETE
+				|| ds.getDsType() == DatasetType.LINKED || ds.getDsType() == DatasetType.ANNOTATION) {
+			return CompletableFuture.completedFuture(forbidden("Dataset cannot be exported by participants."));
+		}
+
+		// configure filtering
+		final Cluster cluster;
+		Optional<Cluster> clusterOpt = participant.getCluster();
+		if (clusterOpt.isPresent()) {
+			cluster = clusterOpt.get();
+		} else {
+			cluster = new Cluster(participant.getSlug());
+			cluster.setId(-1l);
+			cluster.getParticipants().add(participant);
+			for (Device d : participant.getClusterDevices()) {
+				cluster.getDevices().add(d);
 			}
-
-			// check participant object
-			Participant participant = Participant.find.byId(participant_id);
-			if (participant == null) {
-				return notFound("Participant not found");
+			for (Wearable w : participant.getClusterWearables()) {
+				cluster.getWearables().add(w);
 			}
+		}
+		DatasetUtils.fillClusterSlots(cluster);
 
-			// check participant in the correct project
-			long project_id = tokenResolverUtil.getProjectIdFromParticipationToken(invite_token);
-			if (project_id != participant.getProject().getId()) {
-				return notFound("Project not found");
-			}
-
-			// check dataset and dataset type
-			Dataset ds = Dataset.find.byId(id);
-			if (ds == null || ds.getProject() == null
-					|| !ds.getProject().getId().equals(participant.getProject().getId())) {
-				return notFound("No or invalid dataset ID given.");
-			}
-
-			if (ds.getDsType() == DatasetType.FORM || ds.getDsType() == DatasetType.COMPLETE
-					|| ds.getDsType() == DatasetType.LINKED || ds.getDsType() == DatasetType.ANNOTATION) {
-				return forbidden("Dataset cannot be exported by participants.");
-			}
-
-			// configure filtering
-			final Cluster cluster;
-			Optional<Cluster> clusterOpt = participant.getCluster();
-			if (clusterOpt.isPresent()) {
-				cluster = clusterOpt.get();
-			} else {
-				cluster = new Cluster(participant.getSlug());
-				cluster.setId(-1l);
-				cluster.getParticipants().add(participant);
-				for (Device d : participant.getClusterDevices()) {
-					cluster.getDevices().add(d);
-				}
-				for (Wearable w : participant.getClusterWearables()) {
-					cluster.getWearables().add(w);
-				}
-			}
-			DatasetUtils.fillClusterSlots(cluster);
-
-			try {
-				return datasetsController.downloadInternal(request, id, ds, cluster, limit, start, end)
-						.toCompletableFuture().get();
-			} catch (InterruptedException | ExecutionException e) {
-				return tooManyRequests();
-			}
-		}, dbExecutor());
+		return datasetsController.downloadInternal(request, id, ds, cluster, limit, start, end);
 	}
 
 	public CompletionStage<Result> getDataJson(Request request, long id, long limit, long start, long end) {
