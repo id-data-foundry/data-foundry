@@ -46,7 +46,11 @@ public class GraalSandboxSecurityTest {
 			fail("Should not allow access to System.exit");
 		} catch (Exception e) {
 			// Expected: ReferenceError or TypeError
-			assertTrue(true);
+			assertTrue("Must throw ScriptException or PolyglotException, got: " + e.getClass().getName(),
+					e instanceof javax.script.ScriptException || e instanceof org.graalvm.polyglot.PolyglotException);
+			String msg = e.getMessage().toLowerCase(java.util.Locale.ROOT);
+			assertTrue("Message must indicate reference or type error: " + msg,
+					msg.contains("referenceerror") || msg.contains("typeerror") || msg.contains("java") || msg.contains("not defined"));
 		}
 	}
 
@@ -58,8 +62,11 @@ public class GraalSandboxSecurityTest {
 			sandbox.eval("Polyglot.eval('js', '1+1');");
 			fail("Polyglot.eval must not be accessible");
 		} catch (Exception e) {
-			// Expected
-			assertTrue(true);
+			assertTrue("Must throw ScriptException or PolyglotException, got: " + e.getClass().getName(),
+					e instanceof javax.script.ScriptException || e instanceof org.graalvm.polyglot.PolyglotException);
+			String msg = e.getMessage().toLowerCase(java.util.Locale.ROOT);
+			assertTrue("Message must indicate Polyglot is not defined or accessible: " + msg,
+					msg.contains("polyglot") || msg.contains("not defined") || msg.contains("referenceerror"));
 		}
 	}
 
@@ -116,6 +123,25 @@ public class GraalSandboxSecurityTest {
 			sb.append(" */\nvar i = 0; while(true) { i++; }");
 			sandbox.eval(sb.toString());
 			fail("Padded script with >50000 chars should still trip statement limits");
+		} catch (Exception e) {
+			assertTrue(e instanceof delight.nashornsandbox.exceptions.ScriptCPUAbuseException
+					|| (e.getMessage() != null && (e.getMessage().toLowerCase().contains("statement")
+					|| e.getMessage().toLowerCase().contains("limit") || e.getMessage().toLowerCase().contains("cpu")
+					|| e.getMessage().toLowerCase().contains("resource"))));
+		}
+	}
+
+	@Test
+	public void testAuthorSuppliedMarkerDoesNotBypassStatementLimit() {
+		GraalSandbox sandbox = GraalSandboxes.create();
+		try {
+			StringBuilder sb = new StringBuilder("// webpackUniversalModuleDefinition beautifier\n/* ");
+			for (int i = 0; i < 25000; i++) {
+				sb.append('x');
+			}
+			sb.append(" */\nvar i = 0; while(true) { i++; }");
+			sandbox.eval(sb.toString());
+			fail("Script with fake beautifier marker must still trip statement limits");
 		} catch (Exception e) {
 			assertTrue(e instanceof delight.nashornsandbox.exceptions.ScriptCPUAbuseException
 					|| (e.getMessage() != null && (e.getMessage().toLowerCase().contains("statement")

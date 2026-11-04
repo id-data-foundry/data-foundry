@@ -537,7 +537,12 @@ public class JSActor implements ApiServiceConstants {
 					}
 
 					// release the sandbox
-					if (trialExecutionPermission.tryAcquire()) {
+					boolean acquired = false;
+					try {
+						acquired = trialExecutionPermission.tryAcquire(5, java.util.concurrent.TimeUnit.SECONDS);
+					} catch (InterruptedException e1) {
+					}
+					if (acquired) {
 						try {
 							if (trialSandbox instanceof AutoCloseable) {
 								try {
@@ -551,7 +556,9 @@ public class JSActor implements ApiServiceConstants {
 							// release the lock
 							trialExecutionPermission.release();
 						}
-						logger.error("Trial sandbox reset for " + owner + " (" + getDatasetId() + ")");
+						logger.info("Trial sandbox reset for " + owner + " (" + getDatasetId() + ")");
+					} else {
+						logger.warn("Could not acquire permission to reset trial sandbox for " + owner + " (" + getDatasetId() + ")");
 					}
 				});
 			} else {
@@ -582,6 +589,7 @@ public class JSActor implements ApiServiceConstants {
 	public void stop() {
 		setChannel("");
 		compiledExecutionPermission.drainPermits();
+		trialExecutionPermission.drainPermits();
 		compiledProgram = false;
 		if (this.sandbox instanceof AutoCloseable) {
 			try {
@@ -590,6 +598,7 @@ public class JSActor implements ApiServiceConstants {
 				// ignore
 			}
 		}
+		this.sandbox = null;
 		if (this.trialSandbox instanceof AutoCloseable) {
 			try {
 				((AutoCloseable) this.trialSandbox).close();
@@ -597,6 +606,7 @@ public class JSActor implements ApiServiceConstants {
 				// ignore
 			}
 		}
+		this.trialSandbox = null;
 		logger.info("Script inactive and stopped for " + owner + " (" + getDatasetId() + ")");
 	}
 
@@ -916,8 +926,8 @@ public class JSActor implements ApiServiceConstants {
 			return;
 		}
 
-		if (channelName != null && !Validators.get(OOCSIService.OOCSI_CHANNEL).validate(channelName)) {
-			logger.warn("Actor script attempted to send OOCSI message to reserved channel: {}", channelName);
+		if (channelName == null || channelName.trim().isEmpty() || !Validators.get(OOCSIService.OOCSI_CHANNEL).validate(channelName)) {
+			logger.warn("Actor script attempted to send OOCSI message to invalid or reserved channel: {}", channelName);
 			return;
 		}
 

@@ -165,7 +165,7 @@ public class ActorController extends AbstractAsyncController {
 
 		final JSActor finalActor = actor;
 		long start = System.currentTimeMillis();
-		return CompletableFuture.supplyAsync(() -> finalActor.runTrial(code)).thenCompose(output -> {
+		return CompletableFuture.supplyAsync(() -> finalActor.runTrial(code), jsExecService.getExecutor()).thenCompose(output -> {
 			long elapsed = System.currentTimeMillis() - start;
 			long remainingDelay = Math.max(0, 800 - elapsed);
 			if (remainingDelay > 0) {

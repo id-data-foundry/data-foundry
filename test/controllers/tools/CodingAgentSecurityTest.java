@@ -203,19 +203,19 @@ public class CodingAgentSecurityTest extends WithApplication {
 		// Owner and Collaborator can connect (editableBy)
 		Http.Request ownerReq = createAuthenticatedRequest(GET, "/tools/codingagent/" + dataset.getId() + "/ws", ownerUser);
 		WebSocket ownerWs = codingAgentController.ws(dataset.getId());
-		assertNotNull(ownerWs.apply(ownerReq).toCompletableFuture().get());
+		assertTrue("Owner connection must succeed", ownerWs.apply(ownerReq).toCompletableFuture().get().right.isPresent());
 
 		// Subscriber is rejected (visibleFor == true, editableBy == false)
 		Http.Request subscriberReq = createAuthenticatedRequest(GET, "/tools/codingagent/" + dataset.getId() + "/ws", subscriberUser);
 		WebSocket subWs = codingAgentController.ws(dataset.getId());
-		assertNotNull(subWs.apply(subscriberReq).toCompletableFuture().get());
+		assertTrue("Subscriber must be rejected", subWs.apply(subscriberReq).toCompletableFuture().get().left.isPresent());
 
 		// Public viewer on public project is rejected (visibleFor == true, editableBy == false)
 		project.setPublicProject(true);
 		project.update();
 		Http.Request publicViewerReq = createAuthenticatedRequest(GET, "/tools/codingagent/" + dataset.getId() + "/ws", publicViewerUser);
 		WebSocket publicWs = codingAgentController.ws(dataset.getId());
-		assertNotNull(publicWs.apply(publicViewerReq).toCompletableFuture().get());
+		assertTrue("Public viewer must be rejected", publicWs.apply(publicViewerReq).toCompletableFuture().get().left.isPresent());
 	}
 
 	@Test

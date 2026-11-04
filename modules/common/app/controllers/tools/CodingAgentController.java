@@ -66,6 +66,7 @@ import play.Environment;
 import play.Logger;
 import play.cache.SyncCacheApi;
 import play.filters.csrf.AddCSRFToken;
+import play.libs.F;
 import play.libs.Json;
 import play.mvc.Http.Request;
 import play.mvc.Result;
@@ -209,10 +210,9 @@ public class CodingAgentController extends AbstractAsyncController {
 	}
 
 	public WebSocket ws(Long id) {
-		return WebSocket.Json.accept(request -> {
+		return WebSocket.Json.acceptOrResult(request -> CompletableFuture.supplyAsync(() -> {
 			if (!UserAuth.isValidRequestContext(request)) {
-				return Flow.fromSinkAndSource(Sink.ignore(),
-						Source.single(Json.newObject().put("type", "error").put("message", "Forbidden")));
+				return F.Either.Left(forbidden("Forbidden"));
 			}
 
 			Optional<String> origin = request.header("Origin");
@@ -220,8 +220,7 @@ public class CodingAgentController extends AbstractAsyncController {
 				String originVal = origin.get().trim();
 				String reqHost = request.host();
 				if ("null".equalsIgnoreCase(originVal) || reqHost == null || reqHost.isEmpty()) {
-					return Flow.fromSinkAndSource(Sink.ignore(),
-							Source.single(Json.newObject().put("type", "error").put("message", "Forbidden")));
+					return F.Either.Left(forbidden("Forbidden"));
 				}
 				try {
 					java.net.URI uri = java.net.URI.create(originVal);
@@ -229,32 +228,28 @@ public class CodingAgentController extends AbstractAsyncController {
 					String normalizedOrigin = normalizeHost(originAuthority);
 					String normalizedReqHost = normalizeHost(reqHost);
 					if (normalizedOrigin == null || !normalizedOrigin.equalsIgnoreCase(normalizedReqHost)) {
-						return Flow.fromSinkAndSource(Sink.ignore(),
-								Source.single(Json.newObject().put("type", "error").put("message", "Forbidden")));
+						return F.Either.Left(forbidden("Forbidden"));
 					}
 				} catch (IllegalArgumentException e) {
-					return Flow.fromSinkAndSource(Sink.ignore(),
-							Source.single(Json.newObject().put("type", "error").put("message", "Forbidden")));
+					return F.Either.Left(forbidden("Forbidden"));
 				}
 			}
 
 			Optional<Person> userOpt = getAuthenticatedUser(request);
 			if (userOpt.isEmpty()) {
-				return Flow.fromSinkAndSource(Sink.ignore(),
-						Source.single(Json.newObject().put("type", "error").put("message", "Unauthorized")));
+				return F.Either.Left(unauthorized("Unauthorized"));
 			}
 
 			Person user = userOpt.get();
 			Dataset ds = Dataset.find.byId(id);
 			if (ds == null || !ds.editableBy(user)) {
-				return Flow.fromSinkAndSource(Sink.ignore(),
-						Source.single(Json.newObject().put("type", "error").put("message", "Forbidden")));
+				return F.Either.Left(forbidden("Forbidden"));
 			}
 
 			String username = user.getFirstname() + " " + user.getLastname().toUpperCase().charAt(0);
 			String userEmail = user.getEmail();
-			return getDatasetFlow(request, id, username, userEmail);
-		});
+			return F.Either.Right(getDatasetFlow(request, id, username, userEmail));
+		}, dbExecutor()));
 	}
 
 	private Flow<JsonNode, JsonNode, ?> getDatasetFlow(play.mvc.Http.RequestHeader request, Long datasetId,
@@ -275,7 +270,7 @@ public class CodingAgentController extends AbstractAsyncController {
 
 		// Fetch and replay history for this session
 		List<JsonNode> historyNodes = context.history().load();
-		if (historyNodes.isEmpty()) {
+		if (historyNodes.isEmpty() && context.agent() != null) {
 			// Fallback to AgentState and bootstrap history file
 			AgentState state = context.agent().getDelegate().getAgentState("global", sessionId);
 			List<Msg> history = state.getContext();
@@ -398,59 +393,67 @@ public class CodingAgentController extends AbstractAsyncController {
 				if (CodingAgentUtils.isAgentSummoned(message)) {
 					// Trigger AgentScope processing when @bot is summoned on dedicated work-stealing pool
 					CompletableFuture.runAsync(() -> {
+						HarnessAgent activeAgent;
 						synchronized (context) {
 							context.setThinking(true);
-							try {
-								// Dynamically sync and reload workspace rules or active user attribution if changed
-								checkAndReloadAgent(context, datasetId, sessionId, userEmail);
+							// Dynamically sync and reload workspace rules or active user attribution if changed
+							checkAndReloadAgent(context, datasetId, sessionId, userEmail);
+							activeAgent = context.agent();
+						}
 
-								// Send typing: true
-								ObjectNode typingStart = Json.newObject().put("type", "typing").put("active", true);
-								Source.single((JsonNode) typingStart).runWith(context.sink(), materializer);
+						if (activeAgent == null) {
+							logger.error("No active agent available for coding turn.");
+							context.setThinking(false);
+							return;
+						}
 
-								String agentPrompt = CodingAgentUtils.formatUserMessageForAgent(username, message);
-								Msg input = Msg.builder().role(MsgRole.USER).textContent(agentPrompt).build();
-								RuntimeContext runtimeCtx = RuntimeContext.builder().userId("global")
-										.sessionId(sessionId).build();
-								Msg response = context.agent().call(input, runtimeCtx).block();
-								if (response != null) {
-									String messageContent = CodingAgentUtils.cleanAgentOutput(response.getTextContent(),
-											context.cpds().getFolder());
-									ObjectNode agentMsg = Json.newObject().put("type", "chat")
-											.put("user", CodingAgentUtils.BOT_DISPLAY_NAME)
-											.put("message", messageContent).put("timestamp", new Date().getTime())
-											.put("formattedTime", LocalDateTime.now()
-													.format(DateTimeFormatter.ofPattern("MMM d, HH:mm")));
+						try {
+							// Send typing: true
+							ObjectNode typingStart = Json.newObject().put("type", "typing").put("active", true);
+							Source.single((JsonNode) typingStart).runWith(context.sink(), materializer);
 
-									// Extract token usage
-									ChatUsage usage = response.getChatUsage();
-									if (usage != null) {
-										agentMsg.put("inputTokens", usage.getInputTokens());
-										agentMsg.put("outputTokens", usage.getOutputTokens());
-										agentMsg.put("totalTokens", usage.getTotalTokens());
-										agentMsg.put("generationTime", usage.getTime());
-									}
-
-									context.history().append(agentMsg);
-									Source.single((JsonNode) agentMsg).runWith(context.sink(), materializer);
-								}
-							} catch (Exception e) {
-								logger.error("Error in agent call", e);
-								String errorMsg = e.getMessage() != null ? e.getMessage()
-										: "Error communicating with agent";
-								ObjectNode errAgentMsg = Json.newObject().put("type", "chat")
+							String agentPrompt = CodingAgentUtils.formatUserMessageForAgent(username, message);
+							Msg input = Msg.builder().role(MsgRole.USER).textContent(agentPrompt).build();
+							RuntimeContext runtimeCtx = RuntimeContext.builder().userId("global")
+									.sessionId(sessionId).build();
+							Msg response = activeAgent.call(input, runtimeCtx).block();
+							if (response != null) {
+								String messageContent = CodingAgentUtils.cleanAgentOutput(response.getTextContent(),
+										context.cpds().getFolder());
+								ObjectNode agentMsg = Json.newObject().put("type", "chat")
 										.put("user", CodingAgentUtils.BOT_DISPLAY_NAME)
-										.put("message", "⚠️ " + errorMsg).put("timestamp", new Date().getTime())
+										.put("message", messageContent).put("timestamp", new Date().getTime())
 										.put("formattedTime", LocalDateTime.now()
 												.format(DateTimeFormatter.ofPattern("MMM d, HH:mm")));
-								context.history().append(errAgentMsg);
-								Source.single((JsonNode) errAgentMsg).runWith(context.sink(), materializer);
-							} finally {
-								context.setThinking(false);
-								// Send typing: false
-								ObjectNode typingEnd = Json.newObject().put("type", "typing").put("active", false);
-								Source.single((JsonNode) typingEnd).runWith(context.sink(), materializer);
+
+								// Extract token usage
+								ChatUsage usage = response.getChatUsage();
+								if (usage != null) {
+									agentMsg.put("inputTokens", usage.getInputTokens());
+									agentMsg.put("outputTokens", usage.getOutputTokens());
+									agentMsg.put("totalTokens", usage.getTotalTokens());
+									agentMsg.put("generationTime", usage.getTime());
+								}
+
+								context.history().append(agentMsg);
+								Source.single((JsonNode) agentMsg).runWith(context.sink(), materializer);
 							}
+						} catch (Exception e) {
+							logger.error("Error in agent call", e);
+							String errorMsg = e.getMessage() != null ? e.getMessage()
+									: "Error communicating with agent";
+							ObjectNode errAgentMsg = Json.newObject().put("type", "chat")
+									.put("user", CodingAgentUtils.BOT_DISPLAY_NAME)
+									.put("message", "⚠️ " + errorMsg).put("timestamp", new Date().getTime())
+									.put("formattedTime", LocalDateTime.now()
+											.format(DateTimeFormatter.ofPattern("MMM d, HH:mm")));
+							context.history().append(errAgentMsg);
+							Source.single((JsonNode) errAgentMsg).runWith(context.sink(), materializer);
+						} finally {
+							context.setThinking(false);
+							// Send typing: false
+							ObjectNode typingEnd = Json.newObject().put("type", "typing").put("active", false);
+							Source.single((JsonNode) typingEnd).runWith(context.sink(), materializer);
 						}
 					}, agentExecutor);
 				} else {
@@ -540,9 +543,6 @@ public class CodingAgentController extends AbstractAsyncController {
 			boolean userChanged = !normalizedUserEmail.equals(context.getActiveUserEmail());
 
 			if (context.agent() == null || currentLastModified != context.getAgentsMdLastModified() || userChanged) {
-				context.setAgentsMdLastModified(currentLastModified);
-				context.setActiveUserEmail(normalizedUserEmail);
-
 				File agentscopeDir = new File(context.cpds().getFolder(), ".agentscope");
 				File targetAgentsMd = new File(agentscopeDir, "AGENTS.md");
 
@@ -667,10 +667,14 @@ public class CodingAgentController extends AbstractAsyncController {
 							.workspace(Paths.get(context.cpds().getFolder().getAbsolutePath(), ".agentscope")).build();
 
 					context.setAgent(mainAgent);
+					context.setAgentsMdLastModified(currentLastModified);
+					context.setActiveUserEmail(normalizedUserEmail);
 					logger.info("Recreated Main HarnessAgent (model: {}) and CodingSubAgent (model: {}) instances.",
 							mainModelName, subAgentModelName);
 				} catch (Exception e) {
 					logger.error("Error recreating agent after AGENTS.md change", e);
+					context.setAgent(null);
+					context.setActiveUserEmail(null);
 				}
 			}
 		}

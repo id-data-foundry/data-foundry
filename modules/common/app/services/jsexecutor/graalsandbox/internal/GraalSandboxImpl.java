@@ -69,18 +69,42 @@ public class GraalSandboxImpl extends NashornSandboxImpl implements GraalSandbox
 		this(SHARED_ENGINE, params);
 	}
 
+	private static final java.util.Set<String> BEAUTIFIER_HASHES = new java.util.HashSet<>(java.util.Arrays.asList(
+			"466e14dafe791781ed14fa066ac0cd29f2a5ae4069766ac1f0f0fde136f7eee7",
+			"d2ee2d8556fe52a0a75f49127f168fd6ea8cd10a976519a6519cbab19be6ef7c"
+	));
 	private static final java.util.concurrent.atomic.AtomicReference<Source> BEAUTIFIER_SOURCE = new java.util.concurrent.atomic.AtomicReference<>();
 
 	private static boolean isBeautifierSource(Source src) {
-		if (src == null || src.isInternal() || src.getLength() < 20000) {
+		if (src == null || src.isInternal()) {
 			return false;
 		}
-		CharSequence chars = src.getCharacters();
-		if (chars == null || chars.length() < 100) {
+		if (src == BEAUTIFIER_SOURCE.get()) {
+			return true;
+		}
+		if (src.getLength() < 200000 || src.getLength() > 250000) {
 			return false;
 		}
-		String header = chars.subSequence(0, Math.min(chars.length(), 300)).toString();
-		return header.contains("webpackUniversalModuleDefinition") && header.contains("beautifier");
+		try {
+			CharSequence chars = src.getCharacters();
+			if (chars == null || chars.length() < 200000) {
+				return false;
+			}
+			java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+			byte[] hash = md.digest(chars.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+			StringBuilder hex = new StringBuilder(hash.length * 2);
+			for (byte b : hash) {
+				hex.append(String.format("%02x", b));
+			}
+			String calc = hex.toString();
+			if (BEAUTIFIER_HASHES.contains(calc.toLowerCase(java.util.Locale.ROOT))) {
+				BEAUTIFIER_SOURCE.compareAndSet(null, src);
+				return true;
+			}
+			return false;
+		} catch (Exception e) {
+			return false;
+		}
 	}
 
 	public GraalSandboxImpl(Engine engine, String... params) {
@@ -92,11 +116,7 @@ public class GraalSandboxImpl extends NashornSandboxImpl implements GraalSandbox
 		            if (src == null || src.isInternal()) {
 		                return false;
 		            }
-		            if (src == BEAUTIFIER_SOURCE.get()) {
-		                return false;
-		            }
 		            if (isBeautifierSource(src)) {
-		                BEAUTIFIER_SOURCE.compareAndSet(null, src);
 		                return false;
 		            }
 		            return true;

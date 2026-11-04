@@ -349,4 +349,8 @@ public class JSExecutorService implements ScheduledService {
 				.map(e -> getActor(e.getKey())).filter(a -> a != null).collect(Collectors.toList());
 	}
 
+	public java.util.concurrent.Executor getExecutor() {
+		return EXECUTOR;
+	}
+
 }

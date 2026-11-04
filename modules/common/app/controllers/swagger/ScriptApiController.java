@@ -228,8 +228,8 @@ public class ScriptApiController extends AbstractApiController {
 		}
 
 		final JSActor finalActor = actor;
-		return CompletableFuture.supplyAsync(() -> finalActor.runTrial(df.get("data") + "\n" + code))
-				.thenApplyAsync(output -> ok(output));
+		return CompletableFuture.supplyAsync(() -> finalActor.runTrial(df.get("data") + "\n" + code),
+				jsExecService.getExecutor()).thenApplyAsync(output -> ok(output));
 	}
 
 	@Authenticated(V2UserApiAuth.class)

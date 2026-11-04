@@ -90,6 +90,9 @@ public class SlackNotificationChannel implements NotificationChannel {
 		return webhookUrl;
 	}
 
+	private static final java.util.concurrent.ExecutorService SLACK_EXECUTOR = java.util.concurrent.Executors
+			.newCachedThreadPool();
+
 	@Override
 	public CompletableFuture<Boolean> send(NotificationMessage message) {
 		if (!isEnabled()) {
@@ -117,6 +120,6 @@ public class SlackNotificationChannel implements NotificationChannel {
 				logger.error("Error sending Slack notification: " + e.getMessage());
 				return false;
 			}
-		});
+		}, SLACK_EXECUTOR);
 	}
 }
