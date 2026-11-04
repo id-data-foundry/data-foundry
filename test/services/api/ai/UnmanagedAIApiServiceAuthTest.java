@@ -222,6 +222,18 @@ public class UnmanagedAIApiServiceAuthTest {
 		// Status 403 (Forbidden) -> NOT available
 		handler.responseStatus = 403;
 		assertFalse(service.pingEndpoint("/chat/completions").get());
+
+		// Status 502 (Bad Gateway, e.g. nginx downstream worker offline) -> NOT available
+		handler.responseStatus = 502;
+		assertFalse(service.pingEndpoint("/images/generations").get());
+
+		// Status 500 (Internal Server Error) -> NOT available
+		handler.responseStatus = 500;
+		assertFalse(service.pingEndpoint("/images/generations").get());
+
+		// Status 503 (Service Unavailable) -> NOT available
+		handler.responseStatus = 503;
+		assertFalse(service.pingEndpoint("/images/generations").get());
 	}
 
 	@Test

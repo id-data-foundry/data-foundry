@@ -76,8 +76,20 @@ public class AbstractAIApiService extends GenericApiService {
 		ObjectNode json = request.getParams();
 
 		// check and map requested model
-		if (json.has(REQUEST_MODEL)) {
-			String requestedModel = json.get(REQUEST_MODEL).asText("");
+		String requestedModel = json.has(REQUEST_MODEL) ? json.get(REQUEST_MODEL).asText("") : "";
+		if (request.getType().equals(REQUEST_TASK_IMAGE_GENERATION)
+				&& (requestedModel.isEmpty() || requestedModel.equalsIgnoreCase(LocalModelMetadata.PLACEHOLDER_DEFAULT))) {
+			String mappedModelId = this.localModelMetadata.mapModelId(LocalModelMetadata.PLACEHOLDER_IMAGE);
+			json.put(REQUEST_MODEL, mappedModelId);
+			request.setModel(mappedModelId);
+			logger.info("Default image model mapped: -> " + mappedModelId);
+		} else if (request.getType().equals(REQUEST_TASK_SPEECH_GENERATION)
+				&& (requestedModel.isEmpty() || requestedModel.equalsIgnoreCase(LocalModelMetadata.PLACEHOLDER_DEFAULT))) {
+			String mappedModelId = this.localModelMetadata.mapModelId(LocalModelMetadata.PLACEHOLDER_TTS);
+			json.put(REQUEST_MODEL, mappedModelId);
+			request.setModel(mappedModelId);
+			logger.info("Default speech model mapped: -> " + mappedModelId);
+		} else if (json.has(REQUEST_MODEL)) {
 			// map the model and replace it in the request json
 			String mappedModelId = this.localModelMetadata.mapModelId(requestedModel);
 			json.put(REQUEST_MODEL, mappedModelId);

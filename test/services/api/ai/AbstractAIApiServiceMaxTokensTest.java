@@ -21,7 +21,8 @@ public class AbstractAIApiServiceMaxTokensTest {
 
 	static class ConcreteAIApiService extends AbstractAIApiService {
 		public ConcreteAIApiService(Config configuration) {
-			super(configuration, null, null, null, new LocalModelMetadata());
+			super(configuration, null, null, null,
+					new LocalModelMetadata(configuration != null ? configuration : ConfigFactory.empty()));
 		}
 
 		public void testPreProcess(RemoteApiRequest request) {
@@ -148,5 +149,85 @@ public class AbstractAIApiServiceMaxTokensTest {
 			assertTrue("role must be preserved", msg.has("role"));
 			assertTrue("content must be preserved", msg.has("content"));
 		}
+	}
+
+	@Test
+	public void testImageGenerationModelDefaultResolutionWhenModelOmitted() {
+		Map<String, Object> map = new HashMap<>();
+		map.put("df.processing.ai.models.image", "Flux-schnell");
+		Config config = ConfigFactory.parseMap(map);
+
+		ConcreteAIApiService service = new ConcreteAIApiService(config);
+
+		ObjectNode params = Json.newObject().put("prompt", "a red cube");
+		RemoteApiRequest request = new RemoteApiRequest(ApiServiceConstants.REQUEST_TASK_IMAGE_GENERATION, 1000, "user",
+				"key", 1L, params);
+
+		// Initial RemoteApiRequest model must NOT be hermes text LLM
+		assertEquals(services.api.ai.LocalModelMetadata.PLACEHOLDER_IMAGE, request.getModel());
+
+		service.testPreProcess(request);
+
+		// After preProcess, model must be mapped to configured Flux model
+		assertEquals("Flux-schnell", request.getModel());
+		assertTrue("model must be injected into request params", params.has(ApiServiceConstants.REQUEST_MODEL));
+		assertEquals("Flux-schnell", params.get(ApiServiceConstants.REQUEST_MODEL).asText());
+	}
+
+	@Test
+	public void testImageGenerationModelDefaultResolutionWhenDefaultSpecified() {
+		Map<String, Object> map = new HashMap<>();
+		map.put("df.processing.ai.models.image", "Flux-schnell");
+		Config config = ConfigFactory.parseMap(map);
+
+		ConcreteAIApiService service = new ConcreteAIApiService(config);
+
+		ObjectNode params = Json.newObject().put("prompt", "a red cube").put("model", "default");
+		RemoteApiRequest request = new RemoteApiRequest(ApiServiceConstants.REQUEST_TASK_IMAGE_GENERATION, 1000, "user",
+				"key", 1L, params);
+
+		service.testPreProcess(request);
+
+		// 'default' on image task must resolve to Flux-schnell, not hermes text LLM
+		assertEquals("Flux-schnell", request.getModel());
+		assertEquals("Flux-schnell", params.get(ApiServiceConstants.REQUEST_MODEL).asText());
+	}
+
+	@Test
+	public void testImageGenerationCustomModelPreserved() {
+		Map<String, Object> map = new HashMap<>();
+		map.put("df.processing.ai.models.image", "Flux-schnell");
+		Config config = ConfigFactory.parseMap(map);
+
+		ConcreteAIApiService service = new ConcreteAIApiService(config);
+
+		ObjectNode params = Json.newObject().put("prompt", "a red cube").put("model", "custom-sdxl");
+		RemoteApiRequest request = new RemoteApiRequest(ApiServiceConstants.REQUEST_TASK_IMAGE_GENERATION, 1000, "user",
+				"key", 1L, params);
+
+		service.testPreProcess(request);
+
+		assertEquals("custom-sdxl", request.getModel());
+		assertEquals("custom-sdxl", params.get(ApiServiceConstants.REQUEST_MODEL).asText());
+	}
+
+	@Test
+	public void testSpeechGenerationModelDefaultResolution() {
+		Map<String, Object> map = new HashMap<>();
+		map.put("df.processing.ai.models.tts", "kokoro");
+		Config config = ConfigFactory.parseMap(map);
+
+		ConcreteAIApiService service = new ConcreteAIApiService(config);
+
+		ObjectNode params = Json.newObject().put("prompt", "hello world");
+		RemoteApiRequest request = new RemoteApiRequest(ApiServiceConstants.REQUEST_TASK_SPEECH_GENERATION, 1000, "user",
+				"key", 1L, params);
+
+		assertEquals(services.api.ai.LocalModelMetadata.PLACEHOLDER_TTS, request.getModel());
+
+		service.testPreProcess(request);
+
+		assertEquals("kokoro", request.getModel());
+		assertEquals("kokoro", params.get(ApiServiceConstants.REQUEST_MODEL).asText());
 	}
 }

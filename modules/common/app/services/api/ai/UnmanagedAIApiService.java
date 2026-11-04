@@ -241,7 +241,7 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 		}
 		return req.get().thenApply(res -> {
 			int status = res.getStatus();
-			return status != 404 && status != 401 && status != 403;
+			return status < 500 && status != 404 && status != 401 && status != 403;
 		}).exceptionally(e -> {
 			return false;
 		}).toCompletableFuture();
@@ -553,7 +553,10 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 	 * @return resolved model ID
 	 */
 	public String resolveModel(String modelId, String fallbackPlaceholder) {
-		if (modelId == null || modelId.trim().isEmpty()) {
+		if (modelId == null || modelId.trim().isEmpty()
+				|| (fallbackPlaceholder != null
+						&& !LocalModelMetadata.PLACEHOLDER_DEFAULT.equalsIgnoreCase(fallbackPlaceholder)
+						&& LocalModelMetadata.PLACEHOLDER_DEFAULT.equalsIgnoreCase(modelId.trim()))) {
 			modelId = fallbackPlaceholder;
 		}
 		return localModelMetadata.mapModelId(modelId);
@@ -673,6 +676,8 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 			// 1. Check for non-200 status codes
 			if (res.getStatus() != Http.Status.OK) {
 				String errorMsg = res.getBody();
+				logger.warn("ai.request id={} upstream failed with status {}: {}", request.getId(), res.getStatus(),
+						errorMsg);
 				request.setOutcome(Outcome.UPSTREAM_ERROR);
 				request.setResult(Optional.of(
 						request.errorMessage("API returned status " + res.getStatus() + ": " + errorMsg).toString()));

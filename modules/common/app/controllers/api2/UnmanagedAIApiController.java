@@ -181,11 +181,9 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 		}
 		ApiCall call = callOpt.get();
 		ObjectNode requestParams = (ObjectNode) json;
-		if (requestParams.has(REQUEST_MODEL)) {
-			String requestedModel = requestParams.path(REQUEST_MODEL).asText("");
-			String resolvedModel = aiApiService.resolveModel(requestedModel, LocalModelMetadata.PLACEHOLDER_IMAGE);
-			requestParams.put(REQUEST_MODEL, resolvedModel);
-		}
+		String requestedModel = requestParams.path(REQUEST_MODEL).asText("");
+		String resolvedModel = aiApiService.resolveModel(requestedModel, LocalModelMetadata.PLACEHOLDER_IMAGE);
+		requestParams.put(REQUEST_MODEL, resolvedModel);
 		RemoteApiRequest req = new RemoteApiRequest(REQUEST_TASK_IMAGE_GENERATION, AiLane.IMAGE.timeoutMs(),
 				call.username(), call.apiKey(), -1L, requestParams);
 
@@ -238,11 +236,9 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 		}
 		ApiCall call = callOpt.get();
 		ObjectNode requestParams = (ObjectNode) json;
-		if (requestParams.has(REQUEST_MODEL)) {
-			String requestedModel = requestParams.path(REQUEST_MODEL).asText("");
-			String resolvedModel = aiApiService.resolveModel(requestedModel, LocalModelMetadata.PLACEHOLDER_TTS);
-			requestParams.put(REQUEST_MODEL, resolvedModel);
-		}
+		String requestedModel = requestParams.path(REQUEST_MODEL).asText("");
+		String resolvedModel = aiApiService.resolveModel(requestedModel, LocalModelMetadata.PLACEHOLDER_TTS);
+		requestParams.put(REQUEST_MODEL, resolvedModel);
 		RemoteApiRequest req = new RemoteApiRequest(REQUEST_TASK_SPEECH_GENERATION, AiLane.TTS.timeoutMs(),
 				call.username(), call.apiKey(), -1L, requestParams);
 

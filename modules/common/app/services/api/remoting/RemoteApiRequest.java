@@ -10,6 +10,7 @@ import play.libs.Json;
 import play.mvc.Http.MultipartFormData;
 import services.api.ApiServiceConstants;
 import services.api.ai.AiLane;
+import services.api.ai.LocalModelMetadata;
 import services.api.requests.ApiRequest;
 
 /**
@@ -240,10 +241,24 @@ public class RemoteApiRequest extends ApiRequest<String> implements ApiServiceCo
 			this.requestedTokens = 0;
 		}
 		// ------------------------------------------------------------------------------------------------------------
-		// Or is the model empty? --> map to default LocalAI model
-		else if (modelName.isEmpty()) {
+		// Or is the model empty or default? --> map to task-appropriate default model
+		else if (modelName.isEmpty() || modelName.equalsIgnoreCase(LocalModelMetadata.PLACEHOLDER_DEFAULT)) {
 			setInternalApiKey(LOCALAI_APIKEY);
-			this.model = LOCALAI_MODEL_DEFAULT;
+			final String currentTask = !getTask().isEmpty() ? getTask() : getType();
+			switch (currentTask) {
+			case REQUEST_TASK_IMAGE_GENERATION:
+				this.model = LocalModelMetadata.PLACEHOLDER_IMAGE;
+				break;
+			case REQUEST_TASK_SPEECH_GENERATION:
+				this.model = LocalModelMetadata.PLACEHOLDER_TTS;
+				break;
+			case REQUEST_TASK_AUDIO_TRANSCRIPTION:
+				this.model = LocalModelMetadata.PLACEHOLDER_STT;
+				break;
+			default:
+				this.model = LOCALAI_MODEL_DEFAULT;
+				break;
+			}
 			this.requestedTokens = 1;
 		}
 		// ------------------------------------------------------------------------------------------------------------
