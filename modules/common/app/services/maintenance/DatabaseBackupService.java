@@ -132,21 +132,24 @@ public class DatabaseBackupService implements ScheduledService {
 	}
 
 	private void performShutdownCompact() {
+		if (!backupSemaphore.tryAcquire()) {
+			logger.warn("Database backup or maintenance is already in progress; skipping shutdown compact.");
+			return;
+		}
 		try {
-			if (backupSemaphore.tryAcquire()) {
-				try (Transaction t = DB.beginTransaction(); Connection conn = t.connection();) {
-					String url = conn.getMetaData().getURL();
-					if (url != null && url.contains(":mem:")) {
-						logger.warn("Database is in-memory (" + url + "). Running SHUTDOWN COMPACT will destroy all database contents!");
-					}
-					try (CallableStatement cs = conn.prepareCall("SHUTDOWN COMPACT;")) {
-						cs.execute();
-					}
-					t.commit();
-					logger.info("Database shutdown compact executed successfully.");
-				} catch (SQLException e) {
-					logger.error("Database shutdown compact failed.", e);
+			try (Transaction t = DB.beginTransaction(); Connection conn = t.connection();) {
+				String url = conn.getMetaData().getURL();
+				if (url != null && url.contains(":mem:")) {
+					logger.error("Database is in-memory (" + url + "). Aborting SHUTDOWN COMPACT to prevent destruction of database contents!");
+					return;
 				}
+				try (CallableStatement cs = conn.prepareCall("SHUTDOWN COMPACT;")) {
+					cs.execute();
+				}
+				t.commit();
+				logger.info("Database shutdown compact executed successfully.");
+			} catch (SQLException e) {
+				logger.error("Database shutdown compact failed.", e);
 			}
 		} catch (Exception e) {
 			logger.error("Problem with admin shutdown compact", e);
@@ -156,19 +159,20 @@ public class DatabaseBackupService implements ScheduledService {
 	}
 
 	private void performBackup(String dateString) {
+		if (!backupSemaphore.tryAcquire()) {
+			logger.warn("Database backup is already in progress; skipping.");
+			return;
+		}
 		try {
-			if (backupSemaphore.tryAcquire()) {
-				// zip db
-				try (Transaction t = DB.beginTransaction(); Connection conn = t.connection();) {
-					String dbBackupLocation = "" + dateString + "_db.zip";
-					CallableStatement csbu = conn.prepareCall("BACKUP TO '" + dbBackupLocation + "';");
-					csbu.execute();
-					logger.info("Database backup: " + new File(dbBackupLocation).getAbsolutePath());
-					t.commit();
-				} catch (SQLException e) {
-					logger.error("Database backup failed.", e);
-				}
-
+			// zip db
+			try (Transaction t = DB.beginTransaction(); Connection conn = t.connection();) {
+				String dbBackupLocation = "" + dateString + "_db.zip";
+				CallableStatement csbu = conn.prepareCall("BACKUP TO '" + dbBackupLocation + "';");
+				csbu.execute();
+				logger.info("Database backup: " + new File(dbBackupLocation).getAbsolutePath());
+				t.commit();
+			} catch (SQLException e) {
+				logger.error("Database backup failed.", e);
 			}
 		} catch (Exception e) {
 			logger.error("Problem with admin backup", e);
@@ -178,53 +182,55 @@ public class DatabaseBackupService implements ScheduledService {
 	}
 
 	private void performDatabaseStats(String dateString) {
+		if (!dbStatsSemaphore.tryAcquire()) {
+			logger.warn("Database stats collection is already in progress; skipping.");
+			return;
+		}
 		try {
-			if (dbStatsSemaphore.tryAcquire()) {
-				final ArrayNode an = Json.newArray();
-				try {
-					final List<Project> projects = Project.find.query().where().eq("frozenProject", false).findList();
-					projects.forEach(project -> {
+			final ArrayNode an = Json.newArray();
+			try {
+				final List<Project> projects = Project.find.query().where().eq("frozenProject", false).findList();
+				projects.forEach(project -> {
 
-						// don't touch frozen projects here
-						if (project.isFrozen()) {
-							return;
-						}
+					// don't touch frozen projects here
+					if (project.isFrozen()) {
+						return;
+					}
 
-						ObjectNode on = an.addObject();
+					ObjectNode on = an.addObject();
 
-						// collect stats for project
-						on.put("id", project.getId());
-						on.put("name", project.getName());
-						on.put("owner", project.getOwner().getName());
-						on.put("active", project.isActive());
-						on.put("participants", project.getParticipants().size());
-						on.put("devices", project.getDevices().size());
-						on.put("wearables", project.getWearables().size());
+					// collect stats for project
+					on.put("id", project.getId());
+					on.put("name", project.getName());
+					on.put("owner", project.getOwner().getName());
+					on.put("active", project.isActive());
+					on.put("participants", project.getParticipants().size());
+					on.put("devices", project.getDevices().size());
+					on.put("wearables", project.getWearables().size());
 
-						// collect stats for project datasets
-						ArrayNode datasets = on.putArray("datasets");
-						datasets.addAll(
-						        project.getDatasets().stream().filter(ds -> !ds.getRefId().isEmpty()).map(ds -> {
-							        LinkedDS lds = datasetConnector.getDatasetDS(ds);
-							        return lds.stats();
-						        }).collect(Collectors.toSet()));
-					});
+					// collect stats for project datasets
+					ArrayNode datasets = on.putArray("datasets");
+					datasets.addAll(
+					        project.getDatasets().stream().filter(ds -> !ds.getRefId().isEmpty()).map(ds -> {
+						        LinkedDS lds = datasetConnector.getDatasetDS(ds);
+						        return lds.stats();
+					        }).collect(Collectors.toSet()));
+				});
 
-					// write out stats to a daily file
-					String dbBackupLocation = dateString + "_stats.json";
-					Files.write(an.toString().getBytes(StandardCharsets.UTF_8), new File(dbBackupLocation));
+				// write out stats to a daily file
+				String dbBackupLocation = dateString + "_stats.json";
+				Files.write(an.toString().getBytes(StandardCharsets.UTF_8), new File(dbBackupLocation));
 
-					// and to a rolling file for stats display
-					String currentBackupLocation = "current_stats.json";
-					Files.write(an.toString().getBytes(StandardCharsets.UTF_8), new File(currentBackupLocation));
-				} catch (IOException e) {
-					logger.error("daily database stats", e);
-				} catch (Exception e) {
-					logger.error("daily database stats", e);
-				}
+				// and to a rolling file for stats display
+				String currentBackupLocation = "current_stats.json";
+				Files.write(an.toString().getBytes(StandardCharsets.UTF_8), new File(currentBackupLocation));
+			} catch (IOException e) {
+				logger.error("daily database stats", e);
+			} catch (Exception e) {
+				logger.error("daily database stats", e);
 			}
 		} catch (Exception e) {
-			logger.error("Problem with admin backup", e);
+			logger.error("Problem with admin db stats", e);
 		} finally {
 			dbStatsSemaphore.release();
 		}

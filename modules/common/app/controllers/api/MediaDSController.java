@@ -845,7 +845,7 @@ public class MediaDSController extends AbstractDSController {
 			List<Long> participantIds, long limit, long start, long end) {
 		MediaDS meds = (MediaDS) datasetConnector.getDatasetDS(ds);
 		return createStream().mapMaterializedValue(sourceActor -> {
-			CompletableFuture.runAsync(() -> meds.export(sourceActor, linkMapper, participantIds, limit, start, end), dbExecutor());
+			CompletableFuture.runAsync(() -> meds.export(sourceActor, linkMapper, participantIds, limit, start, end));
 			return sourceActor;
 		});
 	}

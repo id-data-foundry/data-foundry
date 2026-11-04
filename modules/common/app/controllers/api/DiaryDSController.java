@@ -194,7 +194,7 @@ public class DiaryDSController extends AbstractDSController {
 	        long end) {
 		DiaryDS dysc = (DiaryDS) datasetConnector.getDatasetDS(ds);
 		return createStream().mapMaterializedValue(sourceActor -> {
-			CompletableFuture.runAsync(() -> dysc.export(sourceActor, participantIds, start, end), dbExecutor());
+			CompletableFuture.runAsync(() -> dysc.export(sourceActor, participantIds, start, end));
 			return sourceActor;
 		});
 	}

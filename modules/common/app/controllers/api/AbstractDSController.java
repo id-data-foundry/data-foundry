@@ -85,7 +85,7 @@ public abstract class AbstractDSController extends AbstractAsyncController {
 
 		// serve this stream with 200 OK
 		return CompletableFuture.supplyAsync(() -> createStream().mapMaterializedValue(sourceActor -> {
-			CompletableFuture.runAsync(() -> linkedDS.timeseries(sourceActor), dbExecutor());
+			CompletableFuture.runAsync(() -> linkedDS.timeseries(sourceActor));
 			return sourceActor;
 		}), dbExecutor()).thenApplyAsync(chunks -> ok().chunked(chunks).as("text/csv"), dbExecutor());
 	}

@@ -208,7 +208,7 @@ public class GoogleFitDSController extends AbstractDSController {
 
 		// serve this stream with 200 OK
 		return CompletableFuture.supplyAsync(() -> createStream().mapMaterializedValue(sourceActor -> {
-			CompletableFuture.runAsync(() -> lsc.timeseries(sourceActor), dbExecutor());
+			CompletableFuture.runAsync(() -> lsc.timeseries(sourceActor));
 			return sourceActor;
 		}), dbExecutor()).thenApplyAsync(chunks -> ok().chunked(chunks).as("text/csv"), dbExecutor());
 	}
@@ -268,7 +268,7 @@ public class GoogleFitDSController extends AbstractDSController {
 	        long end) {
 		GoogleFitDS gfds = (GoogleFitDS) datasetConnector.getDatasetDS(ds);
 		return createStream().mapMaterializedValue(sourceActor -> {
-			CompletableFuture.runAsync(() -> gfds.export(sourceActor, wearablesIds, limit, start, end), dbExecutor());
+			CompletableFuture.runAsync(() -> gfds.export(sourceActor, wearablesIds, limit, start, end));
 			return sourceActor;
 		});
 	}

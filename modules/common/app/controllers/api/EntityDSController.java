@@ -702,7 +702,7 @@ public class EntityDSController extends AbstractDSController {
 	private Source<ByteString, ?> internalExport(Dataset ds, Cluster cluster, long limit, long start, long end) {
 		EntityDS tssc = (EntityDS) datasetConnector.getDatasetDS(ds);
 		return createStream().mapMaterializedValue(sourceActor -> {
-			CompletableFuture.runAsync(() -> tssc.exportProjected(sourceActor, cluster, start, end), dbExecutor());
+			CompletableFuture.runAsync(() -> tssc.exportProjected(sourceActor, cluster, start, end));
 			return sourceActor;
 		});
 	}
@@ -722,7 +722,7 @@ public class EntityDSController extends AbstractDSController {
 	private Source<ByteString, ?> internalExportRaw(Dataset ds, long limit, long start, long end) {
 		EntityDS tssc = (EntityDS) datasetConnector.getDatasetDS(ds);
 		return createStream().mapMaterializedValue(sourceActor -> {
-			CompletableFuture.runAsync(() -> tssc.exportLogProjected(sourceActor, start, end), dbExecutor());
+			CompletableFuture.runAsync(() -> tssc.exportLogProjected(sourceActor, start, end));
 			return sourceActor;
 		});
 	}

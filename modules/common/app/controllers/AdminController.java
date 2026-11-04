@@ -338,7 +338,7 @@ public class AdminController extends AbstractAsyncController {
 		DynamicForm df = formFactory.form().bindFromRequest(request);
 		String username = nss(df.get("username"));
 
-		// cache for three hours
+		// cache for 25 hours
 		String token = tokenResolverUtil.createEmailResetToken(username);
 		cache.set("email_reset_" + username, token, 25 * 60 * 60);
 

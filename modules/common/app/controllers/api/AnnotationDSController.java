@@ -346,7 +346,7 @@ public class AnnotationDSController extends AbstractDSController {
 	private Source<ByteString, ?> internalExport(Dataset ds, long cluster_id, long limit, long start, long end) {
 		AnnotationDS ansc = (AnnotationDS) datasetConnector.getDatasetDS(ds);
 		return createStream().mapMaterializedValue(sourceActor -> {
-			CompletableFuture.runAsync(() -> ansc.export(sourceActor, cluster_id, limit, start, end), dbExecutor());
+			CompletableFuture.runAsync(() -> ansc.export(sourceActor, cluster_id, limit, start, end));
 			return sourceActor;
 		});
 	}

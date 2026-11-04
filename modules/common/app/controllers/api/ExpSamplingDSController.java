@@ -330,7 +330,7 @@ public class ExpSamplingDSController extends AbstractDSController {
 			long end) {
 		ExpSamplingDS essc = (ExpSamplingDS) datasetConnector.getDatasetDS(ds);
 		return createStream().mapMaterializedValue(sourceActor -> {
-			CompletableFuture.runAsync(() -> essc.exportProjected(sourceActor, participantIds, limit, start, end), dbExecutor());
+			CompletableFuture.runAsync(() -> essc.exportProjected(sourceActor, participantIds, limit, start, end));
 			return sourceActor;
 		});
 	}

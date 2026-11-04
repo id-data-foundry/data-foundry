@@ -118,6 +118,9 @@ public class AbstractAsyncController extends Controller {
 	protected DatabaseExecutionContext databaseExecutionContext;
 
 	protected Executor dbExecutor() {
+		if (databaseExecutionContext == null) {
+			logger.warn("databaseExecutionContext is null; falling back to ForkJoinPool.commonPool()");
+		}
 		return databaseExecutionContext != null ? databaseExecutionContext : ForkJoinPool.commonPool();
 	}
 

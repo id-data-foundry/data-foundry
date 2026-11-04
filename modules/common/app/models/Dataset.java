@@ -391,7 +391,8 @@ public class Dataset extends Model {
 	 * @return
 	 */
 	public boolean canAppend() {
-		return this.getId() > -1 && isActive();
+		return this.getId() > -1 && isActive()
+				&& (getProject() == null || (!getProject().isArchivedProject() && !getProject().isFrozen()));
 	}
 
 	/**

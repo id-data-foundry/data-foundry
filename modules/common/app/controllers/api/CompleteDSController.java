@@ -964,7 +964,6 @@ public class CompleteDSController extends AbstractDSController {
 
 			return cs(() -> ok(file, false).as("application/x-download")
 					.withHeader("X-Content-Type-Options", "nosniff")
-					.withHeader("Access-Control-Allow-Origin", "null")
 					.withHeader("Vary", "Origin")
 					.withHeader("Content-Security-Policy", "sandbox"));
 		}
@@ -1019,7 +1018,7 @@ public class CompleteDSController extends AbstractDSController {
 			long start, long end) {
 		CompleteDS cpds = (CompleteDS) datasetConnector.getDatasetDS(ds);
 		return createStream().mapMaterializedValue(sourceActor -> {
-			CompletableFuture.runAsync(() -> cpds.export(sourceActor, linkMapper, limit, start, end), dbExecutor());
+			CompletableFuture.runAsync(() -> cpds.export(sourceActor, linkMapper, limit, start, end));
 			return sourceActor;
 		});
 	}

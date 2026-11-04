@@ -730,7 +730,7 @@ public class TimeseriesDSController extends AbstractDSController {
 	private Source<ByteString, ?> internalExport(Dataset ds, List<Long> deviceIds, long limit, long start, long end) {
 		TimeseriesDS tssc = (TimeseriesDS) datasetConnector.getDatasetDS(ds);
 		return createStream().mapMaterializedValue(queue -> {
-			CompletableFuture.runAsync(() -> tssc.exportProjected(queue, deviceIds, limit, start, end), dbExecutor());
+			CompletableFuture.runAsync(() -> tssc.exportProjected(queue, deviceIds, limit, start, end));
 			return queue;
 		});
 	}
@@ -745,7 +745,7 @@ public class TimeseriesDSController extends AbstractDSController {
 			long end) {
 		TimeseriesDS tssc = (TimeseriesDS) datasetConnector.getDatasetDS(ds);
 		return createStream().mapMaterializedValue(queue -> {
-			CompletableFuture.runAsync(() -> tssc.export(queue, deviceIds, limit, start, end), dbExecutor());
+			CompletableFuture.runAsync(() -> tssc.export(queue, deviceIds, limit, start, end));
 			return queue;
 		});
 	}

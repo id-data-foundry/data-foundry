@@ -337,7 +337,7 @@ public class MovementDSController extends AbstractDSController {
 			long end) {
 		MovementDS mvsc = (MovementDS) datasetConnector.getDatasetDS(ds);
 		return createStream().mapMaterializedValue(sourceActor -> {
-			CompletableFuture.runAsync(() -> mvsc.export(sourceActor, participantIds, limit, start, end), dbExecutor());
+			CompletableFuture.runAsync(() -> mvsc.export(sourceActor, participantIds, limit, start, end));
 			return sourceActor;
 		});
 	}

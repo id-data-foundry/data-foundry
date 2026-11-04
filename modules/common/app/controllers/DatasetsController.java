@@ -710,10 +710,10 @@ public class DatasetsController extends AbstractAsyncController {
 	}
 
 	private Result applyPublicDownloadCors(Request request, Result res) {
-		String origin = request != null ? request.header("Origin").orElse("null") : "null";
+		String origin = request != null ? request.header("Origin").orElse(null) : null;
 		String host = request != null ? request.host() : "";
-		if ("null".equals(origin)
-				|| (!host.isEmpty() && (origin.equalsIgnoreCase("https://" + host)
+		if (origin != null && !"null".equalsIgnoreCase(origin)
+				&& (!host.isEmpty() && (origin.equalsIgnoreCase("https://" + host)
 						|| origin.equalsIgnoreCase("http://" + host)))) {
 			return res.withHeader("Access-Control-Allow-Origin", origin).withHeader("Vary", "Origin");
 		}
@@ -2271,12 +2271,24 @@ public class DatasetsController extends AbstractAsyncController {
 			return redirect(HOME);
 		}
 
-		// configure the dataset with key and token
-		ds.getConfiguration().put(key, tokenResolverUtil.getDatasetToken(ds.getId()));
 		if (Dataset.PUBLIC_ACCESS_TOKEN.equals(key) && !ds.getConfiguration().containsKey(Dataset.WEB_ACCESS_TOKEN)) {
 			// Ensure generating a PUBLIC_ACCESS_TOKEN does not implicitly publish the dataset as a website
-			ds.getConfiguration().put(Dataset.WEB_ACCESS_TOKEN, "");
-		} else if (Dataset.WEB_ACCESS_TOKEN.equals(key)
+			// If a legacy website is already live, preserve its token under WEB_ACCESS_TOKEN
+			if (ds.isWebsiteLive()) {
+				String existingWebToken = ds.getEffectiveWebToken();
+				if (!existingWebToken.isEmpty()) {
+					ds.getConfiguration().put(Dataset.WEB_ACCESS_TOKEN, existingWebToken);
+				} else {
+					ds.getConfiguration().put(Dataset.WEB_ACCESS_TOKEN, "");
+				}
+			} else {
+				ds.getConfiguration().put(Dataset.WEB_ACCESS_TOKEN, "");
+			}
+		}
+
+		// configure the dataset with key and token
+		ds.getConfiguration().put(key, tokenResolverUtil.getDatasetToken(ds.getId()));
+		if (Dataset.WEB_ACCESS_TOKEN.equals(key)
 				&& ds.configuration(Dataset.PUBLIC_ACCESS_TOKEN, "").trim().isEmpty()) {
 			// Provision a distinct PUBLIC_ACCESS_TOKEN so Starboard notebooks have a dedicated download token
 			ds.getConfiguration().put(Dataset.PUBLIC_ACCESS_TOKEN, tokenResolverUtil.getDatasetToken(ds.getId()));

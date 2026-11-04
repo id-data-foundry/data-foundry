@@ -169,6 +169,10 @@ public class MediaProcessingService {
 			if (!p.waitFor(PROCESS_TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
 				p.descendants().forEach(ProcessHandle::destroyForcibly);
 				p.destroyForcibly();
+				try {
+					p.getInputStream().close();
+				} catch (IOException ignored) {
+				}
 				logger.error("OCR process timed out and was forcibly destroyed");
 				synchronized (sb) {
 					sb.append("\nThe OCR engine process timed out.");
@@ -177,10 +181,14 @@ public class MediaProcessingService {
 			readerThread.join(2000);
 		} catch (IOException | InterruptedException e) {
 			logger.error("OCR problem I/O or Interrupted Exception", e);
-			sb.append("The OCR engine reported an I/O error.");
+			synchronized (sb) {
+				sb.append("The OCR engine reported an I/O error.");
+			}
 		} catch (Exception e) {
 			logger.error("OCR problem Exception", e);
-			sb.append("The OCR engine reported a general error.");
+			synchronized (sb) {
+				sb.append("The OCR engine reported a general error.");
+			}
 		} finally {
 			// clean up the input and audio files
 			try {
@@ -190,7 +198,10 @@ public class MediaProcessingService {
 			}
 		}
 
-		String output = sb.toString();
+		String output;
+		synchronized (sb) {
+			output = sb.toString();
+		}
 		if (output.length() == 0) {
 			output = "No text was detected in the uploaded image file.";
 		}
@@ -379,6 +390,10 @@ public class MediaProcessingService {
 				if (!p.waitFor(PROCESS_TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
 					p.descendants().forEach(ProcessHandle::destroyForcibly);
 					p.destroyForcibly();
+					try {
+						p.getInputStream().close();
+					} catch (IOException ignored) {
+					}
 					logger.error("SpeechToText process timed out and was forcibly destroyed");
 					synchronized (sb) {
 						sb.append("\nThe speech detection engine process timed out.");
@@ -387,10 +402,14 @@ public class MediaProcessingService {
 				readerThread.join(2000);
 			} catch (IOException | InterruptedException e) {
 				logger.error("SpeechToText problem I/O or Interrupted Exception", e);
-				sb.append("The speech detection engine reported an I/O error.");
+				synchronized (sb) {
+					sb.append("The speech detection engine reported an I/O error.");
+				}
 			} catch (Exception e) {
 				logger.error("SpeechToText problem Exception", e);
-				sb.append("The speech detection engine reported a general error.");
+				synchronized (sb) {
+					sb.append("The speech detection engine reported a general error.");
+				}
 			}
 		}
 
@@ -406,7 +425,10 @@ public class MediaProcessingService {
 			// do nothing, just close
 		}
 
-		String output = sb.toString();
+		String output;
+		synchronized (sb) {
+			output = sb.toString();
+		}
 		if (output.length() == 0) {
 			output = "No speech was detected in the uploaded media file. Please check that the speech is clear and that there is only little background noise.";
 		}

@@ -471,13 +471,13 @@ public class DatasetTest extends WithApplication {
 		String emptyToken = "";
 
 		assertTrue("Matching token must verify successfully",
-				!validToken.isEmpty() && utils.auth.Hash.constantTimeEquals(validToken, candidateUpper));
+				models.sr.TelegramSession.verifyTelegramProjectToken(validToken, candidateUpper));
 		assertFalse("Mismatched token must fail verification",
-				!validToken.isEmpty() && utils.auth.Hash.constantTimeEquals(validToken, candidateWrong));
+				models.sr.TelegramSession.verifyTelegramProjectToken(validToken, candidateWrong));
 		assertFalse("Empty token must not match",
-				!emptyToken.isEmpty() && utils.auth.Hash.constantTimeEquals(emptyToken, candidateUpper));
+				models.sr.TelegramSession.verifyTelegramProjectToken(emptyToken, candidateUpper));
 		assertFalse("Candidate with different length must fail",
-				!validToken.isEmpty() && utils.auth.Hash.constantTimeEquals(validToken, "ABC"));
+				models.sr.TelegramSession.verifyTelegramProjectToken(validToken, "ABC"));
 	}
 
 	private static class CapturingQueue implements SourceQueueWithComplete<ByteString> {

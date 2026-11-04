@@ -140,6 +140,13 @@ public class TelegramSession extends Model {
 
 	//////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+	public static boolean verifyTelegramProjectToken(String configuredToken, String inputCandidate) {
+		if (configuredToken == null || configuredToken.isEmpty() || inputCandidate == null) {
+			return false;
+		}
+		return utils.auth.Hash.constantTimeEquals(configuredToken, inputCandidate.trim().toUpperCase());
+	}
+
 	public static final Finder<Long, TelegramSession> find = new Finder<Long, TelegramSession>(TelegramSession.class);
 
 	//////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -743,7 +750,7 @@ public class TelegramSession extends Model {
 								Optional<Dataset> ds = project.getStudyManagementDataset();
 								if (ds.isPresent()) {
 									String token = ds.get().configuration(Dataset.TELEGRAM_PROJECT_TOKEN, "");
-									if (!token.isEmpty() && utils.auth.Hash.constantTimeEquals(token, trimmedText.toUpperCase())) {
+									if (verifyTelegramProjectToken(token, trimmedText)) {
 										// open participation and ready to go
 										User user = userOpt.get();
 

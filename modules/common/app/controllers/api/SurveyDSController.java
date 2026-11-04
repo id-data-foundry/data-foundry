@@ -440,7 +440,7 @@ public class SurveyDSController extends AbstractDSController {
 			long end) {
 		SurveyDS fmsc = (SurveyDS) datasetConnector.getDatasetDS(ds);
 		return createStream().mapMaterializedValue(sourceActor -> {
-			CompletableFuture.runAsync(() -> fmsc.exportProjected(sourceActor, participantIds, limit, start, end), dbExecutor());
+			CompletableFuture.runAsync(() -> fmsc.exportProjected(sourceActor, participantIds, limit, start, end));
 			return sourceActor;
 		});
 	}
@@ -454,7 +454,7 @@ public class SurveyDSController extends AbstractDSController {
 	private Source<ByteString, ?> internalExportRaw(Dataset ds, long limit, long start, long end) {
 		SurveyDS fmsc = (SurveyDS) datasetConnector.getDatasetDS(ds);
 		return createStream().mapMaterializedValue(sourceActor -> {
-			CompletableFuture.runAsync(() -> fmsc.export(sourceActor, (List<Long>) null, limit, start, end), dbExecutor());
+			CompletableFuture.runAsync(() -> fmsc.export(sourceActor, (List<Long>) null, limit, start, end));
 			return sourceActor;
 		});
 	}

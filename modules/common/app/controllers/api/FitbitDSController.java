@@ -206,7 +206,7 @@ public class FitbitDSController extends AbstractDSController {
 
 		// serve this stream with 200 OK
 		return CompletableFuture.supplyAsync(() -> createStream().mapMaterializedValue(sourceActor -> {
-			CompletableFuture.runAsync(() -> lsc.timeseries(sourceActor), dbExecutor());
+			CompletableFuture.runAsync(() -> lsc.timeseries(sourceActor));
 			return sourceActor;
 		}), dbExecutor()).thenApplyAsync(chunks -> ok().chunked(chunks).as("text/csv"), dbExecutor());
 	}
@@ -264,7 +264,7 @@ public class FitbitDSController extends AbstractDSController {
 	        long end) {
 		FitbitDS fbds = (FitbitDS) datasetConnector.getDatasetDS(ds);
 		return createStream().mapMaterializedValue(sourceActor -> {
-			CompletableFuture.runAsync(() -> fbds.export(sourceActor, wearablesIds, limit, start, end), dbExecutor());
+			CompletableFuture.runAsync(() -> fbds.export(sourceActor, wearablesIds, limit, start, end));
 			return sourceActor;
 		});
 	}

@@ -3,6 +3,7 @@ package controllers;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static play.mvc.Http.Status.FORBIDDEN;
 import static play.mvc.Http.Status.NOT_FOUND;
@@ -428,7 +429,7 @@ public class CompleteDSViewTest extends WithApplication {
 		assertEquals(OK, publicCsvRes.status());
 		assertEquals("application/x-download", publicCsvRes.contentType().orElse(""));
 		assertEquals("nosniff", publicCsvRes.header("X-Content-Type-Options").orElse(""));
-		assertEquals("null", publicCsvRes.header("Access-Control-Allow-Origin").orElse(""));
+		assertFalse("DF-117: Must not emit null origin", "null".equals(publicCsvRes.header("Access-Control-Allow-Origin").orElse("")));
 		assertEquals("Origin", publicCsvRes.header("Vary").orElse(""));
 		assertEquals("sandbox", publicCsvRes.header("Content-Security-Policy").orElse(""));
 		assertTrue("Content-Disposition must be attachment", publicCsvRes.header("Content-Disposition").orElse("").startsWith("attachment"));
@@ -514,13 +515,13 @@ public class CompleteDSViewTest extends WithApplication {
 		Http.Request publicJsonReq = createAuthenticatedRequest(GET, "/datasets/downloadPublic/json/" + testToken, null);
 		Result publicJsonRes = datasetsController.downloadJsonPublic(publicJsonReq, testToken, -1L, -1L, -1L, -1L).toCompletableFuture().get();
 		assertEquals(OK, publicJsonRes.status());
-		assertEquals("null", publicJsonRes.header("Access-Control-Allow-Origin").orElse(""));
+		assertFalse("DF-117: Must not emit null origin", "null".equals(publicJsonRes.header("Access-Control-Allow-Origin").orElse("")));
 		assertEquals("Origin", publicJsonRes.header("Vary").orElse(""));
 
 		Http.Request publicCsvReq = createAuthenticatedRequest(GET, "/datasets/downloadPublic/" + testToken, null);
 		Result publicCsvRes2 = datasetsController.downloadPublic(publicCsvReq, testToken, -1L, -1L, -1L, -1L).toCompletableFuture().get();
 		assertEquals(OK, publicCsvRes2.status());
-		assertEquals("null", publicCsvRes2.header("Access-Control-Allow-Origin").orElse(""));
+		assertFalse("DF-117: Must not emit null origin", "null".equals(publicCsvRes2.header("Access-Control-Allow-Origin").orElse("")));
 		assertEquals("Origin", publicCsvRes2.header("Vary").orElse(""));
 	}
 
@@ -562,14 +563,14 @@ public class CompleteDSViewTest extends WithApplication {
 		Http.Request jsonReq = createAuthenticatedRequest(GET, "/datasets/downloadPublic/json/" + userToken, null);
 		Result jsonRes = datasetsController.downloadJsonPublic(jsonReq, userToken, -1L, -1L, -1L, -1L).toCompletableFuture().get();
 		assertEquals(OK, jsonRes.status());
-		assertEquals("null", jsonRes.header("Access-Control-Allow-Origin").orElse(""));
+		assertFalse("DF-117: Must not emit null origin", "null".equals(jsonRes.header("Access-Control-Allow-Origin").orElse("")));
 		assertEquals("Origin", jsonRes.header("Vary").orElse(""));
 
 		// B. CSV download with exact token
 		Http.Request csvReq = createAuthenticatedRequest(GET, "/datasets/downloadPublic/" + userToken, null);
 		Result csvRes = datasetsController.downloadPublic(csvReq, userToken, -1L, -1L, -1L, -1L).toCompletableFuture().get();
 		assertEquals(OK, csvRes.status());
-		assertEquals("null", csvRes.header("Access-Control-Allow-Origin").orElse(""));
+		assertFalse("DF-117: Must not emit null origin", "null".equals(csvRes.header("Access-Control-Allow-Origin").orElse("")));
 		assertEquals("Origin", csvRes.header("Vary").orElse(""));
 
 		// C. Single-encoded legacy token Al8l4i8EzctZA0mRV5Qp3g==
@@ -595,17 +596,14 @@ public class CompleteDSViewTest extends WithApplication {
 		Result webTokenCsvRes = datasetsController.downloadPublic(csvReq, userToken, -1L, -1L, -1L, -1L).toCompletableFuture().get();
 		assertEquals("WEB_ACCESS_TOKEN must be rejected on downloadPublic", SEE_OTHER, webTokenCsvRes.status());
 
-		// 3. Test starboard datasets helper auto-provisions PUBLIC_ACCESS_TOKEN when WEB_ACCESS_TOKEN is present
+		// 3. Test starboard datasets helper does NOT auto-provision PUBLIC_ACCESS_TOKEN on GET (DF-111)
 		Http.Request helperReq = createAuthenticatedRequest(GET, "/tools/starboard/datasets", ownerUser);
 		Result helperRes = starboardController.datasets(helperReq);
 		assertEquals(OK, helperRes.status());
 		String helperBody = contentAsString(helperRes);
 		Dataset refreshedDs15 = Dataset.find.byId(15L);
 		String autoPat = refreshedDs15.getConfiguration().get(Dataset.PUBLIC_ACCESS_TOKEN);
-		assertNotNull("Starboard datasets helper must auto-provision PUBLIC_ACCESS_TOKEN", autoPat);
-		assertFalse("Auto-provisioned PUBLIC_ACCESS_TOKEN must not be empty", autoPat.isEmpty());
-		assertTrue(helperBody.contains("/datasets/downloadPublic/json/" + autoPat));
-		assertTrue(helperBody.contains("/datasets/downloadPublic/" + autoPat));
+		assertNull("Starboard datasets helper must NOT auto-provision PUBLIC_ACCESS_TOKEN on GET (DF-111)", autoPat);
 		assertFalse("datasets helper should not contain material-icons font icons", helperBody.contains("material-icons"));
 		assertFalse("datasets helper should not contain unicode triangle bullet", helperBody.contains("&#5125;"));
 		assertTrue("datasets helper should render project-icon svg", helperBody.contains("project-icon"));
