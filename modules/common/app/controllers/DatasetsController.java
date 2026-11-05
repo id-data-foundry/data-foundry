@@ -253,7 +253,7 @@ public class DatasetsController extends AbstractAsyncController {
 
 		// check ownership
 		Project project = ds.getProject();
-		if (!project.belongsTo(username)) {
+		if (!project.editableBy(username)) {
 			return redirect(PROJECT(project.getId()));
 		}
 
@@ -269,7 +269,8 @@ public class DatasetsController extends AbstractAsyncController {
 		datasetUpdateQueue.enqueue(id);
 
 		// back to export tool
-		return redirect(controllers.tools.routes.DataExportController.index(-1));
+		return redirect(controllers.tools.routes.DataExportController.index(-1)).addingToSession(request, "message",
+				"Saved export deleted.");
 	}
 
 	///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -2041,7 +2042,7 @@ public class DatasetsController extends AbstractAsyncController {
 		String username = getAuthenticatedUserNameOrReturn(request,
 				redirect(HOME).addingToSession(request, "error", "This action is not permitted for you."));
 		Project p = Project.find.byId(ds.getProject().getId());
-		if (p == null || !p.belongsTo(username)) {
+		if (p == null || !p.editableBy(username)) {
 			return redirect(HOME).addingToSession(request, "error", "This action is not permitted for you.");
 		}
 

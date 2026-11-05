@@ -1,4 +1,4 @@
-@(csrfToken : String, project : Project)
+@(csrfToken : String, project : Project, isOwner : Boolean = true)
 
 @main("Edit project", "profile") {
 
@@ -263,6 +263,7 @@
     </div>
   </div>
 
+  @if(isOwner) {
   <!-- project archival action -->
   <div class="row" style="margin: 4em 0;">
     <div 
@@ -277,5 +278,6 @@
       </p>
     </div>
   </div>
+  }
   }
 }

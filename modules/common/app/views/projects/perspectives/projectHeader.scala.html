@@ -15,7 +15,7 @@
 	<div class="col s12">
 		<h3 id="projectName" style="display: inline-block;">@p.getName() @if(p.isFrozen()){🧊}</h3>
 		@if(!p.isFrozen()) {
-		@if(p.belongsTo(user)){
+		@if(p.editableBy(user)){
 		<a class="btn white-text" id="editButton" style="float: right; font-size: 1rem; margin-top: 1.5rem;" href="@routes.ProjectsController.edit(p.getId())">
 			@elements.icon("edit")
 			Edit

@@ -581,9 +581,9 @@ public class ChatbotController extends AbstractAsyncController {
 			return redirect(HOME).addingToSession(request, "error", "Expecting some data.");
 		}
 
-		// scripts can only be added by the project owner
+		// scripts can be added by the project owner or collaborator
 		Project p = Project.find.byId(id);
-		if (p == null || !p.belongsTo(user)) {
+		if (p == null || !p.editableBy(user)) {
 			return noContent(); // redirect(routes.ChatbotController.index());
 		}
 

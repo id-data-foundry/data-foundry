@@ -83,9 +83,9 @@ public class ActorController extends AbstractAsyncController {
 			return redirect(HOME).addingToSession(request, "error", "Project id not valid.");
 		}
 
-		// scripts can only be added by the project owner
+		// scripts can be added by the project owner or collaborator
 		Project p = Project.find.byId(id);
-		if (p == null || !p.belongsTo(user)) {
+		if (p == null || !p.editableBy(user)) {
 			return redirect(routes.ActorController.index());
 		}
 

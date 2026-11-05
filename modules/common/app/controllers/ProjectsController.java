@@ -548,7 +548,7 @@ public class ProjectsController extends AbstractAsyncController {
 					"Project is archived, cannot edit that.");
 		}
 
-		return ok(views.html.projects.edit.render(csrfToken(request), project));
+		return ok(views.html.projects.edit.render(csrfToken(request), project, project.belongsTo(username)));
 	}
 
 	@Authenticated(UserAuth.class)
@@ -929,7 +929,7 @@ public class ProjectsController extends AbstractAsyncController {
 
 		// check if project exists
 		Project project = Project.find.byId(id);
-		if (project == null || !project.belongsTo(username)) {
+		if (project == null || !project.editableBy(username)) {
 			return redirect(HOME).addingToSession(request, "error", "Project not found or not accessible.");
 		}
 
@@ -952,7 +952,7 @@ public class ProjectsController extends AbstractAsyncController {
 		project.getSubscribers().remove(s);
 		project.update();
 
-		return redirect(HOME).addingToSession(request, "message", "Subscription removed.");
+		return redirect(PROJECT(id)).addingToSession(request, "message", "Subscription removed.");
 	}
 
 	/**
@@ -1931,9 +1931,9 @@ public class ProjectsController extends AbstractAsyncController {
 	public Result projectApiAccess(Request request, long id) {
 		Person user = getAuthenticatedUserOrReturn(request, noContent());
 
-		// check if project exists and belongs to user
+		// check if project exists and can be edited by user
 		Project project = Project.find.byId(id);
-		if (project == null || !project.belongsTo(user)) {
+		if (project == null || !project.editableBy(user)) {
 			return noContent();
 		}
 
@@ -1949,9 +1949,9 @@ public class ProjectsController extends AbstractAsyncController {
 	public Result activateAIApiAccess(Request request, long id) {
 		Person user = getAuthenticatedUserOrReturn(request, noContent());
 
-		// check if project exists and belongs to user
+		// check if project exists and can be edited by user
 		Project project = Project.find.byId(id);
-		if (project == null || !project.belongsTo(user)) {
+		if (project == null || !project.editableBy(user)) {
 			return noContent();
 		}
 

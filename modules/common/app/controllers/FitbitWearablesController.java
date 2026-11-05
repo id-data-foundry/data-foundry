@@ -70,7 +70,7 @@ public class FitbitWearablesController extends AbstractAsyncController {
 		}
 
 		// show wearable overview
-		return ok(views.html.sources.wearable.fitbit.view.render(wearable, ds, p.belongsTo(username)));
+		return ok(views.html.sources.wearable.fitbit.view.render(wearable, ds, p.editableBy(username)));
 	}
 
 	@Authenticated(UserAuth.class)
