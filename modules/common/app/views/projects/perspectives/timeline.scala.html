@@ -63,7 +63,7 @@
   </div>
 </div>
 
-@if(!p.isArchivedProject()) {
+@if(!p.isArchivedProject() && p.editableBy(user)) {
 <!-- project extend action -->
 <div class="row">
   <div class="col s12">

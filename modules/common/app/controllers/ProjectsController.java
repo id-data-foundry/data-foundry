@@ -1139,8 +1139,12 @@ public class ProjectsController extends AbstractAsyncController {
 		String username = getAuthenticatedUserNameOrReturn(request,
 				redirect(LANDING).addingToSession(request, "error", "User not found."));
 		Project project = Project.find.byId(id);
-		if (project == null || !project.belongsTo(username)) {
-			return redirect(HOME);
+		if (project == null) {
+			return redirect(HOME).addingToSession(request, "error", "Project not found.");
+		}
+		if (!project.editableBy(username)) {
+			return redirect(PROJECT(id)).addingToSession(request, "error",
+					"This action is not allowed because you do not have edit permissions for this project.");
 		}
 
 		// check the form data
@@ -1163,6 +1167,10 @@ public class ProjectsController extends AbstractAsyncController {
 					"Expecting an integer for extending months.");
 		}
 
+		// extend project end date
+		project.setEnd(DateUtils.moveMonths(DateUtils.endOfDay(new Date()), extendMonths));
+		project.update();
+
 		// extend all dataset end dates
 		for (Dataset ds : project.getDatasets()) {
 			ds.setEnd(DateUtils.moveMonths(DateUtils.endOfDay(new Date()), extendMonths));
@@ -1171,7 +1179,7 @@ public class ProjectsController extends AbstractAsyncController {
 		}
 
 		logger.info("Extended project " + project.getId() + " by " + extendMonths + " months.");
-		return redirect(routes.ProjectsController.viewTimeline(id)).addingToSession(request, "msg",
+		return redirect(routes.ProjectsController.viewTimeline(id)).addingToSession(request, "message",
 				"Project extended for " + extendMonths + " months successfully");
 	}
 
