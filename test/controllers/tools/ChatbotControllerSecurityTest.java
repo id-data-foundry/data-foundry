@@ -952,5 +952,86 @@ public class ChatbotControllerSecurityTest extends WithApplication {
 		assertTrue(memResult.contains("disabled"));
 		assertEquals("", ChatbotMemoryUtils.loadUserProfile(cpds.getFolder(), ownerUser.getEmail()));
 	}
+
+	@Test
+	public void testChatApiEndUserValidationAndMemoryIsolation() throws Exception {
+		CompleteDS cpds = (CompleteDS) datasetConnector.getDatasetDS(completeDataset);
+		String ownerToken = tokenResolver.getParticipationToken(project.getId(), ownerUser.getId());
+
+		// 1. Invalid end-user identifiers rejected with 400 Bad Request
+		for (String badUser : List.of("../traversal", "user with space", "bad/user", "a".repeat(65))) {
+			ObjectNode body = Json.newObject().put("message", "Hi").put("user", badUser);
+			Http.Request req = new Http.RequestBuilder()
+					.method(POST)
+					.uri("/api/v1/chatbots/" + completeDataset.getId() + "/chat")
+					.header("Authorization", "Bearer " + ownerToken)
+					.bodyJson(body)
+					.build();
+			Result res = chatbotController.chatApi(req, completeDataset.getId())
+					.toCompletableFuture().get(5, TimeUnit.SECONDS);
+			assertEquals(BAD_REQUEST, res.status());
+		}
+
+		// 2. MemoryTool correctly scopes memory when given explicit end-user identity
+		ChatbotController.UserMemoryTool memoryTool = chatbotController.new UserMemoryTool(cpds.getFolder());
+		String userAlphaEmail = "api_user_user_alpha@project_" + project.getId() + ".api";
+		String userBetaEmail = "api_user_user_beta@project_" + project.getId() + ".api";
+
+		io.agentscope.core.agent.RuntimeContext alphaCtx = io.agentscope.core.agent.RuntimeContext.builder()
+				.userId(userAlphaEmail).sessionId("s_alpha").build();
+		io.agentscope.core.agent.RuntimeContext betaCtx = io.agentscope.core.agent.RuntimeContext.builder()
+				.userId(userBetaEmail).sessionId("s_beta").build();
+
+		// Save fact for user_alpha
+		String alphaRes = memoryTool.update_user_memory(alphaCtx, "thesis", "Solar Robotics");
+		assertTrue(alphaRes.contains("Successfully saved"));
+
+		// Save fact for user_beta
+		String betaRes = memoryTool.update_user_memory(betaCtx, "thesis", "Biomaterials");
+		assertTrue(betaRes.contains("Successfully saved"));
+
+		// Verify user_alpha memory contains Solar Robotics and NOT Biomaterials
+		String alphaProfile = ChatbotMemoryUtils.loadUserProfile(cpds.getFolder(), userAlphaEmail);
+		assertTrue(alphaProfile.contains("Solar Robotics"));
+		assertFalse(alphaProfile.contains("Biomaterials"));
+
+		// Verify user_beta memory contains Biomaterials and NOT Solar Robotics
+		String betaProfile = ChatbotMemoryUtils.loadUserProfile(cpds.getFolder(), userBetaEmail);
+		assertTrue(betaProfile.contains("Biomaterials"));
+		assertFalse(betaProfile.contains("Solar Robotics"));
+
+		// Verify user files are isolated
+		memoryTool.write_user_file(alphaCtx, "notes.md", "# Alpha Notes");
+		assertEquals("# Alpha Notes", memoryTool.read_user_file(alphaCtx, "notes.md"));
+		assertTrue(memoryTool.read_user_file(betaCtx, "notes.md").contains("does not exist"));
+	}
+
+	@Test
+	public void testEditorCanViewEndUserMemoryAndNonEditorBlocked() throws Exception {
+		CompleteDS cpds = (CompleteDS) datasetConnector.getDatasetDS(completeDataset);
+		String endUserEmail = "api_user_student_42@project_" + project.getId() + ".api";
+		ChatbotMemoryUtils.saveUserProfileEntry(cpds.getFolder(), endUserEmail, "focus", "Design Interaction");
+
+		// Editor can view end-user memory by passing ?user=
+		Http.Request editorReq = createAuthenticatedRequest(GET,
+				"/tools/chatbots/" + completeDataset.getId() + "/memory?user=" + endUserEmail, ownerUser);
+		Result editorRes = chatbotController.getUserMemory(editorReq, completeDataset.getId());
+		assertEquals(OK, editorRes.status());
+		String editorContent = play.test.Helpers.contentAsString(editorRes);
+		assertTrue(editorContent.contains("Design Interaction"));
+		assertTrue(editorContent.contains(endUserEmail));
+
+		// Non-editor passing ?user= is prevented and only sees their own memory
+		completeDataset.getConfiguration().put(Dataset.CHATBOT_PUBLIC, "true");
+		completeDataset.update();
+
+		Http.Request nonEditorReq = createAuthenticatedRequest(GET,
+				"/tools/chatbots/" + completeDataset.getId() + "/memory?user=" + endUserEmail, participantUser);
+		Result nonEditorRes = chatbotController.getUserMemory(nonEditorReq, completeDataset.getId());
+		assertEquals(OK, nonEditorRes.status());
+		String nonEditorContent = play.test.Helpers.contentAsString(nonEditorRes);
+		assertFalse(nonEditorContent.contains("Design Interaction"));
+		assertTrue(nonEditorContent.contains(participantUser.getEmail()));
+	}
 }
 

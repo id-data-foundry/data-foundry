@@ -1,9 +1,21 @@
-@(datasetId: Long, userEmail: String, snapshot: utils.tools.ChatbotMemoryUtils.UserMemorySnapshot, statusBanner: String, csrfToken: String = "")
+@(datasetId: Long, userEmail: String, snapshot: utils.tools.ChatbotMemoryUtils.UserMemorySnapshot, statusBanner: String, csrfToken: String = "", availableUsers: java.util.List[String] = java.util.Collections.emptyList(), isEditor: Boolean = false)
 
 <div class="user-memory-container" style="font-size: 0.9rem;" hx-headers='{"Csrf-Token": "@csrfToken"}'>
   @if(statusBanner != null && !statusBanner.trim().isEmpty()) {
     <div style="background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; padding: 6px 12px; border-radius: 4px; margin-bottom: 12px; font-weight: 500;">
       @statusBanner
+    </div>
+  }
+
+  @if(isEditor && availableUsers != null && availableUsers.size() > 1) {
+    <div style="margin-bottom: 12px; padding: 6px 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; display: flex; align-items: center; gap: 8px;">
+      <label style="font-size: 0.8rem; font-weight: 600; color: #475569; white-space: nowrap;">Viewing User Memory:</label>
+      <select style="font-size: 0.85rem; padding: 2px 6px; height: 28px; border-radius: 4px; border: 1px solid #cbd5e1; max-width: 320px;"
+              onchange="htmx.ajax('GET', '@controllers.tools.routes.ChatbotController.getUserMemory(datasetId)?user=' + encodeURIComponent(this.value), {target: 'closest .user-memory-container'})">
+        @for(u <- availableUsers) {
+          <option value="@u" @if(u == userEmail) { selected }>@u</option>
+        }
+      </select>
     </div>
   }
 
@@ -29,6 +41,7 @@
             <td style="padding: 4px 8px; text-align: center;">
               <button type="button" class="outline danger" style="padding: 2px 6px; font-size: 0.75rem; border: none; background: transparent; cursor: pointer;" title="Delete this topic"
                       hx-post="@controllers.tools.routes.ChatbotController.deleteUserProfileEntry(datasetId, entry.getKey())"
+                      hx-vals='{"user": "@userEmail"}'
                       hx-target="closest .user-memory-container"
                       hx-confirm="Forget memory for topic '@entry.getKey()'?">❌</button>
             </td>
@@ -99,6 +112,7 @@
           <span class="memory-file-title">📄 @entry.getKey()</span>
           <button type="button" class="outline danger memory-file-delete-btn" title="Delete this file"
                   hx-post="@controllers.tools.routes.ChatbotController.deleteUserFile(datasetId, entry.getKey())"
+                  hx-vals='{"user": "@userEmail"}'
                   hx-target="closest .user-memory-container"
                   hx-confirm="Are you sure you want to delete file '@entry.getKey()'?"
                   onclick="event.stopPropagation();">❌</button>
@@ -111,6 +125,7 @@
   <div style="margin-top: 20px; border-top: 1px solid #e2e8f0; padding-top: 12px; text-align: right;">
     <button type="button" class="outline secondary" style="padding: 4px 12px; font-size: 0.8rem;"
             hx-post="@controllers.tools.routes.ChatbotController.resetUserMemory(datasetId)"
+            hx-vals='{"user": "@userEmail"}'
             hx-target="closest .user-memory-container"
             hx-confirm="Are you sure you want to reset all stored profile memory and notes files for this bot? (Note: Active chat conversation history will not be cleared. Start a new chat to begin with a clean conversation.)">
       🗑️ Reset All Memory & Files

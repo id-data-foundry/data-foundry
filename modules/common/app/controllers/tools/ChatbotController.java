@@ -896,6 +896,29 @@ public class ChatbotController extends AbstractAsyncController {
 		return ds != null && ds.editableBy(user);
 	}
 
+	private String resolveTargetUserEmail(Request request, Dataset ds, Person authenticatedUser) {
+		String targetUser = request.getQueryString("user");
+		if (targetUser == null || targetUser.trim().isEmpty()) {
+			targetUser = request.getQueryString("userId");
+		}
+		if (targetUser == null || targetUser.trim().isEmpty()) {
+			try {
+				DynamicForm df = formFactory.form().bindFromRequest(request);
+				if (df != null) {
+					targetUser = df.get("user");
+					if (targetUser == null || targetUser.trim().isEmpty()) {
+						targetUser = df.get("userId");
+					}
+				}
+			} catch (Exception ignored) {
+			}
+		}
+		if (targetUser != null && !targetUser.trim().isEmpty() && ds != null && ds.editableBy(authenticatedUser)) {
+			return targetUser.trim();
+		}
+		return authenticatedUser.getEmail();
+	}
+
 	@Authenticated(UserAuth.class)
 	@AddCSRFToken
 	public Result getUserMemory(Request request, long id) {
@@ -908,8 +931,9 @@ public class ChatbotController extends AbstractAsyncController {
 			return forbidden();
 		}
 
+		String targetEmail = resolveTargetUserEmail(request, ds, user);
 		final CompleteDS cpds = (CompleteDS) datasetConnector.getDatasetDS(ds);
-		return ok(renderUserMemoryHtml(request, cpds, user.getEmail(), ds.getId(), null));
+		return ok(renderUserMemoryHtml(request, cpds, targetEmail, ds.getId(), null));
 	}
 
 	@Authenticated(UserAuth.class)
@@ -924,9 +948,10 @@ public class ChatbotController extends AbstractAsyncController {
 			return forbidden();
 		}
 
+		String targetEmail = resolveTargetUserEmail(request, ds, user);
 		final CompleteDS cpds = (CompleteDS) datasetConnector.getDatasetDS(ds);
-		ChatbotMemoryUtils.resetUserMemory(cpds.getFolder(), user.getEmail());
-		return ok(renderUserMemoryHtml(request, cpds, user.getEmail(), ds.getId(),
+		ChatbotMemoryUtils.resetUserMemory(cpds.getFolder(), targetEmail);
+		return ok(renderUserMemoryHtml(request, cpds, targetEmail, ds.getId(),
 				"✓ All memory facts and files have been cleared. (Active chat history is preserved; start a new chat to begin with a clean conversation)."));
 	}
 
@@ -951,10 +976,11 @@ public class ChatbotController extends AbstractAsyncController {
 			return badRequest("Filename is required");
 		}
 
+		String targetEmail = resolveTargetUserEmail(request, ds, user);
 		final CompleteDS cpds = (CompleteDS) datasetConnector.getDatasetDS(ds);
-		String res = ChatbotMemoryUtils.deleteUserFile(cpds.getFolder(), user.getEmail(), targetFile);
+		String res = ChatbotMemoryUtils.deleteUserFile(cpds.getFolder(), targetEmail, targetFile);
 		String banner = res.startsWith("Success:") ? "✓ File '" + targetFile + "' deleted." : res;
-		return ok(renderUserMemoryHtml(request, cpds, user.getEmail(), ds.getId(), banner));
+		return ok(renderUserMemoryHtml(request, cpds, targetEmail, ds.getId(), banner));
 	}
 
 	@Authenticated(UserAuth.class)
@@ -978,10 +1004,11 @@ public class ChatbotController extends AbstractAsyncController {
 			return badRequest("Topic is required");
 		}
 
+		String targetEmail = resolveTargetUserEmail(request, ds, user);
 		final CompleteDS cpds = (CompleteDS) datasetConnector.getDatasetDS(ds);
-		boolean ok = ChatbotMemoryUtils.deleteUserProfileEntry(cpds.getFolder(), user.getEmail(), targetTopic);
+		boolean ok = ChatbotMemoryUtils.deleteUserProfileEntry(cpds.getFolder(), targetEmail, targetTopic);
 		String banner = ok ? "✓ Memory for topic '" + targetTopic + "' deleted." : "Error deleting topic";
-		return ok(renderUserMemoryHtml(request, cpds, user.getEmail(), ds.getId(), banner));
+		return ok(renderUserMemoryHtml(request, cpds, targetEmail, ds.getId(), banner));
 	}
 
 	private static String escapeHtml(String text) {
@@ -1613,10 +1640,6 @@ public class ChatbotController extends AbstractAsyncController {
 				}
 			}
 
-			if (!throttlingService.tryConsume("chatbot_api:" + callerPerson.getEmail())) {
-				return status(429, Json.newObject().put("error", "Rate limit exceeded"));
-			}
-
 			// 4. Parse JSON body
 			JsonNode json = request.body().asJson();
 			if (json == null || !json.has("message")) {
@@ -1627,6 +1650,24 @@ public class ChatbotController extends AbstractAsyncController {
 					: UUID.randomUUID().toString();
 			if (!isValidConversationId(conversationId)) {
 				return badRequest(Json.newObject().put("error", "Invalid conversationId format"));
+			}
+
+			String endUserId = "";
+			if (json.has("user") && !json.get("user").asText().trim().isEmpty()) {
+				endUserId = json.get("user").asText().trim();
+			} else if (json.has("userId") && !json.get("userId").asText().trim().isEmpty()) {
+				endUserId = json.get("userId").asText().trim();
+			}
+			if (!endUserId.isEmpty()) {
+				if (!ChatbotMemoryUtils.isValidEndUserId(endUserId)) {
+					return badRequest(Json.newObject().put("error", "Invalid user identifier format"));
+				}
+				callerPerson = new Person();
+				callerPerson.setEmail("api_user_" + endUserId + "@project_" + ds.getProject().getId() + ".api");
+			}
+
+			if (!throttlingService.tryConsume("chatbot_api:" + callerPerson.getEmail())) {
+				return status(429, Json.newObject().put("error", "Rate limit exceeded"));
 			}
 
 			// 5. Process chat under the resolved caller identity
@@ -1643,6 +1684,9 @@ public class ChatbotController extends AbstractAsyncController {
 			response.put("created", System.currentTimeMillis() / 1000);
 			response.put("model", ds.configuration(Dataset.CHATBOT_MODEL, "unknown"));
 			response.put("conversationId", conversationId);
+			if (!endUserId.isEmpty()) {
+				response.put("user", endUserId);
+			}
 
 			ArrayNode choices = response.putArray("choices");
 			ObjectNode choice = choices.addObject();
@@ -2380,8 +2424,23 @@ public class ChatbotController extends AbstractAsyncController {
 	private Html renderUserMemoryHtml(Request request, CompleteDS cpds, String userEmail, long dsId,
 			String statusBanner) {
 		UserMemorySnapshot snapshot = ChatbotMemoryUtils.getUserMemorySnapshot(cpds.getFolder(), userEmail);
+		Dataset ds = Dataset.find.byId(dsId);
+		Optional<Person> caller = getAuthenticatedUser(request);
+		boolean isEditor = (ds != null && caller.isPresent() && ds.editableBy(caller.get()));
+		List<String> availableUsers = new ArrayList<>();
+		if (isEditor) {
+			List<String> found = ChatbotMemoryUtils.listUsersWithMemory(cpds.getFolder());
+			for (String u : found) {
+				if (!availableUsers.contains(u)) {
+					availableUsers.add(u);
+				}
+			}
+			if (!availableUsers.contains(userEmail)) {
+				availableUsers.add(0, userEmail);
+			}
+		}
 		return views.html.tools.chatbots.userMemory.render(dsId, userEmail, snapshot, statusBanner,
-				csrfToken(request));
+				csrfToken(request), availableUsers, isEditor);
 	}
 
 	/**

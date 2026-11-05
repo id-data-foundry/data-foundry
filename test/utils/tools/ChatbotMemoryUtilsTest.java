@@ -257,4 +257,36 @@ public class ChatbotMemoryUtilsTest {
 		ChatbotMemoryUtils.deleteUserSession(tempDir, userId, "non-existent");
 		assertEquals(1, ChatbotMemoryUtils.loadUserSessions(tempDir, userId).size());
 	}
+
+	@Test
+	public void testIsValidEndUserId() {
+		assertTrue(ChatbotMemoryUtils.isValidEndUserId("john_doe"));
+		assertTrue(ChatbotMemoryUtils.isValidEndUserId("user-123.45"));
+		assertTrue(ChatbotMemoryUtils.isValidEndUserId("student.alex_99"));
+
+		// Prohibited
+		assertFalse(ChatbotMemoryUtils.isValidEndUserId("../traversal"));
+		assertFalse(ChatbotMemoryUtils.isValidEndUserId("user with space"));
+		assertFalse(ChatbotMemoryUtils.isValidEndUserId("bad/path"));
+		assertFalse(ChatbotMemoryUtils.isValidEndUserId("user@domain"));
+		assertFalse(ChatbotMemoryUtils.isValidEndUserId(""));
+		assertFalse(ChatbotMemoryUtils.isValidEndUserId(null));
+		assertFalse(ChatbotMemoryUtils.isValidEndUserId("a".repeat(65)));
+	}
+
+	@Test
+	public void testListUsersWithMemory() {
+		File usersDir = new File(new File(tempDir, ".agentscope"), "users");
+		assertFalse(usersDir.exists());
+		assertTrue(ChatbotMemoryUtils.listUsersWithMemory(tempDir).isEmpty());
+
+		// Create two users
+		ChatbotMemoryUtils.saveUserProfileEntry(tempDir, "user_a@example.com", "interest", "Robotics");
+		ChatbotMemoryUtils.saveUserProfileEntry(tempDir, "user_b@example.com", "interest", "Design");
+
+		List<String> users = ChatbotMemoryUtils.listUsersWithMemory(tempDir);
+		assertEquals(2, users.size());
+		assertTrue(users.contains("user_a@example.com"));
+		assertTrue(users.contains("user_b@example.com"));
+	}
 }

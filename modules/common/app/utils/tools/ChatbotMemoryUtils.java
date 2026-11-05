@@ -95,6 +95,19 @@ public class ChatbotMemoryUtils {
 	}
 
 	/**
+	 * Validate an end-user identifier supplied via the API or UI.
+	 *
+	 * @param endUserId raw end-user identifier
+	 * @return true if valid alphanumeric, underscore, hyphen, or dot identifier (1-64 chars)
+	 */
+	public static boolean isValidEndUserId(String endUserId) {
+		if (endUserId == null || endUserId.trim().isEmpty()) {
+			return false;
+		}
+		return endUserId.trim().matches("^[a-zA-Z0-9_.-]{1,64}$");
+	}
+
+	/**
 	 * Resolve the strictly sandboxed directory for a given user within a dataset's .agentscope directory.
 	 * Automatically migrates legacy pre-hash directories on first access.
 	 *
@@ -425,6 +438,41 @@ public class ChatbotMemoryUtils {
 		}
 
 		return new UserMemorySnapshot(profileAttrs, userFiles);
+	}
+
+	/**
+	 * List all distinct user identifiers that have active memory directories in this dataset.
+	 *
+	 * @param datasetFolder dataset directory on disk
+	 * @return sorted list of user identifiers
+	 */
+	public static List<String> listUsersWithMemory(File datasetFolder) {
+		File agentscopeDir = new File(datasetFolder, ".agentscope");
+		File usersDir = new File(agentscopeDir, "users");
+		if (!usersDir.exists() || !usersDir.isDirectory()) {
+			return Collections.emptyList();
+		}
+		File[] subDirs = usersDir.listFiles(File::isDirectory);
+		if (subDirs == null || subDirs.length == 0) {
+			return Collections.emptyList();
+		}
+		List<String> result = new ArrayList<>();
+		for (File dir : subDirs) {
+			File marker = new File(dir, USER_ID_MARKER_FILE);
+			if (marker.exists() && marker.isFile()) {
+				try {
+					String origId = FileUtils.readFileToString(marker, StandardCharsets.UTF_8).trim();
+					if (!origId.isEmpty()) {
+						result.add(origId);
+						continue;
+					}
+				} catch (IOException ignored) {
+				}
+			}
+			result.add(dir.getName());
+		}
+		Collections.sort(result);
+		return result;
 	}
 
 	/**
