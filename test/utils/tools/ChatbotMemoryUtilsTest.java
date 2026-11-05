@@ -289,4 +289,35 @@ public class ChatbotMemoryUtilsTest {
 		assertTrue(users.contains("user_a@example.com"));
 		assertTrue(users.contains("user_b@example.com"));
 	}
+
+	@Test
+	public void testLazyDirectoryCreationOnReads() {
+		File usersDir = new File(new File(tempDir, ".agentscope"), "users");
+		assertFalse(usersDir.exists());
+
+		// Reading non-existent user profile
+		String profile = ChatbotMemoryUtils.loadUserProfile(tempDir, "non_existent_user");
+		assertEquals("", profile);
+		assertFalse(".agentscope/users should NOT be created on read of non-existent profile", usersDir.exists());
+
+		// Reading non-existent user file
+		String fileContent = ChatbotMemoryUtils.readUserFile(tempDir, "non_existent_user", "notes.md");
+		assertTrue(fileContent.contains("does not exist"));
+		assertFalse(".agentscope/users should NOT be created on read of non-existent file", usersDir.exists());
+
+		// Taking memory snapshot
+		ChatbotMemoryUtils.UserMemorySnapshot snapshot = ChatbotMemoryUtils.getUserMemorySnapshot(tempDir, "non_existent_user");
+		assertTrue(snapshot.profileAttributes().isEmpty());
+		assertTrue(snapshot.userFiles().isEmpty());
+		assertFalse(".agentscope/users should NOT be created on snapshot of non-existent user", usersDir.exists());
+
+		// Loading user sessions
+		List<ChatbotMemoryUtils.UserSessionSummary> sessions = ChatbotMemoryUtils.loadUserSessions(tempDir, "non_existent_user");
+		assertTrue(sessions.isEmpty());
+		assertFalse(".agentscope/users should NOT be created on loading sessions for non-existent user", usersDir.exists());
+
+		// Only writing memory creates the directory
+		ChatbotMemoryUtils.saveUserProfileEntry(tempDir, "first_real_user", "topic", "data");
+		assertTrue(usersDir.exists());
+	}
 }

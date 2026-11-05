@@ -1033,5 +1033,82 @@ public class ChatbotControllerSecurityTest extends WithApplication {
 		assertFalse(nonEditorContent.contains("Design Interaction"));
 		assertTrue(nonEditorContent.contains(participantUser.getEmail()));
 	}
+
+	@Test
+	public void testParticipantTokenCannotOverrideEndUser() throws Exception {
+		completeDataset.getConfiguration().put(Dataset.CHATBOT_PUBLIC, "true");
+		completeDataset.update();
+
+		models.sr.Participant studyParticipant = new models.sr.Participant("study_part_" + UUID.randomUUID());
+		studyParticipant.save();
+		project.getParticipants().add(studyParticipant);
+		project.update();
+		String studyPartToken = tokenResolver.getParticipationToken(project.getId(), studyParticipant.getId());
+
+		ObjectNode body = Json.newObject().put("message", "Hello").put("user", "override_user");
+		Http.Request studyPartReq = new Http.RequestBuilder()
+				.method(POST)
+				.uri("/api/v1/chatbots/" + completeDataset.getId() + "/chat")
+				.header("Authorization", "Bearer " + studyPartToken)
+				.bodyJson(body)
+				.build();
+		Result res = chatbotController.chatApi(studyPartReq, completeDataset.getId())
+				.toCompletableFuture().get(5, TimeUnit.SECONDS);
+		assertEquals(FORBIDDEN, res.status());
+		String content = play.test.Helpers.contentAsString(res);
+		assertTrue(content.contains("Participant tokens cannot override end-user identity"));
+	}
+
+	@Test
+	public void testChatApiInaccessibleConversationReturns403() throws Exception {
+		completeDataset.getConfiguration().put(Dataset.CHATBOT_PUBLIC, "true");
+		completeDataset.update();
+
+		String participantToken = tokenResolver.getParticipationToken(project.getId(), participantUser.getId());
+
+		String ownerConvId = "owner-conv-" + UUID.randomUUID();
+		List<ConversationItem> items = new ArrayList<>();
+		items.add(new ConversationItem(ConversationItem.USER, "Secret", Collections.emptyList(), "<p>Secret</p>"));
+		ConversationHistory ownerHistory = new ConversationHistory(ownerConvId, items, ownerUser.getEmail());
+		cache.set("ChatController_chat_" + completeDataset.getId() + "_" + ownerConvId, ownerHistory, 3600);
+
+		// Another user calls chatApi with owner's conversationId
+		ObjectNode body = Json.newObject().put("message", "Hijack attempt").put("conversationId", ownerConvId);
+		Http.Request hijackReq = new Http.RequestBuilder()
+				.method(POST)
+				.uri("/api/v1/chatbots/" + completeDataset.getId() + "/chat")
+				.header("Authorization", "Bearer " + participantToken)
+				.bodyJson(body)
+				.build();
+		Result res = chatbotController.chatApi(hijackReq, completeDataset.getId())
+				.toCompletableFuture().get(5, TimeUnit.SECONDS);
+		assertEquals(FORBIDDEN, res.status());
+		String content = play.test.Helpers.contentAsString(res);
+		assertTrue(content.contains("Conversation is not accessible"));
+	}
+
+	@Test
+	public void testChatApiThrottlingCannotBeBypassedWithDynamicUsers() throws Exception {
+		services.api.ThrottlingService throttling = app.injector().instanceOf(services.api.ThrottlingService.class);
+		String ownerToken = tokenResolver.getParticipationToken(project.getId(), ownerUser.getId());
+
+		// Consume burst tokens for the owner
+		for (int i = 0; i < 20; i++) {
+			throttling.tryConsume("chatbot_api:" + ownerUser.getEmail());
+		}
+
+		// A request with a new/dynamic user parameter must still be rate limited
+		ObjectNode body = Json.newObject().put("message", "Hi").put("user", "dynamic_user_" + UUID.randomUUID());
+		Http.Request req = new Http.RequestBuilder()
+				.method(POST)
+				.uri("/api/v1/chatbots/" + completeDataset.getId() + "/chat")
+				.header("Authorization", "Bearer " + ownerToken)
+				.bodyJson(body)
+				.build();
+		Result res = chatbotController.chatApi(req, completeDataset.getId())
+				.toCompletableFuture().get(5, TimeUnit.SECONDS);
+		assertEquals(429, res.status());
+		assertTrue(play.test.Helpers.contentAsString(res).contains("Rate limit exceeded"));
+	}
 }
 

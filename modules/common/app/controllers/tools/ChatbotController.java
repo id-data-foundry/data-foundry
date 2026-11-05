@@ -914,7 +914,12 @@ public class ChatbotController extends AbstractAsyncController {
 			}
 		}
 		if (targetUser != null && !targetUser.trim().isEmpty() && ds != null && ds.editableBy(authenticatedUser)) {
-			return targetUser.trim();
+			String clean = targetUser.trim();
+			if (clean.matches("^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\\.[a-zA-Z0-9-.]+$")
+					|| ChatbotMemoryUtils.isValidEndUserId(clean)
+					|| (clean.startsWith("api_user_") && clean.endsWith(".api"))) {
+				return clean;
+			}
 		}
 		return authenticatedUser.getEmail();
 	}
@@ -1597,6 +1602,7 @@ public class ChatbotController extends AbstractAsyncController {
 
 			// 3.5. Resolve scoped caller identity (never impersonate project owner for non-owner tokens)
 			Person callerPerson = null;
+			boolean isParticipantToken = false;
 			if (datasetTokenDsId != -1L) {
 				callerPerson = new Person();
 				callerPerson.setEmail("api_dataset_" + ds.getId() + "@api.local");
@@ -1627,6 +1633,7 @@ public class ChatbotController extends AbstractAsyncController {
 						}
 						callerPerson = new Person();
 						callerPerson.setEmail("participant_" + part.getId() + "@participant.local");
+						isParticipantToken = true;
 					} else {
 						Person keyOwner = Person.find.byId(secondId);
 						if (keyOwner != null && (ds.editableBy(keyOwner)
@@ -1638,6 +1645,11 @@ public class ChatbotController extends AbstractAsyncController {
 						}
 					}
 				}
+			}
+
+			String authenticatedTokenIdentity = callerPerson.getEmail();
+			if (!throttlingService.tryConsume("chatbot_api:" + authenticatedTokenIdentity)) {
+				return status(429, Json.newObject().put("error", "Rate limit exceeded"));
 			}
 
 			// 4. Parse JSON body
@@ -1659,15 +1671,17 @@ public class ChatbotController extends AbstractAsyncController {
 				endUserId = json.get("userId").asText().trim();
 			}
 			if (!endUserId.isEmpty()) {
+				if (isParticipantToken) {
+					return forbidden(Json.newObject().put("error", "Participant tokens cannot override end-user identity"));
+				}
 				if (!ChatbotMemoryUtils.isValidEndUserId(endUserId)) {
 					return badRequest(Json.newObject().put("error", "Invalid user identifier format"));
 				}
 				callerPerson = new Person();
 				callerPerson.setEmail("api_user_" + endUserId + "@project_" + ds.getProject().getId() + ".api");
-			}
-
-			if (!throttlingService.tryConsume("chatbot_api:" + callerPerson.getEmail())) {
-				return status(429, Json.newObject().put("error", "Rate limit exceeded"));
+				if (!throttlingService.tryConsume("chatbot_api_user:" + callerPerson.getEmail())) {
+					return status(429, Json.newObject().put("error", "User rate limit exceeded"));
+				}
 			}
 
 			// 5. Process chat under the resolved caller identity
@@ -1675,6 +1689,9 @@ public class ChatbotController extends AbstractAsyncController {
 
 			if (resultFragment.response() == null) {
 				return internalServerError(Json.newObject().put("error", "Failed to generate response"));
+			}
+			if ("Conversation is not accessible.".equals(resultFragment.response().renderedContent())) {
+				return forbidden(Json.newObject().put("error", "Conversation is not accessible"));
 			}
 
 			// 6. Format response (OpenAI-compatible)

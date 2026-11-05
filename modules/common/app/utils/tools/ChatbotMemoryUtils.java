@@ -113,9 +113,22 @@ public class ChatbotMemoryUtils {
 	 *
 	 * @param datasetFolder dataset directory on disk
 	 * @param rawUserId     raw user ID/email
-	 * @return verified user directory
+	 * @return verified user directory (created on disk if missing)
 	 */
 	public static synchronized File getUserDirectory(File datasetFolder, String rawUserId) {
+		return getUserDirectory(datasetFolder, rawUserId, true);
+	}
+
+	/**
+	 * Resolve the strictly sandboxed directory for a given user within a dataset's .agentscope directory.
+	 * Automatically migrates legacy pre-hash directories on first access.
+	 *
+	 * @param datasetFolder   dataset directory on disk
+	 * @param rawUserId       raw user ID/email
+	 * @param createIfMissing if true, create the directory and marker file if they do not exist
+	 * @return verified user directory
+	 */
+	public static synchronized File getUserDirectory(File datasetFolder, String rawUserId, boolean createIfMissing) {
 		File agentscopeDir = new File(datasetFolder, ".agentscope");
 		File usersDir = new File(agentscopeDir, "users");
 		File userDir = new File(usersDir, sanitizeUserId(rawUserId));
@@ -141,7 +154,7 @@ public class ChatbotMemoryUtils {
 				}
 			}
 		}
-		if (!userDir.exists()) {
+		if (!userDir.exists() && createIfMissing) {
 			userDir.mkdirs();
 			if (!normalized.isEmpty()) {
 				try {
@@ -163,7 +176,10 @@ public class ChatbotMemoryUtils {
 	 * @return profile markdown or empty string
 	 */
 	public static String loadUserProfile(File datasetFolder, String rawUserId) {
-		File userDir = getUserDirectory(datasetFolder, rawUserId);
+		File userDir = getUserDirectory(datasetFolder, rawUserId, false);
+		if (!userDir.exists()) {
+			return "";
+		}
 		File profileFile = new File(userDir, MEMORY_PROFILE_FILE);
 		if (profileFile.exists() && profileFile.isFile()) {
 			try {
@@ -270,7 +286,10 @@ public class ChatbotMemoryUtils {
 		if (!isValidUserFilename(filename)) {
 			return "Error: Invalid filename.";
 		}
-		File userDir = getUserDirectory(datasetFolder, rawUserId);
+		File userDir = getUserDirectory(datasetFolder, rawUserId, false);
+		if (!userDir.exists()) {
+			return "File '" + filename + "' does not exist.";
+		}
 		File targetFile = new File(userDir, filename);
 
 		try {
@@ -305,7 +324,10 @@ public class ChatbotMemoryUtils {
 		if (MEMORY_PROFILE_FILE.equals(filename)) {
 			return "Error: Cannot delete profile file via file deletion. Use profile entry deletion instead.";
 		}
-		File userDir = getUserDirectory(datasetFolder, rawUserId);
+		File userDir = getUserDirectory(datasetFolder, rawUserId, false);
+		if (!userDir.exists()) {
+			return "File '" + filename + "' does not exist.";
+		}
 		File targetFile = new File(userDir, filename);
 
 		try {
@@ -338,7 +360,10 @@ public class ChatbotMemoryUtils {
 		if (topic == null || topic.trim().isEmpty()) {
 			return false;
 		}
-		File userDir = getUserDirectory(datasetFolder, rawUserId);
+		File userDir = getUserDirectory(datasetFolder, rawUserId, false);
+		if (!userDir.exists()) {
+			return true;
+		}
 		File profileFile = new File(userDir, MEMORY_PROFILE_FILE);
 		if (!profileFile.exists() || !profileFile.isFile()) {
 			return true;
@@ -383,7 +408,10 @@ public class ChatbotMemoryUtils {
 	 * @return true if reset succeeded
 	 */
 	public static boolean resetUserMemory(File datasetFolder, String rawUserId) {
-		File userDir = getUserDirectory(datasetFolder, rawUserId);
+		File userDir = getUserDirectory(datasetFolder, rawUserId, false);
+		if (!userDir.exists()) {
+			return true;
+		}
 		File[] mdFiles = userDir.listFiles((dir, name) -> name.endsWith(".md"));
 		boolean ok = true;
 		if (mdFiles != null) {
@@ -405,7 +433,10 @@ public class ChatbotMemoryUtils {
 	 * @return memory snapshot
 	 */
 	public static UserMemorySnapshot getUserMemorySnapshot(File datasetFolder, String rawUserId) {
-		File userDir = getUserDirectory(datasetFolder, rawUserId);
+		File userDir = getUserDirectory(datasetFolder, rawUserId, false);
+		if (!userDir.exists()) {
+			return new UserMemorySnapshot(Collections.emptyMap(), Collections.emptyMap());
+		}
 		java.util.Map<String, String> profileAttrs = new java.util.LinkedHashMap<>();
 		File profileFile = new File(userDir, MEMORY_PROFILE_FILE);
 		if (profileFile.exists() && profileFile.isFile()) {
@@ -483,7 +514,10 @@ public class ChatbotMemoryUtils {
 	 * @return list of session summaries
 	 */
 	public static List<UserSessionSummary> loadUserSessions(File datasetFolder, String rawUserId) {
-		File userDir = getUserDirectory(datasetFolder, rawUserId);
+		File userDir = getUserDirectory(datasetFolder, rawUserId, false);
+		if (!userDir.exists()) {
+			return Collections.emptyList();
+		}
 		File sessionsFile = new File(userDir, SESSIONS_INDEX_FILE);
 		if (!sessionsFile.exists() || !sessionsFile.isFile()) {
 			return Collections.emptyList();
