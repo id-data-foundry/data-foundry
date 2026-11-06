@@ -5,6 +5,51 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v0.9.38] - 2026-11-06
+### Security
+- Harden chatbot API throttling, lazy memory creation, and participant identity ([ded40f7](https://github.com/id-data-foundry/data-foundry/commit/ded40f7aa6217508a95e64062e8df554ef8484ab))
+- Phase 5 - OOCSI filter normalization, search docId lookup, CORS hardening, and test integrity ([3c10e3e](https://github.com/id-data-foundry/data-foundry/commit/3c10e3ee064132c9cc72cca365cceb6dd2b61a76))
+- Phase 4 - idempotent starboard, website unpublishing guard, backup semaphore, and CSRF protection on datasets ([ce23269](https://github.com/id-data-foundry/data-foundry/commit/ce232691c01ec202ed6580553d47282fed0ede0f))
+- Phase 3 - participant GDPR data erasure, OAuth state nonces, and decline status enforcement ([3c4e661](https://github.com/id-data-foundry/data-foundry/commit/3c4e66156bde6786b2b268243f379f186566a1bf))
+- Phase 2 - script sandbox limits, JSActor cleanup, lock narrowing, and thread pool offloading ([961ab6f](https://github.com/id-data-foundry/data-foundry/commit/961ab6f72117f3c5af4a5626ed5d017d78d32d37))
+- Phase 1 - project export data preservation, caller token matching, and dual-read participation tokens ([21fa7cb](https://github.com/id-data-foundry/data-foundry/commit/21fa7cbaebccda796769305b36dc1c87ca822c34))
+
+### Added
+- Add early cancellation check upon permit acquisition in UnmanagedAIApiService ([f6f0cf7](https://github.com/id-data-foundry/data-foundry/commit/f6f0cf7677d6bc317c64d83b0af3b86fb1b9aeab))
+- Add unit tests verifying concurrency defaults and strict sequential queue dispatch ([f6f0cf7](https://github.com/id-data-foundry/data-foundry/commit/f6f0cf7677d6bc317c64d83b0af3b86fb1b9aeab))
+- Add num_speakers parameter and dynamic speaker count selector (up to 4 auto-detect) ([f284931](https://github.com/id-data-foundry/data-foundry/commit/f2849319f9c4d113c6bef4ef05d6bd2512ce058f))
+- Support end-user memory isolation in API and editor inspection ([178d6ce](https://github.com/id-data-foundry/data-foundry/commit/178d6ce1953532c3d5642951b753a65da81729b8))
+- Add automated integration tests in PlatformGatingAlignmentTest ([ce8c18e](https://github.com/id-data-foundry/data-foundry/commit/ce8c18e976edcff333cde356bc8d6bbc17bbea70))
+- Add unit tests verifying extension by collaborators and non-member rejection ([5e1194f](https://github.com/id-data-foundry/data-foundry/commit/5e1194fd8d7d14f63271579fc302a3aa4b921478))
+
+### Changed
+- Set default concurrency to 1 for STT, TTS, IMAGE, and EMBEDDING lanes ([f6f0cf7](https://github.com/id-data-foundry/data-foundry/commit/f6f0cf7677d6bc317c64d83b0af3b86fb1b9aeab))
+- Update application.conf to restrict non-LLM lane concurrency to 1 with queueing ([f6f0cf7](https://github.com/id-data-foundry/data-foundry/commit/f6f0cf7677d6bc317c64d83b0af3b86fb1b9aeab))
+- Propagate explicit [ERROR] messages instead of masking failures as [DONE] ([f284931](https://github.com/id-data-foundry/data-foundry/commit/f2849319f9c4d113c6bef4ef05d6bd2512ce058f))
+- Align AiLane.STT default timeout to 30 minutes (1,800,000 ms) ([f284931](https://github.com/id-data-foundry/data-foundry/commit/f2849319f9c4d113c6bef4ef05d6bd2512ce058f))
+- Forward lang and num_speakers in upload form data ([f284931](https://github.com/id-data-foundry/data-foundry/commit/f2849319f9c4d113c6bef4ef05d6bd2512ce058f))
+- Allow collaborators to delete collaborative saved exports in DatasetsController.delete ([ce8c18e](https://github.com/id-data-foundry/data-foundry/commit/ce8c18e976edcff333cde356bc8d6bbc17bbea70))
+- Allow collaborators to reset datasets in DatasetsController.resetDataset ([ce8c18e](https://github.com/id-data-foundry/data-foundry/commit/ce8c18e976edcff333cde356bc8d6bbc17bbea70))
+- Allow collaborators to create Actor and Chatbot scripts in ActorController and ChatbotController ([ce8c18e](https://github.com/id-data-foundry/data-foundry/commit/ce8c18e976edcff333cde356bc8d6bbc17bbea70))
+- Allow collaborators to remove project subscribers in ProjectsController.removeSubscription and redirect to project ([ce8c18e](https://github.com/id-data-foundry/data-foundry/commit/ce8c18e976edcff333cde356bc8d6bbc17bbea70))
+- Allow collaborators to access AI API settings in ProjectsController ([ce8c18e](https://github.com/id-data-foundry/data-foundry/commit/ce8c18e976edcff333cde356bc8d6bbc17bbea70))
+- Render Edit button in projectHeader for collaborators ([ce8c18e](https://github.com/id-data-foundry/data-foundry/commit/ce8c18e976edcff333cde356bc8d6bbc17bbea70))
+- Gate Archive Project card on edit.scala.html with isOwner ([ce8c18e](https://github.com/id-data-foundry/data-foundry/commit/ce8c18e976edcff333cde356bc8d6bbc17bbea70))
+- Pass editableBy to wearable views so collaborators can unlink wearables ([ce8c18e](https://github.com/id-data-foundry/data-foundry/commit/ce8c18e976edcff333cde356bc8d6bbc17bbea70))
+- Change authorization check in extendProjectDuration from belongsTo to editableBy ([5e1194f](https://github.com/id-data-foundry/data-foundry/commit/5e1194fd8d7d14f63271579fc302a3aa4b921478))
+- Return clear error messages on session for missing projects and unauthorized access ([5e1194f](https://github.com/id-data-foundry/data-foundry/commit/5e1194fd8d7d14f63271579fc302a3aa4b921478))
+- Update project entity end date in addition to dataset end dates ([5e1194f](https://github.com/id-data-foundry/data-foundry/commit/5e1194fd8d7d14f63271579fc302a3aa4b921478))
+- Show extend project UI on timeline only if user has edit permissions ([5e1194f](https://github.com/id-data-foundry/data-foundry/commit/5e1194fd8d7d14f63271579fc302a3aa4b921478))
+
+### Fixed
+- Enforce single-threaded sequential execution for non-LLM AI lanes ([f6f0cf7](https://github.com/id-data-foundry/data-foundry/commit/f6f0cf7677d6bc317c64d83b0af3b86fb1b9aeab))
+- Improve diarization handling, error propagation, and STT timeout ([f284931](https://github.com/id-data-foundry/data-foundry/commit/f2849319f9c4d113c6bef4ef05d6bd2512ce058f))
+- Align UI interactions and controller gating for collaborators ([ce8c18e](https://github.com/id-data-foundry/data-foundry/commit/ce8c18e976edcff333cde356bc8d6bbc17bbea70))
+- Allow collaborators to extend project duration on timeline ([5e1194f](https://github.com/id-data-foundry/data-foundry/commit/5e1194fd8d7d14f63271579fc302a3aa4b921478))
+- Fix session flash message key from 'msg' to 'message' ([5e1194f](https://github.com/id-data-foundry/data-foundry/commit/5e1194fd8d7d14f63271579fc302a3aa4b921478))
+- Increase JSON parser string buffer limit for dataset configuration ([2f86451](https://github.com/id-data-foundry/data-foundry/commit/2f86451788f8d7958e80a0d41d5b8c9252d98e5a))
+- Default image generation to Flux and improve upstream failure handling ([1e5a76c](https://github.com/id-data-foundry/data-foundry/commit/1e5a76c4110e56a1a00f42085fe57b8f982e035b))
+
 ## [v0.9.37] - 2026-11-02
 ### Security
 - Identify beautifier library via structural UMD header instead of exact file length ([d81fc68](https://github.com/id-data-foundry/data-foundry/commit/d81fc68ec509c593651727b1386ff3f0cf2d5074))
@@ -1600,7 +1645,8 @@ Fixed: Improved text used in HostingTour ([42c6e02](https://gitlab.tue.nl/id-dep
 
 ---
 
-[v0.9.37]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.36...development
+[v0.9.38]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.37...development
+[v0.9.37]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.36...v0.9.37
 [v0.9.36]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.35...v0.9.36
 [v0.9.35]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.34...v0.9.35
 [v0.9.34]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.33...v0.9.34
