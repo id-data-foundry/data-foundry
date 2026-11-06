@@ -143,4 +143,79 @@ public class AiLaneLimiterTest {
 		sttPermit.close();
 		llmPermit.close();
 	}
+
+	@Test
+	public void testSingleThreadedLanesDefaultConcurrency() {
+		// Verify enum defaults
+		assertEquals(1, AiLane.STT.concurrency());
+		assertEquals(1, AiLane.TTS.concurrency());
+		assertEquals(1, AiLane.IMAGE.concurrency());
+		assertEquals(1, AiLane.EMBEDDING.concurrency());
+		assertEquals(16, AiLane.LLM.concurrency());
+		assertEquals(0, AiLane.MODELS.concurrency());
+
+		// Verify limiter initialized from default config respects single-threaded limits
+		AiLaneLimiter limiter = new AiLaneLimiter(ConfigFactory.empty());
+		assertEquals(1, limiter.limit(AiLane.STT));
+		assertEquals(1, limiter.limit(AiLane.TTS));
+		assertEquals(1, limiter.limit(AiLane.IMAGE));
+		assertEquals(1, limiter.limit(AiLane.EMBEDDING));
+		assertEquals(16, limiter.limit(AiLane.LLM));
+		assertEquals(0, limiter.limit(AiLane.MODELS));
+	}
+
+	@Test
+	public void testStrictSequentialExecutionUnderSingleConcurrency() throws Exception {
+		Map<String, Object> configMap = new HashMap<>();
+		configMap.put("df.ai.lanes.stt.concurrency", 1);
+		configMap.put("df.ai.lanes.stt.queue", 4);
+		Config config = ConfigFactory.parseMap(configMap).withFallback(ConfigFactory.load());
+
+		AiLaneLimiter limiter = new AiLaneLimiter(config);
+
+		// 3 requests arrive concurrently
+		CompletableFuture<Permit> r1Future = limiter.acquire(AiLane.STT).toCompletableFuture();
+		CompletableFuture<Permit> r2Future = limiter.acquire(AiLane.STT).toCompletableFuture();
+		CompletableFuture<Permit> r3Future = limiter.acquire(AiLane.STT).toCompletableFuture();
+
+		// R1 runs immediately
+		assertTrue("R1 must acquire permit immediately", r1Future.isDone());
+		assertFalse("R2 must wait in queue", r2Future.isDone());
+		assertFalse("R3 must wait in queue", r3Future.isDone());
+
+		JsonNode stats1 = limiter.snapshot();
+		assertEquals(1, stats1.path("stt").path("inFlight").asInt());
+		assertEquals(2, stats1.path("stt").path("queued").asInt());
+
+		// R1 finishes work
+		Permit p1 = r1Future.get();
+		p1.close();
+
+		// Now R2 gets the permit, R3 still waits
+		assertTrue("R2 must acquire permit once R1 releases", r2Future.isDone());
+		assertFalse("R3 must still wait in queue", r3Future.isDone());
+
+		JsonNode stats2 = limiter.snapshot();
+		assertEquals(1, stats2.path("stt").path("inFlight").asInt());
+		assertEquals(1, stats2.path("stt").path("queued").asInt());
+
+		// R2 finishes work
+		Permit p2 = r2Future.get();
+		p2.close();
+
+		// Now R3 gets the permit
+		assertTrue("R3 must acquire permit once R2 releases", r3Future.isDone());
+
+		JsonNode stats3 = limiter.snapshot();
+		assertEquals(1, stats3.path("stt").path("inFlight").asInt());
+		assertEquals(0, stats3.path("stt").path("queued").asInt());
+
+		// R3 finishes work
+		Permit p3 = r3Future.get();
+		p3.close();
+
+		JsonNode statsFinal = limiter.snapshot();
+		assertEquals(0, statsFinal.path("stt").path("inFlight").asInt());
+		assertEquals(0, statsFinal.path("stt").path("queued").asInt());
+	}
 }

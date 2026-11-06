@@ -9,10 +9,10 @@ import services.api.ApiServiceConstants;
 public enum AiLane {
 
 	LLM(16, 120_000), //
-	STT(4, 1_800_000), // 30 minutes for audio transcription & diarization
-	TTS(8, 60_000), //
-	IMAGE(2, 600_000), //
-	EMBEDDING(4, 60_000), //
+	STT(1, 1_800_000), // 30 minutes for audio transcription & diarization (single-threaded backend)
+	TTS(1, 60_000), // single-threaded backend
+	IMAGE(1, 600_000), // single-threaded backend
+	EMBEDDING(1, 60_000), // single-threaded backend
 	MODELS(0, 5_000); // 0 = unlimited; served from cache
 
 	private final int defaultConcurrency;

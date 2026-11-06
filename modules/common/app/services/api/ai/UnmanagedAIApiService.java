@@ -339,6 +339,15 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 	private CompletableFuture<Void> dispatchWithPermit(RemoteApiRequest request) {
 		return laneLimiter.acquire(request.getLane()).thenCompose(permit -> {
 			request.markDispatched();
+			if (request.isCanceled()) {
+				try {
+					permit.close();
+				} catch (Exception ex) {
+					// ignore
+				}
+				request.setOutcome(Outcome.TIMEOUT);
+				return CompletableFuture.completedFuture(null);
+			}
 			return processRequest(request).whenComplete((v, e) -> {
 				try {
 					permit.close();
@@ -402,6 +411,15 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 		}
 		return laneLimiter.acquire(request.getLane()).thenCompose(permit -> {
 			request.markDispatched();
+			if (request.isCanceled()) {
+				try {
+					permit.close();
+				} catch (Exception ex) {
+					// ignore
+				}
+				request.setOutcome(Outcome.TIMEOUT);
+				return CompletableFuture.completedFuture(Source.single(sseError("Request canceled or timed out.")));
+			}
 			return doOpenStream(request, permit);
 		});
 	}
