@@ -9,7 +9,7 @@ import services.api.ApiServiceConstants;
 public enum AiLane {
 
 	LLM(16, 120_000), //
-	STT(4, 180_000), //
+	STT(4, 1_800_000), // 30 minutes for audio transcription & diarization
 	TTS(8, 60_000), //
 	IMAGE(2, 600_000), //
 	EMBEDDING(4, 60_000), //

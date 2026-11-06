@@ -441,20 +441,23 @@
 
 					const text = await response.text();
 					
+					if (text.startsWith('[ERROR]') || text === '[DONE]') {
+						statusText.textContent = text.startsWith('[ERROR]') ? text.substring(7).trim() : "Transcription error or cancelled.";
+						statusText.style.color = 'red';
+						progressDiv.style.display = 'none';
+						return;
+					}
+
 					if (responseLength < text.length) {
 						responseLength = text.length;
 						renderSegments(text);
 						
-						if (text === '[DONE]') {
-							statusText.textContent = "Transcription error or cancelled.";
-							progressDiv.style.display = 'none';
-						} else {
-							progressDiv.style.display = 'none';
-							statusText.textContent = "Transcription ready.";
-							downloadBtn.style.display = 'inline-block';
-							downloadWordBtn.style.display = 'inline-block';
-							outputHelpText.style.display = 'block';
-						}
+						progressDiv.style.display = 'none';
+						statusText.textContent = "Transcription ready.";
+						statusText.style.color = 'inherit';
+						downloadBtn.style.display = 'inline-block';
+						downloadWordBtn.style.display = 'inline-block';
+						outputHelpText.style.display = 'block';
 					} else if (responseLength === 0) {
 						pollTimeout = setTimeout(getResults, 5000);
 					}

@@ -165,12 +165,28 @@ public class MediaToTextController extends AbstractAsyncController implements Ap
 				// submit and wait for timeout
 				aiApiService.submitApiRequest(internalAPIRequest).toCompletableFuture().get(timeoutMs,
 						TimeUnit.MILLISECONDS);
-				String resultText = Json.parse(internalAPIRequest.getResult()).get("text").asText();
-				resultText = resultText.isEmpty() ? "Transcription error." : resultText;
-				cache.set(internalToken(publicToken), resultText, MediaProcessingService.EXPIRATION_TIMEOUT_SECS);
-			} catch (/* InterruptedException | ExecutionException | TimeoutException | */ Exception e) {
-				// do nothing, cancel output
-				cache.set(internalToken(publicToken), "[DONE]", MediaProcessingService.EXPIRATION_TIMEOUT_SECS);
+				String rawResult = internalAPIRequest.getResult();
+				if (rawResult != null && !rawResult.isEmpty()) {
+					com.fasterxml.jackson.databind.JsonNode json = Json.parse(rawResult);
+					if (json.has("text")) {
+						String resultText = json.get("text").asText();
+						resultText = resultText.isEmpty() ? "[ERROR] Empty transcription returned." : resultText;
+						cache.set(internalToken(publicToken), resultText, MediaProcessingService.EXPIRATION_TIMEOUT_SECS);
+						return;
+					} else if (json.has("error")) {
+						String errMsg = json.get("error").has("message") ? json.get("error").get("message").asText()
+								: json.get("error").asText();
+						cache.set(internalToken(publicToken), "[ERROR] " + errMsg,
+								MediaProcessingService.EXPIRATION_TIMEOUT_SECS);
+						return;
+					}
+				}
+				cache.set(internalToken(publicToken), "[ERROR] Transcription failed.",
+						MediaProcessingService.EXPIRATION_TIMEOUT_SECS);
+			} catch (Exception e) {
+				cache.set(internalToken(publicToken),
+						"[ERROR] " + (e.getMessage() != null ? e.getMessage() : "Transcription error."),
+						MediaProcessingService.EXPIRATION_TIMEOUT_SECS);
 			}
 		});
 

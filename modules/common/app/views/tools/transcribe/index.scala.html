@@ -164,6 +164,20 @@
 				<div id="diarization-warning" style="display: none; margin-top: 5px; font-size: 0.85em; color: #d32f2f;">
 					<b>Warning:</b> Speaker diarization is a <i>much slower</i> process than pure transcription, and it might be inaccurate. Please review the assigned speakers carefully.
 				</div>
+				<div id="speakers-container" style="display: none; margin-top: 10px;">
+					<label for="num_speakers" style="font-size: 0.9rem;">Number of Speakers</label>
+					<select id="num_speakers" name="num_speakers" class="browser-default" style="display: block; border: 1px solid #ccc; padding: 0.4rem; font-size: 0.9rem;">
+						<option value="">Auto-detect (up to 4)</option>
+						<option value="1">1 speaker</option>
+						<option value="2">2 speakers</option>
+						<option value="3">3 speakers</option>
+						<option value="4">4 speakers</option>
+						<option value="5">5 speakers</option>
+						<option value="6">6 speakers</option>
+						<option value="7">7 speakers</option>
+						<option value="8">8 speakers</option>
+					</select>
+				</div>
 			</div>
 		</div>
 		<div class="row">
@@ -309,9 +323,13 @@
 			const downloadWordBtn = document.getElementById('download-word-btn');
 			const outputHelpText = document.getElementById('output-help-text');
 			const diarizationWarning = document.getElementById('diarization-warning');
+			const speakersContainer = document.getElementById('speakers-container');
+			const numSpeakersSelect = document.getElementById('num_speakers');
 
 			diarizationCheckbox.addEventListener('change', () => {
-				diarizationWarning.style.display = diarizationCheckbox.checked ? 'block' : 'none';
+				const isChecked = diarizationCheckbox.checked;
+				diarizationWarning.style.display = isChecked ? 'block' : 'none';
+				speakersContainer.style.display = isChecked ? 'block' : 'none';
 			});
 
 			// Populate models and handle capability logic
@@ -334,7 +352,11 @@
 				if (!supportsTimestamps) timestampsCheckbox.checked = false;
 
 				diarizationCheckbox.disabled = !supportsDiarization;
-				if (!supportsDiarization) diarizationCheckbox.checked = false;
+				if (!supportsDiarization) {
+					diarizationCheckbox.checked = false;
+					diarizationWarning.style.display = 'none';
+					speakersContainer.style.display = 'none';
+				}
 			}
 
 			modelSelect.addEventListener('change', updateCapabilities);
@@ -844,11 +866,20 @@
 					const response = await fetch('@controllers.tools.routes.MediaToTextController.result("")' + token);
 					const text = await response.text();
 					
+					if (text.startsWith('[ERROR]') || text === '[DONE]') {
+						progressDiv.style.display = 'none';
+						statusText.textContent = text.startsWith('[ERROR]') ? text.substring(7).trim() : "Transcription error or cancelled.";
+						statusText.style.color = 'red';
+						transcribeBtn.classList.remove('disabled');
+						return;
+					}
+
 					if (responseLength < text.length) {
 						responseLength = text.length;
 						renderSegments(text);
 						progressDiv.style.display = 'none';
 						statusText.textContent = "Transcription completed.";
+						statusText.style.color = 'inherit';
 						transcribeBtn.classList.remove('disabled');
 						downloadBtn.style.display = 'inline-block';
 						downloadWordBtn.style.display = 'inline-block';
@@ -949,8 +980,12 @@
 
 					const formData = new FormData();
 					formData.append("model", modelSelect.value);
+					formData.append("lang", langSelect.value || "");
 					formData.append("timestamps", timestampsCheckbox.checked.toString());
 					formData.append("diarization", diarizationCheckbox.checked.toString());
+					if (diarizationCheckbox.checked && numSpeakersSelect.value) {
+						formData.append("num_speakers", numSpeakersSelect.value);
+					}
 					formData.append('file', fileToUpload);
 
 					const response = await fetch(languageURL, {
