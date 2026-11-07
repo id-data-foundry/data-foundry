@@ -10,6 +10,7 @@ public enum AiLane {
 
 	LLM(16, 120_000), //
 	STT(1, 1_800_000), // 30 minutes for audio transcription & diarization (single-threaded backend)
+	STT_REALTIME(8, 600_000), // 10 minutes session for real-time streaming STT (multi-connection WebSocket)
 	TTS(1, 60_000), // single-threaded backend
 	IMAGE(1, 600_000), // single-threaded backend
 	EMBEDDING(1, 60_000), // single-threaded backend

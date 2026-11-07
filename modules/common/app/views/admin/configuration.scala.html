@@ -5,155 +5,361 @@
 	span[title] {
 		cursor: pointer;
 	}
+	.config-card {
+		border-radius: 8px;
+		margin-bottom: 24px;
+		box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+	}
+	.config-card .card-content {
+		padding: 20px 24px;
+	}
+	.config-card .card-title {
+		font-size: 1.25rem;
+		font-weight: 600;
+		color: #2c3e50;
+		border-bottom: 1px solid #edf2f7;
+		padding-bottom: 10px;
+		margin-bottom: 16px;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.config-card .section-subtitle {
+		font-size: 0.95rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.5px;
+		color: #546e7a;
+		margin-top: 14px;
+		margin-bottom: 6px;
+		display: block;
+	}
+	.config-item {
+		margin-bottom: 12px;
+	}
+	.config-item b {
+		color: #37474f;
+		font-size: 0.95rem;
+	}
+	.config-item p.desc {
+		margin: 2px 0 4px 0;
+		color: #78909c;
+		font-size: 0.85rem;
+	}
+	.status-ribbon {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+		align-items: center;
+		margin-bottom: 20px;
+	}
+	.status-chip {
+		display: inline-flex;
+		align-items: center;
+		padding: 4px 12px;
+		border-radius: 16px;
+		font-size: 0.85rem;
+		font-weight: 500;
+		background: #eceff1;
+		color: #455a64;
+	}
+	.status-chip.active {
+		background: #e8f5e9;
+		color: #2e7d32;
+	}
+	.status-chip.warning {
+		background: #fff3e0;
+		color: #e65100;
+	}
 </style>
 
+<div class="row" style="margin-bottom: 8px;">
+	<div class="col s12">
+		<h4>System Configuration</h4>
+		<p class="grey-text">Overview of operational parameters, external credentials, and AI service endpoints across DataFoundry.</p>
+	</div>
+</div>
+
+<!-- Top Status & Capability Ribbon -->
 <div class="row">
 	<div class="col s12">
-		<h4>Configuration</h4>
+		<div class="status-ribbon">
+			<span class="status-chip @if(config.isDefined(ConfigurationUtils.DF_BASEURL)){active}">
+				🌐 @if(config.isDefined(ConfigurationUtils.DF_BASEURL)){Instance Configured}else{Default Host}
+			</span>
+			<span class="status-chip @if(config.isDefined(ConfigurationUtils.DF_AI_BASEURL)){active}">
+				🤖 AI Gateway: @if(config.isDefined(ConfigurationUtils.DF_AI_BASEURL)){Online}else{Unconfigured}
+			</span>
+			<span class="status-chip @if(config.isDefined(ConfigurationUtils.DF_AI_STT_REALTIME_URL)){active}">
+				⚡ Real-Time STT: @if(config.isDefined(ConfigurationUtils.DF_AI_STT_REALTIME_URL)){Configured}else{Default (:8093)}
+			</span>
+			<span class="status-chip @if(config.isNotificationsEnabled()){active}else{warning}">
+				📢 Notifications: @if(config.isNotificationsEnabled()){Active}else{Disabled}
+			</span>
+			<small class="grey-text" style="margin-left: auto;">💡 Hover over 🔑 to peek at secret values.</small>
+		</div>
 	</div>
 </div>
 
 <div class="row">
+	<!-- Card 1: AI Infrastructure & Dual Speech Services (Full Width) -->
 	<div class="col s12">
-		<small>Hover over 🔑 to peek at the current configuration value.</small>
-		<br><br>
+		<div class="card config-card">
+			<div class="card-content">
+				<span class="card-title">
+					<span>🤖 AI Infrastructure & Voice Services</span>
+					<span class="badge blue lighten-5 blue-text text-darken-2" style="font-size: 0.8rem; border-radius: 4px;">Dual STT Active</span>
+				</span>
 
-		<h5>General Settings</h5>
-		<b>Base URL</b>
-		<p class="grey-text" style="margin: 0;">Public URL of the DataFoundry service, used for link generation and redirects.</p>
-		@configOption(ConfigurationUtils.DF_BASEURL)
+				<div class="row" style="margin-bottom: 0;">
+					<div class="col s12 m6">
+						<span class="section-subtitle">General AI Gateway</span>
+						<div class="config-item">
+							<b>DF AI Base URL</b>
+							<p class="desc">Base URL for standard OpenAI-compatible completions and embeddings.</p>
+							@configOption(ConfigurationUtils.DF_AI_BASEURL)
+						</div>
+						<div class="config-item">
+							<b>DF AI API Key</b>
+							<p class="desc">API key passed in Authorization header to AI services.</p>
+							@configOption(ConfigurationUtils.DF_AI_API_KEY)
+						</div>
+					</div>
 
-		<b>Upload directory for files in datasets</b>
-		<p class="grey-text" style="margin: 0;">Filesystem path for dataset uploads (must include trailing slash).</p>
-		@configOption(ConfigurationUtils.DF_UPLOAD_DIR)
+					<div class="col s12 m6">
+						<span class="section-subtitle">Speech-to-Text Services</span>
+						<div class="config-item">
+							<b>Longform STT Service (Batch & Diarization)</b>
+							<p class="desc">Endpoint for full audio recordings, Parakeet/Whisper, and speaker diarization.</p>
+							@configOption(ConfigurationUtils.DF_AI_STT_LONGFORM_URL)
+						</div>
+						<div class="config-item">
+							<b>Real-Time Streaming STT (Sherpa-ONNX ⚡)</b>
+							<p class="desc">WebSocket endpoint for sub-100ms continuous microphone streaming.</p>
+							@configOption(ConfigurationUtils.DF_AI_STT_REALTIME_URL)
+						</div>
+					</div>
+				</div>
 
-		<b>Python command</b>
-		<p class="grey-text" style="margin: 0;">Command or path for the Python interpreter used in data processing scripts.</p>
-		@configOption(ConfigurationUtils.DF_PROCESSING_PYTHON)
+				<div class="row" style="margin-bottom: 0; margin-top: 10px;">
+					<div class="col s12">
+						<span class="section-subtitle">AI Health Monitoring & Alert Policies</span>
+						<p class="desc">Automated alerts when AI services fail or recover.</p>
+						<div style="display: flex; gap: 24px; flex-wrap: wrap;">
+							<div>@configOption(ConfigurationUtils.DF_NOTIFICATIONS_AI_OFFLINE)</div>
+							<div>@configOption(ConfigurationUtils.DF_NOTIFICATIONS_AI_RECOVERY)</div>
+							<div>@configOption(ConfigurationUtils.DF_NOTIFICATIONS_AI_THRESHOLD)</div>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
 
-		<br>
-		<h5>Authentication & Access</h5>
-		<b>Single-Sign On (SSO)</b>
-		<p class="grey-text" style="margin: 0;">OpenID Connect (OIDC) authentication settings for user login.</p>
-		@configOption(ConfigurationUtils.DF_SSO_CLIENT)
-		@configOption(ConfigurationUtils.DF_SSO_SECRET)
-		@configOption(ConfigurationUtils.DF_SSO_TENANT)
-		@configOption(ConfigurationUtils.DF_SSO_DISCOVERY)
+	<!-- Card 2: Environment & Core Platform -->
+	<div class="col s12 m6">
+		<div class="card config-card">
+			<div class="card-content">
+				<span class="card-title">⚙️ Core Platform & Runtime</span>
 
-		<b>User roles</b>
-		<p class="grey-text" style="margin: 0;">Email addresses of users assigned to specific administrative and operational roles.</p>
-		@configListOption(ConfigurationUtils.DF_USERS_ADMINS)
-		@configListOption(ConfigurationUtils.DF_USERS_LIBRARIANS)
-		@configListOption(ConfigurationUtils.DF_USERS_MODERATORS)
-		@configListOption(ConfigurationUtils.DF_USERS_REVIEWERS)
+				<div class="config-item">
+					<b>Public Base URL</b>
+					<p class="desc">Public instance URL used for redirects, invitations, and link generation.</p>
+					@configOption(ConfigurationUtils.DF_BASEURL)
+				</div>
 
-		<b>Auth and API Keys</b>
-		<p class="grey-text" style="margin: 0;">Security keys for various levels of system and user-level API access.</p>
-		@configOption(ConfigurationUtils.DF_KEYS_API)
-		@configOption(ConfigurationUtils.DF_KEYS_AUTH_API)
-		@configListOption(ConfigurationUtils.DF_KEYS_V2_MULTI_API)
-		@configListOption(ConfigurationUtils.DF_KEYS_V2_USER_API)
-		@configOption(ConfigurationUtils.DF_KEYS_PROJECT_TOKEN)
-		@configListOption(ConfigurationUtils.DF_KEYS_REGISTRATION_ACCESS)
+				<div class="config-item">
+					<b>Upload Directory</b>
+					<p class="desc">Filesystem path for dataset files (must include trailing slash).</p>
+					@configOption(ConfigurationUtils.DF_UPLOAD_DIR)
+				</div>
 
-		<br>
-		<h5>Email & Messaging</h5>
-		<b>Microsoft Mail via MS Graph</b>
-		<p class="grey-text" style="margin: 0;">Email sending configuration using Microsoft Graph API (O365).</p>
-		@configOption(ConfigurationUtils.DF_MSGRAPH_FROM)
-		@configOption(ConfigurationUtils.DF_MSGRAPH_CLIENT)
-		@configOption(ConfigurationUtils.DF_MSGRAPH_SECRET)
-		@configOption(ConfigurationUtils.DF_MSGRAPH_TENANT)
-		@configOption(ConfigurationUtils.DF_MSGRAPH_DISCOVERY)
+				<div class="config-item">
+					<b>Python Binary</b>
+					<p class="desc">Path to Python interpreter used in server-side data processing.</p>
+					@configOption(ConfigurationUtils.DF_PROCESSING_PYTHON)
+				</div>
 
-		<b>Java Mail configuration</b>
-		<p class="grey-text" style="margin: 0;">Standard SMTP settings for sending emails (fallback if MS Graph is unavailable).</p>
-		@configOption(ConfigurationUtils.DF_MAIL_FROM)
-		@configOption(ConfigurationUtils.DF_MAIL_HOST)
-		@configOption(ConfigurationUtils.DF_MAIL_USERNAME)
-		@configOption(ConfigurationUtils.DF_MAIL_PASSWORD)
+				<div class="config-item">
+					<b>OOCSI Broker Server</b>
+					<p class="desc">Address of OOCSI broker used for real-time telemetry and robotics events.</p>
+					@configOption(ConfigurationUtils.DF_OOCSI_SERVER)
+				</div>
+			</div>
+		</div>
+	</div>
 
-		<b>Telegram bot</b>
-		<p class="grey-text" style="margin: 0;">Credentials for the integrated Telegram bot for notifications and interaction.</p>
-		@configOption(ConfigurationUtils.DF_TELEGRAM_BOTNAME)
-		@configOption(ConfigurationUtils.DF_TELEGRAM_BOTTOKEN)
+	<!-- Card 3: Authentication, Roles & Security -->
+	<div class="col s12 m6">
+		<div class="card config-card">
+			<div class="card-content">
+				<span class="card-title">🔐 Authentication & Access</span>
 
-		<br>
-		<h5>System Notifications & Alerts</h5>
-		<p class="grey-text" style="margin: 0;">Multi-provider notification infrastructure (Slack, Ntfy) for system alerts and AI monitoring.</p>
-		@configOption(ConfigurationUtils.DF_NOTIFICATIONS_ENABLED)
+				<span class="section-subtitle">Single-Sign On (OIDC)</span>
+				<div class="config-item">
+					@configOption(ConfigurationUtils.DF_SSO_CLIENT)
+					@configOption(ConfigurationUtils.DF_SSO_SECRET)
+					@configOption(ConfigurationUtils.DF_SSO_TENANT)
+					@configOption(ConfigurationUtils.DF_SSO_DISCOVERY)
+				</div>
 
-		<b>Slack Notifications</b>
-		<p class="grey-text" style="margin: 0;">Webhook URL or token for posting system notifications and error logs to Slack.</p>
-		@configOption(ConfigurationUtils.DF_NOTIFICATIONS_SLACK_URL)
-		@configOption(ConfigurationUtils.DF_NOTIFICATIONS_SLACK_KEY)
-		@if(!config.isDefined(ConfigurationUtils.DF_NOTIFICATIONS_SLACK_URL) && !config.isDefined(ConfigurationUtils.DF_NOTIFICATIONS_SLACK_KEY)) {
-			<small class="grey-text">Legacy fallback: @configOption(ConfigurationUtils.DF_VENDOR_SLACK_CHANNEL)</small>
-		}
+				<span class="section-subtitle">User Roles</span>
+				<div class="config-item">
+					<b>Administrators</b>
+					@configListOption(ConfigurationUtils.DF_USERS_ADMINS)
+					<b>Librarians</b>
+					@configListOption(ConfigurationUtils.DF_USERS_LIBRARIANS)
+					<b>Moderators</b>
+					@configListOption(ConfigurationUtils.DF_USERS_MODERATORS)
+					<b>Reviewers</b>
+					@configListOption(ConfigurationUtils.DF_USERS_REVIEWERS)
+				</div>
 
-		<b>Ntfy Notifications</b>
-		<p class="grey-text" style="margin: 0;">Server, topic, and optional token for Ntfy (ntfy.io or self-hosted).</p>
-		@configOption(ConfigurationUtils.DF_NOTIFICATIONS_NTFY_SERVER)
-		@configOption(ConfigurationUtils.DF_NOTIFICATIONS_NTFY_TOPIC)
-		@configOption(ConfigurationUtils.DF_NOTIFICATIONS_NTFY_TOKEN)
+				<span class="section-subtitle">API Keys & Tokens</span>
+				<div class="config-item">
+					@configOption(ConfigurationUtils.DF_KEYS_API)
+					@configOption(ConfigurationUtils.DF_KEYS_AUTH_API)
+					@configListOption(ConfigurationUtils.DF_KEYS_V2_MULTI_API)
+					@configListOption(ConfigurationUtils.DF_KEYS_V2_USER_API)
+					@configOption(ConfigurationUtils.DF_KEYS_PROJECT_TOKEN)
+					@configListOption(ConfigurationUtils.DF_KEYS_REGISTRATION_ACCESS)
+				</div>
+			</div>
+		</div>
+	</div>
 
-		<b>Pushover Notifications</b>
-		<p class="grey-text" style="margin: 0;">API token, user/group key, and optional device for Pushover push notifications.</p>
-		@configOption(ConfigurationUtils.DF_NOTIFICATIONS_PUSHOVER_TOKEN)
-		@configOption(ConfigurationUtils.DF_NOTIFICATIONS_PUSHOVER_USER)
-		@configOption(ConfigurationUtils.DF_NOTIFICATIONS_PUSHOVER_DEVICE)
+	<!-- Card 4: System Notifications & Alerts -->
+	<div class="col s12 m6">
+		<div class="card config-card">
+			<div class="card-content">
+				<span class="card-title">📢 System Notifications & Alerts</span>
 
-		<b>AI Offline Alerting</b>
-		<p class="grey-text" style="margin: 0;">Alert policies when the AI backend goes offline or recovers.</p>
-		@configOption(ConfigurationUtils.DF_NOTIFICATIONS_AI_OFFLINE)
-		@configOption(ConfigurationUtils.DF_NOTIFICATIONS_AI_RECOVERY)
-		@configOption(ConfigurationUtils.DF_NOTIFICATIONS_AI_THRESHOLD)
+				<div class="config-item">
+					<b>Master Switch</b>
+					<p class="desc">Globally enable or disable all notification dispatchers.</p>
+					@configOption(ConfigurationUtils.DF_NOTIFICATIONS_ENABLED)
+				</div>
 
-		<br>
-		<h5>Branding & Links</h5>
-		<b>Organization links</b>
-		<p class="grey-text" style="margin: 0;">Branding, legal, and community links displayed in the application UI.</p>
-		@configOption(ConfigurationUtils.DF_LINKS_ORGANIZATION)
-		@configOption(ConfigurationUtils.DF_LINKS_ABOUT)
-		@configOption(ConfigurationUtils.DF_LINKS_PRIVACY)
-		@configOption(ConfigurationUtils.DF_LINKS_SCIENTIFIC_INTEGRITY)
-		@configOption(ConfigurationUtils.DF_LINKS_DATA_PROTECTION)
-		@configOption(ConfigurationUtils.DF_LINKS_ORG_LOGO)
-		@configOption(ConfigurationUtils.DF_LINKS_TEAMS_COMMUNITY)
+				<span class="section-subtitle">Slack Channel</span>
+				<div class="config-item">
+					@configOption(ConfigurationUtils.DF_NOTIFICATIONS_SLACK_URL)
+					@configOption(ConfigurationUtils.DF_NOTIFICATIONS_SLACK_KEY)
+					@if(!config.isDefined(ConfigurationUtils.DF_NOTIFICATIONS_SLACK_URL) && !config.isDefined(ConfigurationUtils.DF_NOTIFICATIONS_SLACK_KEY)) {
+						<small class="grey-text">Legacy fallback: @configOption(ConfigurationUtils.DF_VENDOR_SLACK_CHANNEL)</small>
+					}
+				</div>
 
-		<b>Feedback form</b>
-		<p class="grey-text" style="margin: 0;">External URL for the platform's feedback or support form.</p>
-		@configOption(ConfigurationUtils.DF_FEEDBACK_LINK)
+				<span class="section-subtitle">Ntfy Channel</span>
+				<div class="config-item">
+					@configOption(ConfigurationUtils.DF_NOTIFICATIONS_NTFY_SERVER)
+					@configOption(ConfigurationUtils.DF_NOTIFICATIONS_NTFY_TOPIC)
+					@configOption(ConfigurationUtils.DF_NOTIFICATIONS_NTFY_TOKEN)
+				</div>
 
-		<br>
-		<h5>External Services & AI</h5>
-		<b>OOCSI Server</b>
-		<p class="grey-text" style="margin: 0;">Address of the OOCSI broker used for real-time data streaming.</p>
-		@configOption(ConfigurationUtils.DF_OOCSI_SERVER)
+				<span class="section-subtitle">Pushover Channel</span>
+				<div class="config-item">
+					@configOption(ConfigurationUtils.DF_NOTIFICATIONS_PUSHOVER_TOKEN)
+					@configOption(ConfigurationUtils.DF_NOTIFICATIONS_PUSHOVER_USER)
+					@configOption(ConfigurationUtils.DF_NOTIFICATIONS_PUSHOVER_DEVICE)
+				</div>
+			</div>
+		</div>
+	</div>
 
-		<b>Fitbit API</b>
-		<p class="grey-text" style="margin: 0;">OAuth2 credentials for Fitbit data integration and wearable tracking.</p>
-		@configOption(ConfigurationUtils.DF_VENDOR_FITBIT_ID)
-		@configOption(ConfigurationUtils.DF_VENDOR_FITBIT_SECRET)
+	<!-- Card 5: External Services & Vendors -->
+	<div class="col s12 m6">
+		<div class="card config-card">
+			<div class="card-content">
+				<span class="card-title">🌐 External Services & Vendors</span>
 
-		<b>GoogleFit API</b>
-		<p class="grey-text" style="margin: 0;">OAuth2 credentials for Google Fit integration and health data access.</p>
-		@configOption(ConfigurationUtils.DF_VENDOR_GOOGLEFIT_ID)
-		@configOption(ConfigurationUtils.DF_VENDOR_GOOGLEFIT_SECRET)
+				<span class="section-subtitle">Academic Research API</span>
+				<div class="config-item">
+					<b>SemanticScholar API Key</b>
+					<p class="desc">Used for fetching paper references and academic citations.</p>
+					@configOption(ConfigurationUtils.IDP_VENDORS_SEMANTICSCHOLAR_API_KEY)
+				</div>
 
-		<b>DF AI API key</b>
-		<p class="grey-text" style="margin: 0;">API key for DF AI services.</p>
-		@configOption(ConfigurationUtils.DF_AI_API_KEY)
+				<span class="section-subtitle">Wearable Health APIs</span>
+				<div class="config-item">
+					<b>Fitbit OAuth2</b>
+					@configOption(ConfigurationUtils.DF_VENDOR_FITBIT_ID)
+					@configOption(ConfigurationUtils.DF_VENDOR_FITBIT_SECRET)
+					<b>Google Fit OAuth2</b>
+					@configOption(ConfigurationUtils.DF_VENDOR_GOOGLEFIT_ID)
+					@configOption(ConfigurationUtils.DF_VENDOR_GOOGLEFIT_SECRET)
+				</div>
 
-		<b>DF AI API base URL</b>
-		<p class="grey-text" style="margin: 0;">Base URL for DF AI services (e.g., http://localhost:9191/v1).</p>
-		@configOption(ConfigurationUtils.DF_AI_BASEURL)
+				<span class="section-subtitle">Email & Messaging</span>
+				<div class="config-item">
+					<b>MS Graph (O365)</b>
+					@configOption(ConfigurationUtils.DF_MSGRAPH_FROM)
+					@configOption(ConfigurationUtils.DF_MSGRAPH_CLIENT)
+					@configOption(ConfigurationUtils.DF_MSGRAPH_SECRET)
+					@configOption(ConfigurationUtils.DF_MSGRAPH_TENANT)
+					@configOption(ConfigurationUtils.DF_MSGRAPH_DISCOVERY)
+					<b>Java Mail (SMTP Fallback)</b>
+					@configOption(ConfigurationUtils.DF_MAIL_FROM)
+					@configOption(ConfigurationUtils.DF_MAIL_HOST)
+					@configOption(ConfigurationUtils.DF_MAIL_USERNAME)
+					@configOption(ConfigurationUtils.DF_MAIL_PASSWORD)
+					<b>Telegram Bot</b>
+					@configOption(ConfigurationUtils.DF_TELEGRAM_BOTNAME)
+					@configOption(ConfigurationUtils.DF_TELEGRAM_BOTTOKEN)
+				</div>
+			</div>
+		</div>
+	</div>
 
+	<!-- Card 6: Branding & Institutional Links -->
+	<div class="col s12">
+		<div class="card config-card">
+			<div class="card-content">
+				<span class="card-title">🏛️ Branding, Legal & Institutional Links</span>
+				<div class="row" style="margin-bottom: 0;">
+					<div class="col s12 m6">
+						<div class="config-item">
+							<b>Organization Name</b>
+							@configOption(ConfigurationUtils.DF_LINKS_ORGANIZATION)
+						</div>
+						<div class="config-item">
+							<b>About Page URL</b>
+							@configOption(ConfigurationUtils.DF_LINKS_ABOUT)
+						</div>
+						<div class="config-item">
+							<b>Privacy Policy URL</b>
+							@configOption(ConfigurationUtils.DF_LINKS_PRIVACY)
+						</div>
+						<div class="config-item">
+							<b>Scientific Integrity URL</b>
+							@configOption(ConfigurationUtils.DF_LINKS_SCIENTIFIC_INTEGRITY)
+						</div>
+					</div>
+					<div class="col s12 m6">
+						<div class="config-item">
+							<b>Data Protection Notice URL</b>
+							@configOption(ConfigurationUtils.DF_LINKS_DATA_PROTECTION)
+						</div>
+						<div class="config-item">
+							<b>Organization Logo Image URL</b>
+							@configOption(ConfigurationUtils.DF_LINKS_ORG_LOGO)
+						</div>
+						<div class="config-item">
+							<b>MS Teams Community URL</b>
+							@configOption(ConfigurationUtils.DF_LINKS_TEAMS_COMMUNITY)
+						</div>
+						<div class="config-item">
+							<b>Feedback Form URL</b>
+							@configOption(ConfigurationUtils.DF_FEEDBACK_LINK)
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
 	</div>
 </div>
 
-<br>
-<div class="card">
+<!-- Card 7: Recent System Notifications & Alerts Table -->
+<div class="card config-card">
 	<div class="card-content">
 		<span class="card-title">Recent System Notifications & Alerts</span>
 		<p class="grey-text">In-memory log of recent system notifications and alerts (last 50).</p>
@@ -215,21 +421,21 @@
 }
 
 @configOption(key: String) = {
-<p>
+<p style="margin: 3px 0 8px 0;">
 	@if(config.isDefined(key)) {
 	✅ <code>@key</code> <span title="@config.getString(key)">🔑</span>
 	} else {
-	❌ <code>@key</code> -> example: <code>@config.getDefaultValueFormat(key)</code>
+	❌ <code>@key</code> <small class="grey-text">-> example: <code>@config.getDefaultValueFormat(key)</code></small>
 	}
 </p>
 } 
 
 @configListOption(key: String) = {
-<p>
+<p style="margin: 3px 0 8px 0;">
 	@if(config.isListDefined(key)) {
 	✅ <code>@key</code> @for(s <- config.getStringList(key)) { <span title="@s">🔑</span> }
 	} else {
-	❌ <code>@key</code> -> example: <code>@config.getDefaultValueFormat(key)</code>
+	❌ <code>@key</code> <small class="grey-text">-> example: <code>@config.getDefaultValueFormat(key)</code></small>
 	}
 </p>
 }

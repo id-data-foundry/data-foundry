@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import controllers.auth.UserAuth;
 import play.Environment;
 import play.cache.SyncCacheApi;
+import play.libs.F;
 import play.libs.Files.TemporaryFile;
 import play.libs.Json;
 import play.mvc.Controller;
@@ -24,6 +25,7 @@ import play.mvc.Http.MultipartFormData;
 import play.mvc.Http.Request;
 import play.mvc.Result;
 import play.mvc.Security.Authenticated;
+import play.mvc.WebSocket;
 import services.api.ApiServiceConstants;
 import services.api.ai.AiLane;
 import services.api.ai.AiLaneLimiter;
@@ -31,6 +33,15 @@ import services.api.ai.LocalModelMetadata;
 import services.api.ai.UnmanagedAIApiService;
 import services.api.remoting.RemoteApiRequest;
 import services.api.remoting.RemoteApiRequest.Outcome;
+
+import org.apache.pekko.NotUsed;
+import org.apache.pekko.japi.Pair;
+import org.apache.pekko.stream.Materializer;
+import org.apache.pekko.stream.OverflowStrategy;
+import org.apache.pekko.stream.javadsl.Flow;
+import org.apache.pekko.stream.javadsl.Sink;
+import org.apache.pekko.stream.javadsl.Source;
+import org.apache.pekko.stream.javadsl.SourceQueueWithComplete;
 
 public class UnmanagedAIApiController extends Controller implements ApiServiceConstants {
 
@@ -48,6 +59,9 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 
 	@Inject
 	controllers.auth.UserAuth userAuth;
+
+	@Inject
+	Materializer materializer;
 
 	public record ApiCall(String username, String apiKey) {
 	}
@@ -167,6 +181,116 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 
 		return aiApiService.submitApiRequest(req).orTimeout(AiLane.STT.timeoutMs(), TimeUnit.MILLISECONDS)
 				.handle((v, err) -> respond(req, err, "application/json"));
+	}
+
+	public WebSocket audioTranscriptionStream() {
+		return WebSocket.Json.acceptOrResult(requestHeader -> {
+			String token = requestHeader.getQueryString("token");
+			if (token == null || token.isEmpty()) {
+				token = requestHeader.getQueryString("api_token");
+			}
+			if (token == null || token.isEmpty()) {
+				Optional<String> authOpt = requestHeader.header("Authorization");
+				if (authOpt.isPresent() && authOpt.get().startsWith("Bearer ")) {
+					token = authOpt.get().substring(7).trim();
+				}
+			}
+			if ((token == null || token.isEmpty()) && userAuth != null) {
+				if (UserAuth.isValidRequestContext(requestHeader) && userAuth.getUsername(requestHeader).isPresent()) {
+					token = aiApiService.getInternalDocumentationAPIKey();
+				}
+			}
+			if (token == null || !aiApiService.isValidApiKey(token)) {
+				return CompletableFuture
+						.completedFuture(play.libs.F.Either.Left(unauthorized("Invalid or missing API key")));
+			}
+
+			String targetWsUrl = aiApiService.getSttRealtimeUrl();
+			if (targetWsUrl == null || targetWsUrl.isEmpty()) {
+				return CompletableFuture.completedFuture(
+						play.libs.F.Either.Left(status(BAD_GATEWAY, "Real-time STT service not configured")));
+			}
+
+			final String effectiveApiKey = token;
+			return aiApiService.getLaneLimiter().acquire(AiLane.STT_REALTIME).thenApply(permit -> {
+				Source<JsonNode, SourceQueueWithComplete<JsonNode>> source = Source.<JsonNode>queue(64,
+						OverflowStrategy.dropHead());
+				Pair<SourceQueueWithComplete<JsonNode>, Source<JsonNode, NotUsed>> pair = source
+						.preMaterialize(materializer);
+				SourceQueueWithComplete<JsonNode> downQueue = pair.first();
+				Source<JsonNode, NotUsed> downSource = pair.second();
+
+				java.net.http.HttpClient httpClient = java.net.http.HttpClient.newHttpClient();
+				CompletableFuture<java.net.http.WebSocket> backendWsFuture = httpClient.newWebSocketBuilder()
+						.buildAsync(java.net.URI.create(targetWsUrl), new java.net.http.WebSocket.Listener() {
+							private final StringBuilder buffer = new StringBuilder();
+
+							@Override
+							public CompletionStage<?> onText(java.net.http.WebSocket webSocket, CharSequence data,
+									boolean last) {
+								buffer.append(data);
+								if (last) {
+									String fullText = buffer.toString();
+									buffer.setLength(0);
+									try {
+										JsonNode node = Json.parse(fullText);
+										downQueue.offer(node);
+									} catch (Exception e) {
+										// ignore malformed JSON from backend
+									}
+								}
+								return java.net.http.WebSocket.Listener.super.onText(webSocket, data, last);
+							}
+
+							@Override
+							public void onError(java.net.http.WebSocket webSocket, Throwable error) {
+								downQueue.complete();
+								try {
+									permit.close();
+								} catch (Exception ignored) {
+								}
+							}
+
+							@Override
+							public CompletionStage<?> onClose(java.net.http.WebSocket webSocket, int statusCode,
+									String reason) {
+								downQueue.complete();
+								try {
+									permit.close();
+								} catch (Exception ignored) {
+								}
+								return java.net.http.WebSocket.Listener.super.onClose(webSocket, statusCode, reason);
+							}
+						});
+
+				Sink<JsonNode, CompletionStage<org.apache.pekko.Done>> inSink = Sink.foreach(json -> {
+					backendWsFuture.thenAccept(bWs -> {
+						bWs.sendText(json.toString(), true);
+					});
+				});
+
+				Sink<JsonNode, ?> clientSink = inSink.mapMaterializedValue(doneStage -> {
+					doneStage.whenComplete((d, err) -> {
+						backendWsFuture.thenAccept(bWs -> {
+							try {
+								bWs.sendClose(java.net.http.WebSocket.NORMAL_CLOSURE, "client disconnected");
+							} catch (Exception ignored) {
+							}
+						});
+						try {
+							permit.close();
+						} catch (Exception ignored) {
+						}
+					});
+					return doneStage;
+				});
+
+				Flow<JsonNode, JsonNode, ?> flow = Flow.fromSinkAndSource(clientSink, downSource);
+				return play.libs.F.Either.<Result, Flow<JsonNode, JsonNode, ?>>Right(flow);
+			}).exceptionally(err -> {
+				return play.libs.F.Either.Left(status(TOO_MANY_REQUESTS, "Real-time STT concurrency limit reached."));
+			});
+		});
 	}
 
 	public CompletionStage<Result> imageGeneration(Request request) {

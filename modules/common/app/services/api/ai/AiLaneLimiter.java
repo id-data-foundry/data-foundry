@@ -72,7 +72,11 @@ public class AiLaneLimiter {
 	@Inject
 	public AiLaneLimiter(Config config) {
 		for (AiLane lane : AiLane.values()) {
-			String base = "df.ai.lanes." + lane.name().toLowerCase();
+			String laneKey = lane.name().toLowerCase();
+			String base = "df.processing.ai.lanes." + laneKey;
+			if (!config.hasPath(base + ".concurrency") && config.hasPath("df.ai.lanes." + laneKey + ".concurrency")) {
+				base = "df.ai.lanes." + laneKey;
+			}
 			int limit = config.hasPath(base + ".concurrency") ? config.getInt(base + ".concurrency")
 					: lane.concurrency();
 			int queue = config.hasPath(base + ".queue") ? config.getInt(base + ".queue") : 64;

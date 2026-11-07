@@ -77,6 +77,8 @@ public class ConfigurationUtils {
 
 	public static final String DF_AI_BASEURL = "df.processing.ai.baseurl";
 	public static final String DF_AI_API_KEY = "df.processing.ai.key";
+	public static final String DF_AI_STT_LONGFORM_URL = "df.processing.ai.stt.longform.url";
+	public static final String DF_AI_STT_REALTIME_URL = "df.processing.ai.stt.realtime.url";
 	public static final String DF_AI_STREAM_IDLE_TIMEOUT = "df.processing.ai.stream.idle_timeout";
 	public static final String DF_AI_STREAM_MAX_DURATION = "df.processing.ai.stream.max_duration";
 
@@ -130,6 +132,8 @@ public class ConfigurationUtils {
 	public static final String DF_VENDOR_GOOGLEFIT_ID = "df.vendor.googlefit.id";
 	public static final String DF_VENDOR_GOOGLEFIT_SECRET = "df.vendor.googlefit.secret";
 
+	public static final String IDP_VENDORS_SEMANTICSCHOLAR_API_KEY = "idp.vendors.semanticscholar.api_key";
+
 	// ----------------------------------------------------------------------------------------------------------------
 
 	public static final String DF_MAIL_FROM = "play.mailer.from";
@@ -182,8 +186,11 @@ public class ConfigurationUtils {
 		defaultValueFormat.put(DF_NOTIFICATIONS_PUSHOVER_URL, "\"https://api.pushover.net/1/messages.json\"");
 		defaultValueFormat.put(DF_NOTIFICATIONS_PUSHOVER_TOKEN, "\"\"");
 		defaultValueFormat.put(DF_NOTIFICATIONS_PUSHOVER_USER, "\"\"");
+		defaultValueFormat.put(DF_NOTIFICATIONS_PUSHOVER_DEVICE, "\"\"");
 
 		defaultValueFormat.put(DF_AI_BASEURL, "\"http://localhost:9191/v1\"");
+		defaultValueFormat.put(DF_AI_STT_LONGFORM_URL, "\"http://localhost:8092/v1\"");
+		defaultValueFormat.put(DF_AI_STT_REALTIME_URL, "\"ws://localhost:8093/v1/audio/stream\"");
 		defaultValueFormat.put(DF_AI_MODEL_DEFAULT, "\"hermes-2-pro-llama-3-8b\"");
 		defaultValueFormat.put(DF_AI_MODEL_CHAT, "\"hermes-2-pro-llama-3-8b\"");
 		defaultValueFormat.put(DF_AI_MODEL_VISION, "\"llava-llama-3-8b-v1_1\"");
@@ -198,6 +205,7 @@ public class ConfigurationUtils {
 		defaultValueFormat.put(DF_VENDOR_GOOGLEFIT_ID,
 				"111111111111-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.apps.googleusercontent.com");
 		defaultValueFormat.put(DF_VENDOR_GOOGLEFIT_SECRET, "xxxxx-xxxxx_xxxxxxxxx-xx");
+		defaultValueFormat.put(IDP_VENDORS_SEMANTICSCHOLAR_API_KEY, "\"your-semanticscholar-api-key\"");
 
 		defaultValueFormat.put(DF_TELEGRAM_BOTNAME, "\"somethingTelegram_bot\"");
 		defaultValueFormat.put(DF_TELEGRAM_BOTTOKEN, "\"1111111111:aaa_aaaaaaaaaaaaaaaaaa-aaaaaaaaaaa\"");

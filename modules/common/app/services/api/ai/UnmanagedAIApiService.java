@@ -74,6 +74,9 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 	private final Duration streamIdleTimeout;
 	private final Duration streamMaxDuration;
 
+	private final String sttLongformUrl;
+	private final String sttRealtimeUrl;
+
 	private final AtomicBoolean isAiOnline = new AtomicBoolean(true);
 	private final AtomicInteger consecutiveFailures = new AtomicInteger(0);
 	private final int failureThreshold;
@@ -122,6 +125,13 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 		this.streamMaxDuration = configuration.hasPath(ConfigurationUtils.DF_AI_STREAM_MAX_DURATION)
 				? configuration.getDuration(ConfigurationUtils.DF_AI_STREAM_MAX_DURATION)
 				: Duration.ofMinutes(30);
+
+		this.sttLongformUrl = configuration.hasPath(ConfigurationUtils.DF_AI_STT_LONGFORM_URL)
+				? configuration.getString(ConfigurationUtils.DF_AI_STT_LONGFORM_URL)
+				: "";
+		this.sttRealtimeUrl = configuration.hasPath(ConfigurationUtils.DF_AI_STT_REALTIME_URL)
+				? configuration.getString(ConfigurationUtils.DF_AI_STT_REALTIME_URL)
+				: "ws://localhost:8093/v1/audio/stream";
 
 		// check whether local AI is defined
 		if (ConfigurationUtils.checkConfiguration(configuration, ConfigurationUtils.DF_AI_BASEURL)) {
@@ -179,7 +189,23 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 					// additionally ping endpoints for capabilities
 					pingEndpoint("/chat/completions").thenAccept(localModelMetadata::setTextToTextAvailable);
 					pingEndpoint("/images/generations").thenAccept(localModelMetadata::setTextToImageAvailable);
-					pingEndpoint("/audio/transcriptions").thenAccept(localModelMetadata::setSpeechToTextAvailable);
+
+					// Longform STT ping (dedicated service or general gateway)
+					String sttLongformBase = (!sttLongformUrl.isEmpty())
+							? (sttLongformUrl.endsWith("/") ? sttLongformUrl.substring(0, sttLongformUrl.length() - 1) : sttLongformUrl)
+							: aiBaseUrl;
+					pingEndpoint(sttLongformBase, "/audio/transcriptions").thenAccept(localModelMetadata::setSpeechToTextAvailable);
+
+					// Real-time STT health check
+					String realtimeHttpUrl = sttRealtimeUrl.replaceFirst("^ws:", "http:").replaceFirst("^wss:", "https:")
+							.replaceAll("/v1/audio/stream/?$", "/health");
+					if (wsClient != null && !realtimeHttpUrl.isEmpty()) {
+						wsClient.url(realtimeHttpUrl).setRequestTimeout(Duration.ofSeconds(2)).get()
+								.thenApply(res -> res.getStatus() == 200)
+								.exceptionally(err -> false)
+								.thenAccept(localModelMetadata::setSpeechToTextRealtimeAvailable);
+					}
+
 					pingEndpoint("/audio/speech").thenAccept(localModelMetadata::setTextToSpeechAvailable);
 
 					// Success! Reset consecutive failure counter and check for recovery transition
@@ -228,23 +254,26 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 	/**
 	 * ping the given endpoint path and check for availability (anything but 404, 401, 403 or connection error)
 	 *
+	 * @param baseUrl
 	 * @param path
 	 * @return
 	 */
-	protected CompletableFuture<Boolean> pingEndpoint(String path) {
-		if (wsClient == null) {
+	protected CompletableFuture<Boolean> pingEndpoint(String baseUrl, String path) {
+		if (wsClient == null || baseUrl == null || baseUrl.isEmpty()) {
 			return CompletableFuture.completedFuture(false);
 		}
-		WSRequest req = prepareWSRequest(path, Duration.ofSeconds(2));
+		WSRequest req = prepareWSRequest(baseUrl, path, Duration.ofSeconds(2));
 		if (req == null) {
 			return CompletableFuture.completedFuture(false);
 		}
 		return req.get().thenApply(res -> {
 			int status = res.getStatus();
 			return status < 500 && status != 404 && status != 401 && status != 403;
-		}).exceptionally(e -> {
-			return false;
-		}).toCompletableFuture();
+		}).exceptionally(e -> false).toCompletableFuture();
+	}
+
+	protected CompletableFuture<Boolean> pingEndpoint(String path) {
+		return pingEndpoint(aiBaseUrl, path);
 	}
 
 	private String extractErrorMessageIfPresent(String json) {
@@ -782,11 +811,19 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 		return laneLimiter;
 	}
 
-	protected WSRequest prepareWSRequest(String path, Duration timeout) {
-		if (wsClient == null) {
+	public String getSttLongformUrl() {
+		return sttLongformUrl;
+	}
+
+	public String getSttRealtimeUrl() {
+		return sttRealtimeUrl;
+	}
+
+	protected WSRequest prepareWSRequest(String baseUrl, String path, Duration timeout) {
+		if (wsClient == null || baseUrl == null || baseUrl.isEmpty()) {
 			return null;
 		}
-		WSRequest req = wsClient.url(aiBaseUrl + path).setRequestTimeout(timeout);
+		WSRequest req = wsClient.url(baseUrl + path).setRequestTimeout(timeout);
 		if (localAIAPIKey != null && !localAIAPIKey.trim().isEmpty()) {
 			String trimmedKey = localAIAPIKey.trim();
 			String authHeader = trimmedKey.startsWith("Bearer ") ? trimmedKey : "Bearer " + trimmedKey;
@@ -795,8 +832,19 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 		return req;
 	}
 
+	protected WSRequest prepareWSRequest(String path, Duration timeout) {
+		return prepareWSRequest(aiBaseUrl, path, timeout);
+	}
+
 	protected WSRequest prepareWSRemoteAPIRequest(RemoteApiRequest request) {
-		WSRequest req = prepareWSRequest(request.getPath(), Duration.ofMillis(request.getMsTimeout()));
+		String targetBaseUrl = aiBaseUrl;
+		if (REQUEST_TASK_AUDIO_TRANSCRIPTION.equals(request.getType()) && sttLongformUrl != null
+				&& !sttLongformUrl.isEmpty()) {
+			targetBaseUrl = sttLongformUrl.endsWith("/")
+					? sttLongformUrl.substring(0, sttLongformUrl.length() - 1)
+					: sttLongformUrl;
+		}
+		WSRequest req = prepareWSRequest(targetBaseUrl, request.getPath(), Duration.ofMillis(request.getMsTimeout()));
 		if (req != null) {
 			req = req.addHeader(ApiServiceConstants.X_API_MODEL, nss(request.getModel()));
 		}

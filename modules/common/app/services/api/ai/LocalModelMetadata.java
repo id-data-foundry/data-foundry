@@ -169,6 +169,7 @@ public class LocalModelMetadata {
 	private boolean textToTextAvailable = false;
 	private boolean textToImageAvailable = false;
 	private boolean speechToTextAvailable = false;
+	private boolean speechToTextRealtimeAvailable = false;
 	private boolean textToSpeechAvailable = false;
 
 	/**
@@ -179,6 +180,7 @@ public class LocalModelMetadata {
 		textToTextAvailable = false;
 		textToImageAvailable = false;
 		speechToTextAvailable = false;
+		speechToTextRealtimeAvailable = false;
 		textToSpeechAvailable = false;
 		logger.info("Cleared all models.");
 	}
@@ -205,6 +207,14 @@ public class LocalModelMetadata {
 
 	public void setSpeechToTextAvailable(boolean available) {
 		this.speechToTextAvailable = available;
+	}
+
+	public boolean isSpeechToTextRealtimeAvailable() {
+		return speechToTextRealtimeAvailable;
+	}
+
+	public void setSpeechToTextRealtimeAvailable(boolean available) {
+		this.speechToTextRealtimeAvailable = available;
 	}
 
 	public boolean isTextToSpeechAvailable() {

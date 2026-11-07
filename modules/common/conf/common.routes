@@ -619,6 +619,7 @@ POST 		/v1/chat/completions									controllers.api2.UnmanagedAIApiController.ch
 GET 		/v1/models											controllers.api2.UnmanagedAIApiController.models(request: Request)
 +no-csrf
 POST		/v1/audio/transcriptions								controllers.api2.UnmanagedAIApiController.audioTranscription(request: Request)
+GET			/v1/audio/transcriptions/stream							controllers.api2.UnmanagedAIApiController.audioTranscriptionStream()
 +no-csrf
 POST		/v1/images/generations								controllers.api2.UnmanagedAIApiController.imageGeneration(request: Request)
 GET			/v1/images/*token									controllers.api2.UnmanagedAIApiController.image(request: Request, token: String)

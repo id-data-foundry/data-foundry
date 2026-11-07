@@ -128,8 +128,7 @@ public class UserAuth extends play.mvc.Security.Authenticator {
 				|| lower.contains("/leave") || lower.contains("/transfer");
 	}
 
-	@Override
-	public Optional<String> getUsername(Request request) {
+	public Optional<String> getUsername(RequestHeader request) {
 		if (!isValidRequestContext(request)) {
 			return Optional.empty();
 		}
@@ -155,6 +154,11 @@ public class UserAuth extends play.mvc.Security.Authenticator {
 		// retrieve username and go
 		String username = userProfile.getAttribute(Person.USER_NAME).toString();
 		return Optional.ofNullable(username);
+	}
+
+	@Override
+	public Optional<String> getUsername(Request request) {
+		return getUsername((RequestHeader) request);
 	}
 
 	@Override

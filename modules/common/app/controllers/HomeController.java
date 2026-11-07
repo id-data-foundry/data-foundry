@@ -567,6 +567,7 @@ public class HomeController extends AbstractAsyncController {
 					capabilities.put("t2t", localModelMetadata.isTextToTextAvailable());
 					capabilities.put("t2i", localModelMetadata.isTextToImageAvailable());
 					capabilities.put("stt", localModelMetadata.isSpeechToTextAvailable());
+					capabilities.put("stt_stream", localModelMetadata.isSpeechToTextRealtimeAvailable());
 					capabilities.put("tts", localModelMetadata.isTextToSpeechAvailable());
 					jo.set("ai_capabilities", capabilities);
 
