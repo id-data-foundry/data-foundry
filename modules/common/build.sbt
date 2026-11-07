@@ -61,6 +61,9 @@ libraryDependencies ++= Seq(
   "org.graalvm.polyglot" % "js" % "25.0.1",
   "org.graalvm.js" % "js-scriptengine" % "25.0.1",
 
+  // FreeTTS for in-process robotic text-to-speech
+  "net.sf.sociaal" % "freetts" % "1.2.2",
+
   // Graal JS runner support and sandboxing (for now imported in code to fix issues manually)
   // "org.javadelight" % "delight-graaljs-sandbox" % "0.2.0" excludeAll(ExclusionRule(organization = "org.javadelight", name = "delight-nashorn-sandbox")),
 

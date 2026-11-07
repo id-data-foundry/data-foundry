@@ -46,6 +46,7 @@ public class LocalModelMetadata {
 	public static final String PLACEHOLDER_STT = "stt";
 	public static final String PLACEHOLDER_SOUND = "sound";
 	public static final String PLACEHOLDER_SPEECH_TO_TEXT = "speech-to-text";
+	public static final String PLACEHOLDER_ROBOT = "robot";
 
 	private static final Set<String> WHITELISTED_PLACEHOLDERS = Set.of(
 			PLACEHOLDER_DEFAULT,
@@ -64,7 +65,8 @@ public class LocalModelMetadata {
 			PLACEHOLDER_TEXT_TO_SPEECH,
 			PLACEHOLDER_STT,
 			PLACEHOLDER_SOUND,
-			PLACEHOLDER_SPEECH_TO_TEXT
+			PLACEHOLDER_SPEECH_TO_TEXT,
+			PLACEHOLDER_ROBOT
 	);
 
 	private final Config configuration;
