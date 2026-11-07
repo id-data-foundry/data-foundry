@@ -4,6 +4,190 @@
 		.card .card-content p {
 			height: 5rem;
 		}
+
+		.doc-search-container {
+			position: relative;
+			width: 100%;
+			margin: 0.5rem 0 1.5rem 0;
+		}
+
+		.doc-search-input-box {
+			display: flex;
+			align-items: center;
+			background: #ffffff;
+			border: 1px solid #cfd8dc;
+			border-radius: 6px;
+			box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+			transition: border-color 0.2s ease, box-shadow 0.2s ease;
+			padding: 0 6px 0 14px;
+		}
+
+		.doc-search-input-box:focus-within {
+			border-color: #66bb6a;
+			box-shadow: 0 2px 10px rgba(102, 187, 106, 0.25);
+		}
+
+		.doc-search-icon {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			margin-right: 10px;
+			color: #66bb6a;
+			flex-shrink: 0;
+		}
+
+		.doc-search-icon svg {
+			fill: #66bb6a;
+			width: 22px;
+			height: 22px;
+		}
+
+		#doc-search-input {
+			flex-grow: 1;
+			border: none !important;
+			box-shadow: none !important;
+			margin: 0 !important;
+			height: 3.2rem !important;
+			font-size: 1.05rem;
+			color: #37474f;
+			outline: none;
+			background: transparent !important;
+		}
+
+		#doc-search-input::placeholder {
+			color: #90a4ae;
+		}
+
+		.doc-search-clear-btn {
+			background: transparent;
+			border: none;
+			font-size: 1.4rem;
+			color: #90a4ae;
+			cursor: pointer;
+			padding: 0 12px;
+			line-height: 1;
+			display: none;
+			outline: none;
+		}
+
+		.doc-search-clear-btn:hover {
+			color: #455a64;
+		}
+
+		.doc-search-dropdown {
+			position: absolute;
+			top: calc(100% + 4px);
+			left: 0;
+			right: 0;
+			background: #ffffff;
+			border: 1px solid #cfd8dc;
+			border-radius: 6px;
+			box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+			max-height: 420px;
+			overflow-y: auto;
+			z-index: 1000;
+			display: none;
+		}
+
+		.doc-search-header-bar {
+			padding: 8px 16px;
+			font-size: 0.75rem;
+			color: #78909c;
+			background: #eceff1;
+			text-transform: uppercase;
+			letter-spacing: 0.5px;
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			border-bottom: 1px solid #cfd8dc;
+		}
+
+		.doc-search-item {
+			display: block;
+			padding: 10px 16px;
+			color: #263238;
+			text-decoration: none;
+			border-bottom: 1px solid #f0f2f5;
+			transition: background-color 0.12s ease;
+		}
+
+		.doc-search-item:last-child {
+			border-bottom: none;
+		}
+
+		.doc-search-item:hover, .doc-search-item.active {
+			background-color: #e8f5e9;
+			color: #1b5e20;
+		}
+
+		.doc-search-item-top {
+			display: flex;
+			align-items: baseline;
+			justify-content: space-between;
+			gap: 8px;
+		}
+
+		.doc-search-item-title-group {
+			display: flex;
+			align-items: baseline;
+			flex-wrap: wrap;
+			gap: 4px;
+		}
+
+		.doc-search-item-doc {
+			font-size: 0.95rem;
+			font-weight: 600;
+			color: #2e7d32;
+		}
+
+		.doc-search-item-section {
+			font-size: 0.85rem;
+			font-weight: 500;
+			color: #546e7a;
+		}
+
+		.doc-search-item-badge {
+			font-size: 0.72rem;
+			color: #78909c;
+			background: #eceff1;
+			padding: 2px 6px;
+			border-radius: 4px;
+			white-space: nowrap;
+			display: inline-flex;
+			align-items: center;
+			gap: 4px;
+			flex-shrink: 0;
+		}
+
+		.doc-search-item-snippet {
+			margin-top: 4px;
+			font-size: 0.82rem;
+			color: #607d8b;
+			line-height: 1.35;
+			word-break: break-word;
+		}
+
+		.doc-search-highlight {
+			font-weight: 700;
+			color: #1b5e20;
+			background-color: rgba(129, 199, 132, 0.32);
+			border-radius: 2px;
+			padding: 0 2px;
+		}
+
+		.doc-search-empty {
+			padding: 20px 16px;
+			text-align: center;
+			color: #78909c;
+			font-size: 0.9rem;
+		}
+
+		.doc-search-status {
+			padding: 12px 16px;
+			text-align: center;
+			color: #90a4ae;
+			font-size: 0.82rem;
+		}
 	</style>
 
 	<nav class="">
@@ -18,6 +202,26 @@
 	<div class="row">
 		<div class="col s12">
 			<h3>Data Foundry Documentation</h3>
+			<p class="grey-text text-darken-1" style="margin-top: -0.5rem; margin-bottom: 1.5rem;">
+				Search our guides, tutorials, reference documentation, and examples, or browse the sections below.
+			</p>
+		</div>
+
+		<!-- Live Documentation Search Bar -->
+		<div class="col s12">
+			<div class="doc-search-container">
+				<div class="doc-search-input-box">
+					<span class="doc-search-icon" aria-hidden="true">@elements.icon("search")</span>
+					<input id="doc-search-input"
+					       type="text"
+					       placeholder="Search documentation (e.g. datasets, API, python, tutorials)..."
+					       autocomplete="off"
+					       spellcheck="false"
+					       aria-label="Search documentation" />
+					<button type="button" id="doc-search-clear" class="doc-search-clear-btn" title="Clear search">&times;</button>
+				</div>
+				<div id="doc-search-results" class="doc-search-dropdown" role="region" aria-live="polite"></div>
+			</div>
 		</div>
 
 		<div class="col s12 l4">
@@ -49,36 +253,6 @@
 			</div>
 		</div>
 
-@*
-		<div class="col s12 l4">
-			<div class="card">
-				<div class="card-content">
-          			<span class="card-title">Videos</span>
-          			<p>
-          				Watch a series of easy introduction videos that showcase most features of Data Foundry.
-          			</p>
-        		</div>
-        		<div class="card-action">
-					<a href="/documentation/videolectures" target="_blank">Open</a>
-				</div>
-			</div>
-		</div>
-
-		<div class="col s12 l4">
-			<div class="card">
-				<div class="card-content">
-          			<span class="card-title">Practice</span>
-          			<p>
-          				You can go through practical examples in this section.
-          			</p>
-        		</div>
-        		<div class="card-action">
-					<a href="/documentation/practice" target="_blank">Open</a>
-				</div>
-			</div>
-		</div>
-*@
-
 		<div class="col s12 l4">
 			<div class="card">
 				<div class="card-content">
@@ -108,4 +282,408 @@
 			</div>
 		</div>
 	</div>
+
+	<!-- Lunr Search Engine and Live Documentation Search Script -->
+	<script src="/documentation/assets/js/vendor/lunr.min.js" type="text/javascript"></script>
+	<script type="text/javascript">
+	(function() {
+		var searchInput = document.getElementById('doc-search-input');
+		var searchResults = document.getElementById('doc-search-results');
+		var searchClear = document.getElementById('doc-search-clear');
+		var searchIndex = null;
+		var docsData = null;
+		var isIndexLoaded = false;
+		var isLoadingIndex = false;
+		var debounceTimer = null;
+		var currentQuery = '';
+
+		// External link SVG icon to show results open in a new tab
+		var externalLinkSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>';
+
+		function loadDocumentationIndex() {
+			if (isIndexLoaded || isLoadingIndex) return;
+			isLoadingIndex = true;
+
+			if (typeof lunr === 'undefined') {
+				// Retry briefly if Lunr script is still executing
+				setTimeout(loadDocumentationIndex, 50);
+				return;
+			}
+
+			var request = new XMLHttpRequest();
+			request.open('GET', '/documentation/assets/js/search-data.json', true);
+			request.onload = function() {
+				if (request.status >= 200 && request.status < 400) {
+					try {
+						docsData = JSON.parse(request.responseText);
+						lunr.tokenizer.separator = /[\s/]+/;
+
+						searchIndex = lunr(function() {
+							this.ref('id');
+							this.field('title', { boost: 200 });
+							this.field('content', { boost: 2 });
+							this.field('relUrl');
+							this.metadataWhitelist = ['position'];
+
+							for (var id in docsData) {
+								this.add({
+									id: id,
+									title: docsData[id].title,
+									content: docsData[id].content,
+									relUrl: docsData[id].relUrl
+								});
+							}
+						});
+						isIndexLoaded = true;
+						isLoadingIndex = false;
+
+						// If user already typed before index finished loading, execute search
+						if (searchInput && searchInput.value.trim().length > 0) {
+							performSearch();
+						}
+					} catch (e) {
+						isLoadingIndex = false;
+						console.warn('Could not parse documentation search index:', e);
+					}
+				} else {
+					isLoadingIndex = false;
+				}
+			};
+			request.onerror = function() {
+				isLoadingIndex = false;
+			};
+			request.send();
+		}
+
+		function showDropdown() {
+			searchResults.style.display = 'block';
+		}
+
+		function hideDropdown() {
+			searchResults.style.display = 'none';
+		}
+
+		function clearActiveItem() {
+			var active = searchResults.querySelector('.doc-search-item.active');
+			if (active) {
+				active.classList.remove('active');
+			}
+		}
+
+		function addHighlightedText(parent, text, start, end, positions) {
+			var index = start;
+			for (var i = 0; i < positions.length; i++) {
+				var pos = positions[i];
+				if (pos[0] > index) {
+					parent.appendChild(document.createTextNode(text.substring(index, pos[0])));
+				}
+				var highlight = document.createElement('span');
+				highlight.className = 'doc-search-highlight';
+				highlight.appendChild(document.createTextNode(text.substring(pos[0], pos[0] + pos[1])));
+				parent.appendChild(highlight);
+				index = pos[0] + pos[1];
+			}
+			if (index < end) {
+				parent.appendChild(document.createTextNode(text.substring(index, end)));
+			}
+		}
+
+		function renderResultItem(result) {
+			var doc = docsData[result.ref];
+			if (!doc) return null;
+
+			var item = document.createElement('a');
+			item.className = 'doc-search-item';
+			item.href = doc.url;
+			item.target = '_blank';
+			item.rel = 'noopener noreferrer';
+
+			var topRow = document.createElement('div');
+			topRow.className = 'doc-search-item-top';
+
+			var titleGroup = document.createElement('div');
+			titleGroup.className = 'doc-search-item-title-group';
+
+			var docTitle = document.createElement('span');
+			docTitle.className = 'doc-search-item-doc';
+			docTitle.textContent = doc.doc || doc.title;
+			titleGroup.appendChild(docTitle);
+
+			var targetHighlightElement = docTitle;
+			var targetHighlightText = doc.doc || doc.title;
+
+			if (doc.doc && doc.title && doc.doc !== doc.title) {
+				var separator = document.createElement('span');
+				separator.style.color = '#90a4ae';
+				separator.textContent = '>';
+				titleGroup.appendChild(separator);
+
+				var sectionTitle = document.createElement('span');
+				sectionTitle.className = 'doc-search-item-section';
+				sectionTitle.textContent = doc.title;
+				titleGroup.appendChild(sectionTitle);
+
+				targetHighlightElement = sectionTitle;
+				targetHighlightText = doc.title;
+			}
+			topRow.appendChild(titleGroup);
+
+			var badge = document.createElement('span');
+			badge.className = 'doc-search-item-badge';
+			var relPath = doc.relUrl || '';
+			badge.textContent = relPath.length > 25 ? '...' + relPath.slice(-22) : relPath;
+			badge.innerHTML += ' ' + externalLinkSvg;
+			topRow.appendChild(badge);
+
+			item.appendChild(topRow);
+
+			// Extract matched positions for title and content
+			var metadata = result.matchData ? result.matchData.metadata : null;
+			var titlePositions = [];
+			var contentPositions = [];
+
+			if (metadata) {
+				for (var term in metadata) {
+					var termMeta = metadata[term];
+					if (termMeta.title && termMeta.title.position) {
+						for (var t = 0; t < termMeta.title.position.length; t++) {
+							titlePositions.push(termMeta.title.position[t]);
+						}
+					}
+					if (termMeta.content && termMeta.content.position) {
+						for (var c = 0; c < termMeta.content.position.length; c++) {
+							var pos = termMeta.content.position[c];
+							var pStart = pos[0];
+							var pEnd = pos[0] + pos[1];
+							var ellipsesBefore = true;
+							var ellipsesAfter = true;
+
+							for (var k = 0; k < 3; k++) {
+								var prevSpace = doc.content.lastIndexOf(' ', pStart - 2);
+								var prevDot = doc.content.lastIndexOf('. ', pStart - 2);
+								if (prevDot >= 0 && prevDot > prevSpace) {
+									pStart = prevDot + 1;
+									ellipsesBefore = false;
+									break;
+								}
+								if (prevSpace < 0) {
+									pStart = 0;
+									ellipsesBefore = false;
+									break;
+								}
+								pStart = prevSpace + 1;
+							}
+
+							for (var m = 0; m < 3; m++) {
+								var nextSpace = doc.content.indexOf(' ', pEnd + 1);
+								var nextDot = doc.content.indexOf('. ', pEnd + 1);
+								if (nextDot >= 0 && nextDot < nextSpace) {
+									pEnd = nextDot;
+									ellipsesAfter = false;
+									break;
+								}
+								if (nextSpace < 0) {
+									pEnd = doc.content.length;
+									ellipsesAfter = false;
+									break;
+								}
+								pEnd = nextSpace;
+							}
+
+							contentPositions.push({
+								highlight: pos,
+								previewStart: pStart,
+								previewEnd: pEnd,
+								ellipsesBefore: ellipsesBefore,
+								ellipsesAfter: ellipsesAfter
+							});
+						}
+					}
+				}
+			}
+
+			// Apply title highlights if any
+			if (titlePositions.length > 0) {
+				titlePositions.sort(function(a, b) { return a[0] - b[0]; });
+				targetHighlightElement.innerHTML = '';
+				addHighlightedText(targetHighlightElement, targetHighlightText, 0, targetHighlightText.length, titlePositions);
+			}
+
+			// Render content snippet preview
+			if (contentPositions.length > 0) {
+				contentPositions.sort(function(a, b) { return a.highlight[0] - b.highlight[0]; });
+				var firstSnippet = contentPositions[0];
+				var snippetDiv = document.createElement('div');
+				snippetDiv.className = 'doc-search-item-snippet';
+
+				if (firstSnippet.ellipsesBefore) {
+					snippetDiv.appendChild(document.createTextNode('... '));
+				}
+				addHighlightedText(snippetDiv, doc.content, firstSnippet.previewStart, firstSnippet.previewEnd, [firstSnippet.highlight]);
+				if (firstSnippet.ellipsesAfter) {
+					snippetDiv.appendChild(document.createTextNode(' ...'));
+				}
+				item.appendChild(snippetDiv);
+			}
+
+			return item;
+		}
+
+		function performSearch() {
+			var inputVal = searchInput.value.trim();
+			currentQuery = inputVal;
+
+			if (inputVal.length === 0) {
+				searchResults.innerHTML = '';
+				hideDropdown();
+				searchClear.style.display = 'none';
+				return;
+			}
+
+			searchClear.style.display = 'block';
+
+			if (!isIndexLoaded) {
+				searchResults.innerHTML = '<div class="doc-search-status">Loading documentation index...</div>';
+				showDropdown();
+				loadDocumentationIndex();
+				return;
+			}
+
+			var results = [];
+			try {
+				results = searchIndex.query(function(query) {
+					var tokens = lunr.tokenizer(inputVal);
+					query.term(tokens, { boost: 10 });
+					query.term(tokens, { wildcard: lunr.Query.wildcard.TRAILING });
+				});
+
+				if (results.length === 0 && inputVal.length > 2) {
+					var tokens = lunr.tokenizer(inputVal).filter(function(t) { return t.str.length < 20; });
+					if (tokens.length > 0) {
+						results = searchIndex.query(function(query) {
+							query.term(tokens, { editDistance: Math.round(Math.sqrt(inputVal.length / 2 - 1)) });
+						});
+					}
+				}
+			} catch (err) {
+				results = [];
+			}
+
+			searchResults.innerHTML = '';
+
+			if (results.length === 0) {
+				var emptyDiv = document.createElement('div');
+				emptyDiv.className = 'doc-search-empty';
+				emptyDiv.textContent = 'No documentation pages found for "' + inputVal + '"';
+				searchResults.appendChild(emptyDiv);
+				showDropdown();
+				return;
+			}
+
+			var headerBar = document.createElement('div');
+			headerBar.className = 'doc-search-header-bar';
+			var maxDisplay = Math.min(results.length, 12);
+			headerBar.innerHTML = '<span>Matches (showing ' + maxDisplay + ' of ' + results.length + ')</span><span>Opens in new tab</span>';
+			searchResults.appendChild(headerBar);
+
+			for (var i = 0; i < maxDisplay; i++) {
+				var itemEl = renderResultItem(results[i]);
+				if (itemEl) {
+					searchResults.appendChild(itemEl);
+				}
+			}
+
+			showDropdown();
+		}
+
+		// Event: Debounced typing
+		searchInput.addEventListener('input', function() {
+			clearTimeout(debounceTimer);
+			debounceTimer = setTimeout(performSearch, 100);
+		});
+
+		// Event: Focus
+		searchInput.addEventListener('focus', function() {
+			loadDocumentationIndex();
+			if (searchInput.value.trim().length > 0) {
+				performSearch();
+			}
+		});
+
+		// Event: Keyboard navigation
+		searchInput.addEventListener('keydown', function(e) {
+			var items = searchResults.querySelectorAll('.doc-search-item');
+			var activeItem = searchResults.querySelector('.doc-search-item.active');
+
+			if (e.key === 'ArrowDown') {
+				e.preventDefault();
+				if (items.length === 0) return;
+				if (!activeItem) {
+					items[0].classList.add('active');
+					items[0].scrollIntoView({ block: 'nearest' });
+				} else {
+					var nextIdx = Array.prototype.indexOf.call(items, activeItem) + 1;
+					activeItem.classList.remove('active');
+					if (nextIdx < items.length) {
+						items[nextIdx].classList.add('active');
+						items[nextIdx].scrollIntoView({ block: 'nearest' });
+					} else {
+						items[0].classList.add('active');
+						items[0].scrollIntoView({ block: 'nearest' });
+					}
+				}
+			} else if (e.key === 'ArrowUp') {
+				e.preventDefault();
+				if (items.length === 0) return;
+				if (!activeItem) {
+					items[items.length - 1].classList.add('active');
+					items[items.length - 1].scrollIntoView({ block: 'nearest' });
+				} else {
+					var prevIdx = Array.prototype.indexOf.call(items, activeItem) - 1;
+					activeItem.classList.remove('active');
+					if (prevIdx >= 0) {
+						items[prevIdx].classList.add('active');
+						items[prevIdx].scrollIntoView({ block: 'nearest' });
+					} else {
+						items[items.length - 1].classList.add('active');
+						items[items.length - 1].scrollIntoView({ block: 'nearest' });
+					}
+				}
+			} else if (e.key === 'Enter') {
+				e.preventDefault();
+				var targetItem = activeItem || (items.length > 0 ? items[0] : null);
+				if (targetItem && targetItem.href) {
+					window.open(targetItem.href, '_blank', 'noopener,noreferrer');
+				}
+			} else if (e.key === 'Escape') {
+				hideDropdown();
+				clearActiveItem();
+			}
+		});
+
+		// Event: Clear button
+		searchClear.addEventListener('click', function() {
+			searchInput.value = '';
+			searchClear.style.display = 'none';
+			hideDropdown();
+			searchResults.innerHTML = '';
+			searchInput.focus();
+		});
+
+		// Event: Click outside closes dropdown
+		document.addEventListener('click', function(e) {
+			var container = document.querySelector('.doc-search-container');
+			if (container && !container.contains(e.target)) {
+				hideDropdown();
+			}
+		});
+
+		// Preload index in background on idle / after load
+		if (window.requestIdleCallback) {
+			window.requestIdleCallback(loadDocumentationIndex);
+		} else {
+			setTimeout(loadDocumentationIndex, 1000);
+		}
+	})();
+	</script>
 }

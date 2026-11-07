@@ -321,6 +321,17 @@ public class HomeControllerEnvironmentFileTest extends WithApplication {
 	}
 
 	@Test
+	public void testDocumentationPlatformPageSearch() {
+		Result result = homeController.documentation();
+		assertEquals("Accessing /docs documentation page should return 200 OK", OK, result.status());
+		String body = Helpers.contentAsString(result);
+		assertTrue("Page should contain search input", body.contains("id=\"doc-search-input\""));
+		assertTrue("Page should contain search results container", body.contains("id=\"doc-search-results\""));
+		assertTrue("Page should contain lunr script reference", body.contains("lunr.min.js"));
+		assertTrue("Page should contain clear button", body.contains("id=\"doc-search-clear\""));
+	}
+
+	@Test
 	public void testDocumentationDirectoryRedirect() {
 		Http.Request authRequest = createAuthenticatedRequest("GET", "/documentation/Guides");
 
