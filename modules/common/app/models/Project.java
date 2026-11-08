@@ -561,14 +561,16 @@ public class Project extends Model {
 		return LabNotesEntry.lastApproval(this.getId()) != null;
 	}
 
+	private static final java.util.regex.Pattern NON_NATIVE_RELATION_PATTERN = java.util.regex.Pattern
+			.compile("^\\$[a-zA-Z]+\\$");
+
 	/**
 	 * check whether the given project is DF native
 	 * 
 	 * @return
 	 */
 	public boolean isDFNativeProject() {
-		return getRelation() == null || (!getRelation().startsWith("$report$")
-				&& !getRelation().startsWith("$pinboard$") && !getRelation().startsWith("$feedback$"));
+		return getRelation() == null || !NON_NATIVE_RELATION_PATTERN.matcher(getRelation()).find();
 	}
 
 	///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
