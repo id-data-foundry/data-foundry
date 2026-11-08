@@ -1,8 +1,15 @@
 package controllers.api2;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.LinkedList;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -22,6 +29,7 @@ import play.libs.Files.TemporaryFile;
 import play.libs.Json;
 import play.mvc.Controller;
 import play.mvc.Http.MultipartFormData;
+import play.mvc.Http.MultipartFormData.FilePart;
 import play.mvc.Http.Request;
 import play.mvc.Result;
 import play.mvc.Security.Authenticated;
@@ -308,44 +316,406 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 		}
 		ApiCall call = callOpt.get();
 		ObjectNode requestParams = (ObjectNode) json;
+		clampDiffusionJsonParameters(requestParams);
 		String requestedModel = requestParams.path(REQUEST_MODEL).asText("");
 		String resolvedModel = aiApiService.resolveModel(requestedModel, LocalModelMetadata.PLACEHOLDER_IMAGE);
 		requestParams.put(REQUEST_MODEL, resolvedModel);
 		RemoteApiRequest req = new RemoteApiRequest(REQUEST_TASK_IMAGE_GENERATION, AiLane.IMAGE.timeoutMs(),
 				call.username(), call.apiKey(), -1L, requestParams);
 
+		String prompt = requestParams.path(REQUEST_PROMPT).asText("");
+		return dispatchImageRequest(req, request, prompt, List.of());
+	}
+
+	public CompletionStage<Result> imageToImage(Request request) {
+		return imageEdit(request);
+	}
+
+	public CompletionStage<Result> imageVariation(Request request) {
+		return handleImageOperation(request, REQUEST_TASK_IMAGE_VARIATION, LocalModelMetadata.PLACEHOLDER_IMAGE);
+	}
+
+	public CompletionStage<Result> imageEdit(Request request) {
+		return handleImageOperation(request, REQUEST_TASK_IMAGE_EDIT, LocalModelMetadata.PLACEHOLDER_IMAGE_EDIT);
+	}
+
+	private static final int MAX_BASE64_IMAGE_PAYLOAD_LENGTH = 10 * 1024 * 1024; // 10MB
+	private static final int MAX_STEPS = 50;
+	private static final int MIN_DIMENSION = 64;
+	private static final int MAX_DIMENSION = 2048;
+
+	private static boolean isValidImageHeader(byte[] data) {
+		if (data == null || data.length < 12) {
+			return false;
+		}
+		// PNG: 89 50 4E 47 0D 0A 1A 0A
+		if ((data[0] & 0xFF) == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47
+				&& data[4] == 0x0D && data[5] == 0x0A && data[6] == 0x1A && data[7] == 0x0A) {
+			return true;
+		}
+		// JPEG: FF D8 FF
+		if ((data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xD8 && (data[2] & 0xFF) == 0xFF) {
+			return true;
+		}
+		// WEBP: RIFF....WEBP
+		if (data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F'
+				&& data[8] == 'W' && data[9] == 'E' && data[10] == 'B' && data[11] == 'P') {
+			return true;
+		}
+		return false;
+	}
+
+	private static boolean isValidImageFile(File file) {
+		if (file == null || !file.exists() || file.length() < 12) {
+			return false;
+		}
+		try (InputStream is = new FileInputStream(file)) {
+			byte[] header = new byte[12];
+			int read = is.read(header);
+			return read >= 12 && isValidImageHeader(header);
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
+	private static void cleanupTempFiles(List<TemporaryFile> tempFiles) {
+		if (tempFiles == null) {
+			return;
+		}
+		for (TemporaryFile tf : tempFiles) {
+			try {
+				if (tf != null && tf.path() != null) {
+					java.nio.file.Files.deleteIfExists(tf.path());
+				}
+			} catch (Exception ignored) {
+			}
+		}
+	}
+
+	private static void clampDiffusionParameters(Map<String, String[]> formMap) {
+		if (formMap.containsKey("steps")) {
+			try {
+				int steps = Integer.parseInt(formMap.get("steps")[0]);
+				steps = Math.max(1, Math.min(MAX_STEPS, steps));
+				formMap.put("steps", new String[] { String.valueOf(steps) });
+			} catch (Exception ignored) {
+			}
+		}
+		if (formMap.containsKey("width")) {
+			try {
+				int width = Integer.parseInt(formMap.get("width")[0]);
+				width = Math.max(MIN_DIMENSION, Math.min(MAX_DIMENSION, width));
+				formMap.put("width", new String[] { String.valueOf(width) });
+			} catch (Exception ignored) {
+			}
+		}
+		if (formMap.containsKey("height")) {
+			try {
+				int height = Integer.parseInt(formMap.get("height")[0]);
+				height = Math.max(MIN_DIMENSION, Math.min(MAX_DIMENSION, height));
+				formMap.put("height", new String[] { String.valueOf(height) });
+			} catch (Exception ignored) {
+			}
+		}
+		if (formMap.containsKey("strength")) {
+			try {
+				double strength = Double.parseDouble(formMap.get("strength")[0]);
+				strength = Math.max(0.0, Math.min(1.0, strength));
+				formMap.put("strength", new String[] { String.valueOf(strength) });
+			} catch (Exception ignored) {
+			}
+		}
+	}
+
+	private static void clampDiffusionJsonParameters(ObjectNode requestParams) {
+		if (requestParams.has("steps")) {
+			int steps = requestParams.path("steps").asInt(20);
+			requestParams.put("steps", Math.max(1, Math.min(MAX_STEPS, steps)));
+		}
+		if (requestParams.has("width")) {
+			int width = requestParams.path("width").asInt(512);
+			requestParams.put("width", Math.max(MIN_DIMENSION, Math.min(MAX_DIMENSION, width)));
+		}
+		if (requestParams.has("height")) {
+			int height = requestParams.path("height").asInt(512);
+			requestParams.put("height", Math.max(MIN_DIMENSION, Math.min(MAX_DIMENSION, height)));
+		}
+		if (requestParams.has("strength")) {
+			double strength = requestParams.path("strength").asDouble(0.8);
+			requestParams.put("strength", Math.max(0.0, Math.min(1.0, strength)));
+		}
+	}
+
+	private static class ImageDecodeResult {
+		final TemporaryFile file;
+		final String error;
+		final int statusCode;
+
+		ImageDecodeResult(TemporaryFile file) {
+			this.file = file;
+			this.error = null;
+			this.statusCode = 200;
+		}
+
+		ImageDecodeResult(String error, int statusCode) {
+			this.file = null;
+			this.error = error;
+			this.statusCode = statusCode;
+		}
+	}
+
+	private CompletionStage<Result> handleImageOperation(Request request, String task, String defaultPlaceholder) {
+		Optional<ApiCall> callOpt = authorize(request);
+		if (callOpt.isEmpty()) {
+			return CompletableFuture
+					.completedFuture(badRequest(err("Authorization header missing or invalid", "unauthorized")));
+		}
+		ApiCall call = callOpt.get();
+
+		MultipartFormData<TemporaryFile> mpfd = request.body().asMultipartFormData();
+		String promptText = "";
+		String requestedModel = "";
+
+		if (mpfd != null && !mpfd.getFiles().isEmpty()) {
+			// 1. Multipart request
+			FilePart<TemporaryFile> imgFile = mpfd.getFile("image");
+			if (imgFile == null && !mpfd.getFiles().isEmpty()) {
+				imgFile = mpfd.getFiles().get(0);
+			}
+			if (imgFile == null) {
+				return CompletableFuture
+						.completedFuture(badRequest(err("Missing 'image' file in multipart body.", "bad_request")));
+			}
+
+			File imageRawFile = imgFile.getRef().path().toFile();
+			if (!isValidImageFile(imageRawFile)) {
+				return CompletableFuture.completedFuture(
+						badRequest(err("Invalid image format. Supported formats: PNG, JPEG, WEBP.", "invalid_image_format")));
+			}
+
+			FilePart<TemporaryFile> maskFile = mpfd.getFile("mask");
+			if (maskFile != null && !isValidImageFile(maskFile.getRef().path().toFile())) {
+				return CompletableFuture.completedFuture(
+						badRequest(err("Invalid mask format. Supported formats: PNG, JPEG, WEBP.", "invalid_image_format")));
+			}
+
+			Map<String, String[]> formDataMap = new HashMap<>(mpfd.asFormUrlEncoded());
+			clampDiffusionParameters(formDataMap);
+
+			String[] modelArr = formDataMap.get("model");
+			if (modelArr != null && modelArr.length > 0) {
+				requestedModel = modelArr[0];
+			}
+			String[] promptArr = formDataMap.get("prompt");
+			if (promptArr != null && promptArr.length > 0) {
+				promptText = promptArr[0];
+			}
+
+			String resolvedModel = aiApiService.resolveModel(requestedModel, defaultPlaceholder);
+			formDataMap.put("model", new String[] { resolvedModel });
+
+			MultipartFormData<TemporaryFile> clampedMpfd = new SimpleMultipartFormData<>(formDataMap, mpfd.getFiles());
+			RemoteApiRequest req = new RemoteApiRequest(task, AiLane.IMAGE.timeoutMs(), call.username(),
+					call.apiKey(), -1L, Json.newObject());
+			req.setModel(resolvedModel);
+			req.setMultipartFormData(clampedMpfd);
+			final String finalPrompt = promptText;
+			return dispatchImageRequest(req, request, finalPrompt, List.of());
+		}
+
+		// 2. JSON request
+		JsonNode json = request.body().asJson();
+		if (json == null || !json.isObject()) {
+			return CompletableFuture
+					.completedFuture(badRequest(err("Expecting JSON object or multipart/form-data body", "bad_request")));
+		}
+
+		ObjectNode requestParams = (ObjectNode) json;
+		String imageStr = requestParams.path("image").asText("");
+		if (imageStr.isEmpty()) {
+			return CompletableFuture
+					.completedFuture(badRequest(err("Missing 'image' field in JSON request.", "bad_request")));
+		}
+
+		List<TemporaryFile> tempFilesToClean = new ArrayList<>();
+		try {
+			ImageDecodeResult imgResult = decodeBase64OrUrlToTempFile(imageStr, "imgEdit_src", call);
+			if (imgResult.file == null) {
+				return CompletableFuture.completedFuture(
+						status(imgResult.statusCode, err(imgResult.error, "bad_request")));
+			}
+			tempFilesToClean.add(imgResult.file);
+			TemporaryFile tempImage = imgResult.file;
+
+			List<FilePart<TemporaryFile>> fileParts = new LinkedList<>();
+			fileParts.add(new FilePart<>("image", "image.png", "image/png", tempImage,
+					tempImage.path().toFile().length()));
+
+			String maskStr = requestParams.path("mask").asText("");
+			if (!maskStr.isEmpty()) {
+				ImageDecodeResult maskResult = decodeBase64OrUrlToTempFile(maskStr, "imgEdit_mask", call);
+				if (maskResult.file == null) {
+					cleanupTempFiles(tempFilesToClean);
+					return CompletableFuture.completedFuture(
+							status(maskResult.statusCode, err(maskResult.error, "bad_request")));
+				}
+				tempFilesToClean.add(maskResult.file);
+				TemporaryFile tempMask = maskResult.file;
+				fileParts.add(new FilePart<>("mask", "mask.png", "image/png", tempMask,
+						tempMask.path().toFile().length()));
+			}
+
+			clampDiffusionJsonParameters(requestParams);
+
+			Map<String, String[]> formDataMap = new HashMap<>();
+			requestParams.fieldNames().forEachRemaining(field -> {
+				if (!"image".equals(field) && !"mask".equals(field)) {
+					formDataMap.put(field, new String[] { requestParams.path(field).asText() });
+				}
+			});
+
+			requestedModel = requestParams.path("model").asText("");
+			promptText = requestParams.path("prompt").asText("");
+
+			String resolvedModel = aiApiService.resolveModel(requestedModel, defaultPlaceholder);
+			formDataMap.put("model", new String[] { resolvedModel });
+
+			MultipartFormData<TemporaryFile> syntheticMpfd = new SimpleMultipartFormData<>(formDataMap, fileParts);
+			RemoteApiRequest req = new RemoteApiRequest(task, AiLane.IMAGE.timeoutMs(), call.username(),
+					call.apiKey(), -1L, requestParams);
+			req.setModel(resolvedModel);
+			req.setMultipartFormData(syntheticMpfd);
+			final String finalPrompt = promptText;
+			return dispatchImageRequest(req, request, finalPrompt, tempFilesToClean);
+		} catch (Exception e) {
+			cleanupTempFiles(tempFilesToClean);
+			return CompletableFuture.completedFuture(badRequest(err(e.getMessage(), "bad_request")));
+		}
+	}
+
+	private ImageDecodeResult decodeBase64OrUrlToTempFile(String str, String prefix, ApiCall call) {
+		try {
+			if (str == null || str.trim().isEmpty()) {
+				return new ImageDecodeResult("Image payload is empty.", BAD_REQUEST);
+			}
+			String trimmed = str.trim();
+			// check if it's cached token
+			if (trimmed.contains("/v1/images/")) {
+				if (cache == null) {
+					return new ImageDecodeResult("Referenced image token not found or expired.", NOT_FOUND);
+				}
+				String token = trimmed.substring(trimmed.lastIndexOf('/') + 1);
+				String ownerKey = (String) cache.get("ai_image_owner_" + token).orElse("");
+				if (!ownerKey.isEmpty() && !ownerKey.equals(call.apiKey()) && !ownerKey.equals(call.username())
+						&& !call.apiKey().equals(aiApiService.getInternalSystemKey())) {
+					return new ImageDecodeResult("Access denied to referenced image.", FORBIDDEN);
+				}
+				String cachedPath = (String) cache.get("ai_image_" + token).orElse("");
+				File cachedFile = new File(cachedPath);
+				if (cachedFile.exists() && cachedFile.isFile() && cachedFile.canRead()) {
+					if (!isValidImageFile(cachedFile)) {
+						return new ImageDecodeResult("Referenced image is not a valid PNG, JPEG, or WEBP image.", BAD_REQUEST);
+					}
+					TemporaryFile tif = play.libs.Files.singletonTemporaryFileCreator().create(prefix, ".png");
+					java.nio.file.Files.copy(cachedFile.toPath(), tif.path(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+					return new ImageDecodeResult(tif);
+				} else {
+					return new ImageDecodeResult("Referenced image token not found or expired.", NOT_FOUND);
+				}
+			}
+
+			// base64 size check (10MB limit)
+			if (trimmed.length() > MAX_BASE64_IMAGE_PAYLOAD_LENGTH) {
+				return new ImageDecodeResult("Image payload exceeds maximum limit of 10MB.", REQUEST_ENTITY_TOO_LARGE);
+			}
+
+			// base64 data url or raw base64
+			String b64 = trimmed;
+			if (b64.contains(",")) {
+				b64 = b64.substring(b64.indexOf(",") + 1);
+			}
+			byte[] decoded = java.util.Base64.getDecoder().decode(b64.trim());
+			if (!isValidImageHeader(decoded)) {
+				return new ImageDecodeResult("Invalid image format. Supported formats: PNG, JPEG, WEBP.", BAD_REQUEST);
+			}
+			TemporaryFile tif = play.libs.Files.singletonTemporaryFileCreator().create(prefix, ".png");
+			java.nio.file.Files.write(tif.path(), decoded);
+			return new ImageDecodeResult(tif);
+		} catch (Exception e) {
+			return new ImageDecodeResult("Failed to decode image data: " + e.getMessage(), BAD_REQUEST);
+		}
+	}
+
+	private CompletionStage<Result> dispatchImageRequest(RemoteApiRequest req, Request request, String prompt,
+			List<TemporaryFile> tempFilesToClean) {
 		return aiApiService.submitApiRequest(req).orTimeout(AiLane.IMAGE.timeoutMs(), TimeUnit.MILLISECONDS)
 				.handle((v, e) -> {
-					if (e != null || req.getOutcome() != Outcome.OK) {
-						return respond(req, e, "application/json");
-					}
 					try {
-						JsonNode result = Json.parse(req.getResult());
-						JsonNode imageId = result.get("image_id");
-						if (imageId == null) {
-							return status(BAD_GATEWAY, err("Image backend returned no image id.", "upstream_error"))
+						if (e != null || req.getOutcome() != Outcome.OK) {
+							return respond(req, e, "application/json");
+						}
+						try {
+							JsonNode result = Json.parse(req.getResult());
+							JsonNode imageId = result.get("image_id");
+							if (imageId == null) {
+								return status(BAD_GATEWAY, err("Image backend returned no image id.", "upstream_error"))
+										.withHeader("X-Request-Id", req.getId());
+							}
+							boolean isProd = environment != null && environment.isProd();
+							String imageUrl = routes.UnmanagedAIApiController.image(imageId.asText()).absoluteURL(request,
+									isProd);
+							ObjectNode out = Json.newObject();
+							out.put("created", System.currentTimeMillis() / 1000L);
+							out.put("image_url", imageUrl);
+							out.putArray("data").addObject().put("url", imageUrl);
+							out.put("prompt", prompt != null ? prompt : "");
+							return ok(out.toString()).as("application/json")
+									.withHeader("X-Request-Id", req.getId());
+						} catch (Exception parseEx) {
+							return status(BAD_GATEWAY, err("Invalid JSON response from image backend.", "upstream_error"))
 									.withHeader("X-Request-Id", req.getId());
 						}
-						return ok(Json.newObject()
-								.put("image_url",
-										routes.UnmanagedAIApiController.image(imageId.asText()).absoluteURL(request,
-												environment.isProd()))
-								.set("prompt", requestParams.get("prompt")).toString()).as("application/json")
-								.withHeader("X-Request-Id", req.getId());
-					} catch (Exception parseEx) {
-						return status(BAD_GATEWAY, err("Invalid JSON response from image backend.", "upstream_error"))
-								.withHeader("X-Request-Id", req.getId());
+					} finally {
+						cleanupTempFiles(tempFilesToClean);
 					}
 				});
 	}
 
+	private static class SimpleMultipartFormData<A> extends MultipartFormData<A> {
+		private final Map<String, String[]> data;
+		private final List<FilePart<A>> files;
+
+		SimpleMultipartFormData(Map<String, String[]> data, List<FilePart<A>> files) {
+			this.data = data != null ? data : Map.of();
+			this.files = files != null ? files : List.of();
+		}
+
+		@Override
+		public Map<String, String[]> asFormUrlEncoded() {
+			return data;
+		}
+
+		@Override
+		public List<FilePart<A>> getFiles() {
+			return files;
+		}
+
+		@Override
+		public boolean isEmpty() {
+			return files.isEmpty() && data.isEmpty();
+		}
+	}
+
 	public Result image(Request request, String token) {
+		if (cache == null) {
+			return notFound(err("Image not found or expired.", "not_found")).as("application/json");
+		}
 		String filePath = (String) cache.get("ai_image_" + token).orElse("");
 		File tempFile = new File(filePath);
 
 		// check file
-		if (!tempFile.exists() || !tempFile.isFile() || !tempFile.canRead()) {
-			return internalServerError();
+		if (filePath.isEmpty() || !tempFile.exists() || !tempFile.isFile() || !tempFile.canRead()) {
+			return notFound(err("Image not found or expired.", "not_found")).as("application/json");
 		}
 
 		return ok(tempFile).as("image/png");

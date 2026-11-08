@@ -96,6 +96,9 @@ public class LocalModelMetadataTest {
 		assertEquals("my-translate-model", metadata.mapModelId("translation"));
 		assertEquals("my-image-model", metadata.mapModelId("image"));
 		assertEquals("my-image-model", metadata.mapModelId("text-to-image"));
+		assertEquals("my-image-model", metadata.mapModelId("image-edit"));
+		assertEquals("my-image-model", metadata.mapModelId("image-to-image"));
+		assertEquals("my-image-model", metadata.mapModelId("image-variation"));
 
 		// Non-placeholder literal model IDs pass through untouched
 		assertEquals("custom-unknown-model", metadata.mapModelId("custom-unknown-model"));
@@ -104,6 +107,9 @@ public class LocalModelMetadataTest {
 		assertTrue(metadata.isPlaceholder("default"));
 		assertTrue(metadata.isPlaceholder("vision"));
 		assertTrue(metadata.isPlaceholder("coding"));
+		assertTrue(metadata.isPlaceholder("image-edit"));
+		assertTrue(metadata.isPlaceholder("image-to-image"));
+		assertTrue(metadata.isPlaceholder("image-variation"));
 		org.junit.Assert.assertFalse(metadata.isPlaceholder("openai/gpt-4o"));
 	}
 
@@ -160,5 +166,20 @@ public class LocalModelMetadataTest {
 		assertEquals("qwen3.8-27b", metadata.mapModelId("qwen/qwen3.6-27b"));
 		// Fallback for unknown vendor-prefixed ID
 		assertEquals("other-vendor/unknown-model", metadata.mapModelId("other-vendor/unknown-model"));
+	}
+
+	@Test
+	public void testExplicitImageEditModel() {
+		com.typesafe.config.Config config = com.typesafe.config.ConfigFactory.parseMap(java.util.Map.of(
+				"df.processing.ai.models.image", "flux-schnell",
+				"df.processing.ai.models.image_edit", "sd-inpainting-v2"
+		));
+
+		LocalModelMetadata metadata = new LocalModelMetadata(config);
+		assertEquals("flux-schnell", metadata.mapModelId("image"));
+		assertEquals("flux-schnell", metadata.mapModelId("text-to-image"));
+		assertEquals("sd-inpainting-v2", metadata.mapModelId("image-edit"));
+		assertEquals("sd-inpainting-v2", metadata.mapModelId("image-to-image"));
+		assertEquals("sd-inpainting-v2", metadata.mapModelId("image-variation"));
 	}
 }

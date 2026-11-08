@@ -218,4 +218,122 @@ public class AiLaneLimiterTest {
 		assertEquals(0, statsFinal.path("stt").path("inFlight").asInt());
 		assertEquals(0, statsFinal.path("stt").path("queued").asInt());
 	}
+
+	@Test
+	public void testImageLaneMappingAndLimiting() throws Exception {
+		assertEquals(AiLane.IMAGE, AiLane.of(services.api.ApiServiceConstants.REQUEST_TASK_IMAGE_GENERATION));
+		assertEquals(AiLane.IMAGE, AiLane.of(services.api.ApiServiceConstants.REQUEST_TASK_IMAGE_EDIT));
+		assertEquals(AiLane.IMAGE, AiLane.of(services.api.ApiServiceConstants.REQUEST_TASK_IMAGE_VARIATION));
+
+		Map<String, Object> configMap = new HashMap<>();
+		configMap.put("df.ai.lanes.image.concurrency", 1);
+		configMap.put("df.ai.lanes.image.queue", 2);
+		Config config = ConfigFactory.parseMap(configMap).withFallback(ConfigFactory.load());
+
+		AiLaneLimiter limiter = new AiLaneLimiter(config);
+
+		// First acquire takes single image slot
+		Permit p1 = limiter.acquire(AiLane.IMAGE).toCompletableFuture().get(100, TimeUnit.MILLISECONDS);
+		assertNotNull(p1);
+
+		// Second acquire (e.g. image edit) must queue behind first
+		CompletableFuture<Permit> p2Future = limiter.acquire(AiLane.IMAGE).toCompletableFuture();
+		assertFalse(p2Future.isDone());
+
+		JsonNode stats = limiter.snapshot();
+		assertEquals(1, stats.path("image").path("inFlight").asInt());
+		assertEquals(1, stats.path("image").path("queued").asInt());
+
+		p1.close();
+
+		Permit p2 = p2Future.get(500, TimeUnit.MILLISECONDS);
+		assertNotNull(p2);
+		p2.close();
+
+		stats = limiter.snapshot();
+		assertEquals(0, stats.path("image").path("inFlight").asInt());
+		assertEquals(0, stats.path("image").path("queued").asInt());
+	}
+
+	@Test
+	public void testPerUserConcurrencyLimit() throws Exception {
+		Map<String, Object> configMap = new HashMap<>();
+		configMap.put("df.ai.lanes.image.concurrency", 1);
+		configMap.put("df.ai.lanes.image.queue", 10);
+		configMap.put("df.ai.lanes.image.max_per_user", 2);
+		Config config = ConfigFactory.parseMap(configMap).withFallback(ConfigFactory.load());
+
+		AiLaneLimiter limiter = new AiLaneLimiter(config);
+		assertEquals(2, limiter.maxPerUser(AiLane.IMAGE));
+
+		// User A request 1 -> acquires immediate in-flight permit
+		Permit pA1 = limiter.acquire(AiLane.IMAGE, "userA").toCompletableFuture().get(100, TimeUnit.MILLISECONDS);
+		assertNotNull(pA1);
+		assertEquals(1, limiter.activeForUser(AiLane.IMAGE, "userA"));
+
+		// User A request 2 -> queued (hits queue, active becomes 2)
+		CompletableFuture<Permit> pA2Future = limiter.acquire(AiLane.IMAGE, "userA").toCompletableFuture();
+		assertFalse(pA2Future.isDone());
+		assertEquals(2, limiter.activeForUser(AiLane.IMAGE, "userA"));
+
+		// User A request 3 -> exceeds max_per_user (2) -> immediately rejected with LaneFull
+		CompletableFuture<Permit> pA3Future = limiter.acquire(AiLane.IMAGE, "userA").toCompletableFuture();
+		assertTrue(pA3Future.isCompletedExceptionally());
+		assertEquals(1, limiter.rejected(AiLane.IMAGE));
+
+		// Meanwhile, User B request 1 -> allowed into queue (not blocked by User A)
+		CompletableFuture<Permit> pB1Future = limiter.acquire(AiLane.IMAGE, "userB").toCompletableFuture();
+		assertFalse(pB1Future.isDone());
+		assertEquals(1, limiter.activeForUser(AiLane.IMAGE, "userB"));
+		assertEquals(2, limiter.queued(AiLane.IMAGE));
+
+		// Releasing User A's first permit grants permit to User A's queued request
+		pA1.close();
+		Permit pA2 = pA2Future.get(500, TimeUnit.MILLISECONDS);
+		assertNotNull(pA2);
+		// User A now has 1 active request left
+		assertEquals(1, limiter.activeForUser(AiLane.IMAGE, "userA"));
+
+		pA2.close();
+		// Once pA2 is closed, User B gets the slot
+		Permit pB1 = pB1Future.get(500, TimeUnit.MILLISECONDS);
+		assertNotNull(pB1);
+		pB1.close();
+
+		assertEquals(0, limiter.activeForUser(AiLane.IMAGE, "userA"));
+		assertEquals(0, limiter.activeForUser(AiLane.IMAGE, "userB"));
+		assertEquals(0, limiter.inFlight(AiLane.IMAGE));
+		assertEquals(0, limiter.queued(AiLane.IMAGE));
+	}
+
+	@Test
+	public void testPerUserQuotaReleasedOnCancellation() throws Exception {
+		Map<String, Object> configMap = new HashMap<>();
+		configMap.put("df.ai.lanes.image.concurrency", 1);
+		configMap.put("df.ai.lanes.image.queue", 5);
+		configMap.put("df.ai.lanes.image.max_per_user", 2);
+		Config config = ConfigFactory.parseMap(configMap).withFallback(ConfigFactory.load());
+
+		AiLaneLimiter limiter = new AiLaneLimiter(config);
+
+		// User A takes the in-flight slot
+		Permit p1 = limiter.acquire(AiLane.IMAGE, "userA").toCompletableFuture().get(100, TimeUnit.MILLISECONDS);
+		assertEquals(1, limiter.activeForUser(AiLane.IMAGE, "userA"));
+
+		// User A queues a 2nd request
+		CompletableFuture<Permit> p2Future = limiter.acquire(AiLane.IMAGE, "userA").toCompletableFuture();
+		assertEquals(2, limiter.activeForUser(AiLane.IMAGE, "userA"));
+		assertEquals(1, limiter.queued(AiLane.IMAGE));
+
+		// Cancel p2Future (simulating client timeout / abort while in queue)
+		p2Future.cancel(true);
+		assertTrue(p2Future.isCancelled());
+
+		// Quota should be decremented back to 1 and removed from queue
+		assertEquals(1, limiter.activeForUser(AiLane.IMAGE, "userA"));
+		assertEquals(0, limiter.queued(AiLane.IMAGE));
+
+		p1.close();
+		assertEquals(0, limiter.activeForUser(AiLane.IMAGE, "userA"));
+	}
 }

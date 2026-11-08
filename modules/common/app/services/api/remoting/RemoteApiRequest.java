@@ -249,6 +249,12 @@ public class RemoteApiRequest extends ApiRequest<String> implements ApiServiceCo
 			case REQUEST_TASK_IMAGE_GENERATION:
 				this.model = LocalModelMetadata.PLACEHOLDER_IMAGE;
 				break;
+			case REQUEST_TASK_IMAGE_EDIT:
+				this.model = LocalModelMetadata.PLACEHOLDER_IMAGE_EDIT;
+				break;
+			case REQUEST_TASK_IMAGE_VARIATION:
+				this.model = LocalModelMetadata.PLACEHOLDER_IMAGE;
+				break;
 			case REQUEST_TASK_SPEECH_GENERATION:
 				this.model = LocalModelMetadata.PLACEHOLDER_TTS;
 				break;
@@ -289,6 +295,12 @@ public class RemoteApiRequest extends ApiRequest<String> implements ApiServiceCo
 			break;
 		case REQUEST_TASK_IMAGE_GENERATION:
 			setPath("/images/generations");
+			break;
+		case REQUEST_TASK_IMAGE_EDIT:
+			setPath("/images/edits");
+			break;
+		case REQUEST_TASK_IMAGE_VARIATION:
+			setPath("/images/variations");
 			break;
 		case REQUEST_TASK_SPEECH_GENERATION:
 			setPath("/audio/speech");

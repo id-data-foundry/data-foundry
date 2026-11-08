@@ -94,6 +94,7 @@ public class ConfigurationUtils {
 	public static final String DF_AI_MODEL_TEXT = "df.processing.ai.models.text";
 	public static final String DF_AI_MODEL_TRANSLATE = "df.processing.ai.models.translate";
 	public static final String DF_AI_MODEL_IMAGE = "df.processing.ai.models.image";
+	public static final String DF_AI_MODEL_IMAGE_EDIT = "df.processing.ai.models.image_edit";
 	public static final String DF_AI_MODEL_STT = "df.processing.ai.models.stt";
 	public static final String DF_AI_MODEL_TTS = "df.processing.ai.models.tts";
 

@@ -42,6 +42,8 @@ public enum AiLane {
 		case ApiServiceConstants.REQUEST_TASK_SPEECH_GENERATION:
 			return TTS;
 		case ApiServiceConstants.REQUEST_TASK_IMAGE_GENERATION:
+		case ApiServiceConstants.REQUEST_TASK_IMAGE_EDIT:
+		case ApiServiceConstants.REQUEST_TASK_IMAGE_VARIATION:
 			return IMAGE;
 		case ApiServiceConstants.REQUEST_TASK_EMBEDDING:
 			return EMBEDDING;

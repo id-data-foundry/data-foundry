@@ -32,8 +32,14 @@ public interface ApiServiceConstants {
 	String REQUEST_TASK_MODELS = "models";
 	String REQUEST_TASK_EMBEDDING = "embedding";
 	String REQUEST_TASK_IMAGE_GENERATION = "image_generation";
+	String REQUEST_TASK_IMAGE_EDIT = "image_edit";
+	String REQUEST_TASK_IMAGE_VARIATION = "image_variation";
 	String REQUEST_TASK_SPEECH_GENERATION = "speech_generation";
 	String REQUEST_TASK_AUDIO_TRANSCRIPTION = "audio_transcription";
+
+	String REQUEST_IMAGE = "image";
+	String REQUEST_MASK = "mask";
+	String REQUEST_STRENGTH = "strength";
 
 	String TOKENS_USED = "tokensUsed";
 	String TOKENS_MAX = "tokensMax";

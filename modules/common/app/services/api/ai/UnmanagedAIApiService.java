@@ -188,7 +188,11 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 
 					// additionally ping endpoints for capabilities
 					pingEndpoint("/chat/completions").thenAccept(localModelMetadata::setTextToTextAvailable);
-					pingEndpoint("/images/generations").thenAccept(localModelMetadata::setTextToImageAvailable);
+					pingEndpoint("/images/generations").thenAccept(avail -> {
+						localModelMetadata.setTextToImageAvailable(avail);
+						localModelMetadata.setImageToImageAvailable(avail);
+					});
+					pingEndpoint("/images/edits").thenAccept(localModelMetadata::setImageEditAvailable);
 
 					// Longform STT ping (dedicated service or general gateway)
 					String sttLongformBase = (!sttLongformUrl.isEmpty())
@@ -366,7 +370,10 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 	}
 
 	private CompletableFuture<Void> dispatchWithPermit(RemoteApiRequest request) {
-		return laneLimiter.acquire(request.getLane()).thenCompose(permit -> {
+		String userKey = (request.getUserApiKey() != null && !request.getUserApiKey().isEmpty())
+				? request.getUserApiKey()
+				: request.getUsername();
+		return laneLimiter.acquire(request.getLane(), userKey).thenCompose(permit -> {
 			request.markDispatched();
 			if (request.isCanceled()) {
 				try {
@@ -438,7 +445,10 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 				return CompletableFuture.completedFuture(Source.single(sseRaw(error.get())));
 			}
 		}
-		return laneLimiter.acquire(request.getLane()).thenCompose(permit -> {
+		String userKey = (request.getUserApiKey() != null && !request.getUserApiKey().isEmpty())
+				? request.getUserApiKey()
+				: request.getUsername();
+		return laneLimiter.acquire(request.getLane(), userKey).thenCompose(permit -> {
 			request.markDispatched();
 			if (request.isCanceled()) {
 				try {
@@ -665,22 +675,49 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 					}
 				});
 
-				// check if all properties are present
-				if (fileParts.size() < 1) {
-					request.setOutcome(Outcome.BAD_REQUEST);
-					request.setResult(Optional.of(Json.newObject()
-							.put(RESPONSE_ERROR, "Audio file property missing from request.").toString()));
-					return CompletableFuture.completedFuture(null);
-				} else if (dataParts.size() < 1 || dataParts.stream().noneMatch(dp -> dp.getKey().equals("model"))) {
-					request.setOutcome(Outcome.BAD_REQUEST);
-					request.setResult(Optional.of(
-							Json.newObject().put(RESPONSE_ERROR, "Model property missing from request.").toString()));
-					return CompletableFuture.completedFuture(null);
+				// check if all properties are present based on task
+				if (request.getType().equals(REQUEST_TASK_AUDIO_TRANSCRIPTION)) {
+					if (fileParts.size() < 1) {
+						request.setOutcome(Outcome.BAD_REQUEST);
+						request.setResult(Optional.of(Json.newObject()
+								.put(RESPONSE_ERROR, "Audio file property missing from request.").toString()));
+						return CompletableFuture.completedFuture(null);
+					} else if (dataParts.size() < 1 || dataParts.stream().noneMatch(dp -> dp.getKey().equals("model"))) {
+						request.setOutcome(Outcome.BAD_REQUEST);
+						request.setResult(Optional.of(
+								Json.newObject().put(RESPONSE_ERROR, "Model property missing from request.").toString()));
+						return CompletableFuture.completedFuture(null);
+					}
+					// ensure that the model is set on outgoing requests
+					request.setModel(dataParts.stream().filter(dp -> dp.getKey().equals("model")).map(dp -> dp.getValue())
+							.findAny().orElse(""));
+				} else if (request.getType().equals(REQUEST_TASK_IMAGE_EDIT)
+						|| request.getType().equals(REQUEST_TASK_IMAGE_VARIATION)) {
+					if (fileParts.size() < 1) {
+						request.setOutcome(Outcome.BAD_REQUEST);
+						request.setResult(Optional.of(Json.newObject()
+								.put(RESPONSE_ERROR, "Image file property missing from request.").toString()));
+						return CompletableFuture.completedFuture(null);
+					}
+					// ensure model is present in dataParts; if not, inject request model
+					if (dataParts.stream().noneMatch(dp -> dp.getKey().equals("model"))) {
+						dataParts.add(new DataPart("model", request.getModel()));
+					} else {
+						request.setModel(dataParts.stream().filter(dp -> dp.getKey().equals("model"))
+								.map(dp -> dp.getValue()).findAny().orElse(request.getModel()));
+					}
+				} else {
+					if (fileParts.size() < 1) {
+						request.setOutcome(Outcome.BAD_REQUEST);
+						request.setResult(Optional.of(Json.newObject()
+								.put(RESPONSE_ERROR, "File property missing from request.").toString()));
+						return CompletableFuture.completedFuture(null);
+					}
+					if (dataParts.stream().anyMatch(dp -> dp.getKey().equals("model"))) {
+						request.setModel(dataParts.stream().filter(dp -> dp.getKey().equals("model"))
+								.map(dp -> dp.getValue()).findAny().orElse(request.getModel()));
+					}
 				}
-
-				// ensure that the model is set on outgoing requests
-				request.setModel(dataParts.stream().filter(dp -> dp.getKey().equals("model")).map(dp -> dp.getValue())
-						.findAny().orElse(""));
 
 				// prepare all items for the request
 				List<Object> ll = new LinkedList<>();
@@ -737,7 +774,9 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 			}
 
 			// 2. Handle binary responses with streaming
-			if (request.getType().equals(REQUEST_TASK_IMAGE_GENERATION)) {
+			if (request.getType().equals(REQUEST_TASK_IMAGE_GENERATION)
+					|| request.getType().equals(REQUEST_TASK_IMAGE_EDIT)
+					|| request.getType().equals(REQUEST_TASK_IMAGE_VARIATION)) {
 				String token = UUID.randomUUID().toString();
 				TemporaryFile tif = play.libs.Files.singletonTemporaryFileCreator().create("generatedImage", ".png");
 				File tempImageFile = tif.path().toFile();
@@ -747,9 +786,25 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 							// cache for 1 minute
 							cache.set("ai_image_" + token, tempImageFile.getAbsolutePath(),
 									(int) Duration.ofMinutes(1).toSeconds());
+							String ownerKey = (request.getUserApiKey() != null && !request.getUserApiKey().isEmpty())
+									? request.getUserApiKey()
+									: (request.getUsername() != null ? request.getUsername() : "");
+							if (!ownerKey.isEmpty()) {
+								cache.set("ai_image_owner_" + token, ownerKey,
+										(int) Duration.ofMinutes(1).toSeconds());
+							}
 							request.setOutcome(Outcome.OK);
+							String prompt = "";
+							if (request.getParams() != null && request.getParams().has(REQUEST_PROMPT)) {
+								prompt = request.getParams().path(REQUEST_PROMPT).asText("");
+							} else if (request.getMultipartFormData() != null) {
+								String[] promptArr = request.getMultipartFormData().asFormUrlEncoded().get(REQUEST_PROMPT);
+								if (promptArr != null && promptArr.length > 0) {
+									prompt = promptArr[0];
+								}
+							}
 							request.setResult(Optional.of(Json.newObject().put("image_id", token)
-									.put("prompt", request.getParams().path(REQUEST_PROMPT).asText("")).toString()));
+									.put("prompt", prompt).toString()));
 							if (!request.isModelsRequest()) {
 								logModelInvocation(request, request.getModel(), mapTaskToType(request.getType()),
 										request.getRequestedTokens(), true, null, System.currentTimeMillis() - start);
@@ -959,6 +1014,10 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 			return "t2t";
 		case REQUEST_TASK_IMAGE_GENERATION:
 			return "tti";
+		case REQUEST_TASK_IMAGE_EDIT:
+			return "image_edit";
+		case REQUEST_TASK_IMAGE_VARIATION:
+			return "i2i";
 		case REQUEST_TASK_SPEECH_GENERATION:
 			return "tts";
 		case REQUEST_TASK_AUDIO_TRANSCRIPTION:

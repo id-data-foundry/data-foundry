@@ -622,6 +622,12 @@ POST		/v1/audio/transcriptions								controllers.api2.UnmanagedAIApiController.
 GET			/v1/audio/transcriptions/stream							controllers.api2.UnmanagedAIApiController.audioTranscriptionStream()
 +no-csrf
 POST		/v1/images/generations								controllers.api2.UnmanagedAIApiController.imageGeneration(request: Request)
++no-csrf
+POST		/v1/images/edits									controllers.api2.UnmanagedAIApiController.imageEdit(request: Request)
++no-csrf
+POST		/v1/images/variations								controllers.api2.UnmanagedAIApiController.imageVariation(request: Request)
++no-csrf
+POST		/v1/images/image-to-image							controllers.api2.UnmanagedAIApiController.imageToImage(request: Request)
 GET			/v1/images/*token									controllers.api2.UnmanagedAIApiController.image(request: Request, token: String)
 +no-csrf
 POST		/v1/audio/speech										controllers.api2.UnmanagedAIApiController.speechGeneration(request: Request)

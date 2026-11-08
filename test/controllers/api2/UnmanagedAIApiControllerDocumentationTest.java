@@ -48,7 +48,7 @@ public class UnmanagedAIApiControllerDocumentationTest {
 		public java.util.concurrent.CompletableFuture<Void> submitApiRequest(services.api.remoting.RemoteApiRequest request) {
 			this.lastRequest = request;
 			request.setOutcome(services.api.remoting.RemoteApiRequest.Outcome.OK);
-			request.setResult(Optional.of(play.libs.Json.newObject().put("result", "ok").toString()));
+			request.setResult(Optional.of(play.libs.Json.newObject().put("result", "ok").put("image_id", "test_img_123").toString()));
 			return java.util.concurrent.CompletableFuture.completedFuture(null);
 		}
 	}
@@ -56,6 +56,7 @@ public class UnmanagedAIApiControllerDocumentationTest {
 	@Before
 	public void setUp() {
 		controller = new UnmanagedAIApiController();
+		controller.environment = play.Environment.simple();
 		TestableAiService aiService = new TestableAiService();
 		controller.aiApiService = aiService;
 		testUserAuth = new TestUserAuth();
@@ -361,5 +362,85 @@ public class UnmanagedAIApiControllerDocumentationTest {
 		play.mvc.Result res5 = controller.chatCompletion(req5).toCompletableFuture().get();
 		assertEquals(200, res5.status());
 		assertEquals("openai/gpt-4o", testAi.lastRequest.getModel());
+	}
+
+	@Test
+	public void testImageEditRequiresAuth() throws Exception {
+		Request req = new Http.RequestBuilder()
+				.method("POST")
+				.uri("/v1/images/edits")
+				.bodyJson(play.libs.Json.newObject().put("prompt", "a test"))
+				.build();
+		play.mvc.Result res = controller.imageEdit(req).toCompletableFuture().get();
+		assertEquals(400, res.status());
+	}
+
+	@Test
+	public void testImageEditMissingImageReturnsBadRequest() throws Exception {
+		Request req = new Http.RequestBuilder()
+				.method("POST")
+				.uri("/v1/images/edits")
+				.header("Host", "localhost:9000")
+				.header("Referer", "http://localhost:9000/documentation/index.html")
+				.bodyJson(play.libs.Json.newObject().put("prompt", "a test"))
+				.build();
+		play.mvc.Result res = controller.imageEdit(req).toCompletableFuture().get();
+		assertEquals(400, res.status());
+	}
+
+	@Test
+	public void testImageEditOversizedBase64Returns413() throws Exception {
+		// Create a string > 10MB
+		StringBuilder sb = new StringBuilder("data:image/png;base64,");
+		while (sb.length() < 10 * 1024 * 1024 + 100) {
+			sb.append("A".repeat(1024));
+		}
+		Request req = new Http.RequestBuilder()
+				.method("POST")
+				.uri("/v1/images/edits")
+				.header("Host", "localhost:9000")
+				.header("Referer", "http://localhost:9000/documentation/index.html")
+				.bodyJson(play.libs.Json.newObject().put("image", sb.toString()).put("prompt", "a test"))
+				.build();
+		play.mvc.Result res = controller.imageEdit(req).toCompletableFuture().get();
+		assertEquals(413, res.status());
+	}
+
+	@Test
+	public void testImageEditInvalidMagicBytesReturnsBadRequest() throws Exception {
+		String invalidBase64 = "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString("not an image binary header".getBytes());
+		Request req = new Http.RequestBuilder()
+				.method("POST")
+				.uri("/v1/images/edits")
+				.header("Host", "localhost:9000")
+				.header("Referer", "http://localhost:9000/documentation/index.html")
+				.bodyJson(play.libs.Json.newObject().put("image", invalidBase64).put("prompt", "a test"))
+				.build();
+		play.mvc.Result res = controller.imageEdit(req).toCompletableFuture().get();
+		assertEquals(400, res.status());
+	}
+
+	@Test
+	public void testImageEditValidPngAccepted() throws Exception {
+		String validPngBase64 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+		Request req = new Http.RequestBuilder()
+				.method("POST")
+				.uri("/v1/images/edits")
+				.header("Host", "localhost:9000")
+				.header("Referer", "http://localhost:9000/documentation/index.html")
+				.bodyJson(play.libs.Json.newObject().put("image", validPngBase64).put("prompt", "a test"))
+				.build();
+		play.mvc.Result res = controller.imageEdit(req).toCompletableFuture().get();
+		assertEquals(200, res.status());
+	}
+
+	@Test
+	public void testImageMissingTokenReturns404() throws Exception {
+		Request req = new Http.RequestBuilder()
+				.method("GET")
+				.uri("/v1/images/missing-token-xyz")
+				.build();
+		play.mvc.Result res = controller.image(req, "missing-token-xyz");
+		assertEquals(404, res.status());
 	}
 }

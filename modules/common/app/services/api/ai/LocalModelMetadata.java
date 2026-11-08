@@ -40,6 +40,9 @@ public class LocalModelMetadata {
 	public static final String PLACEHOLDER_TRANSLATION = "translation";
 	public static final String PLACEHOLDER_IMAGE = "image";
 	public static final String PLACEHOLDER_TEXT_TO_IMAGE = "text-to-image";
+	public static final String PLACEHOLDER_IMAGE_EDIT = "image-edit";
+	public static final String PLACEHOLDER_IMAGE_TO_IMAGE = "image-to-image";
+	public static final String PLACEHOLDER_IMAGE_VARIATION = "image-variation";
 	public static final String PLACEHOLDER_TTS = "tts";
 	public static final String PLACEHOLDER_SPEECH = "speech";
 	public static final String PLACEHOLDER_TEXT_TO_SPEECH = "text-to-speech";
@@ -60,6 +63,9 @@ public class LocalModelMetadata {
 			PLACEHOLDER_TRANSLATION,
 			PLACEHOLDER_IMAGE,
 			PLACEHOLDER_TEXT_TO_IMAGE,
+			PLACEHOLDER_IMAGE_EDIT,
+			PLACEHOLDER_IMAGE_TO_IMAGE,
+			PLACEHOLDER_IMAGE_VARIATION,
 			PLACEHOLDER_TTS,
 			PLACEHOLDER_SPEECH,
 			PLACEHOLDER_TEXT_TO_SPEECH,
@@ -152,6 +158,16 @@ public class LocalModelMetadata {
 			configuredPlaceholders.put(PLACEHOLDER_TEXT_TO_IMAGE, imageModel);
 		}
 
+		String imageEditModel = readCfg.apply(ConfigurationUtils.DF_AI_MODEL_IMAGE_EDIT);
+		if (imageEditModel == null) {
+			imageEditModel = imageModel;
+		}
+		if (imageEditModel != null) {
+			configuredPlaceholders.put(PLACEHOLDER_IMAGE_EDIT, imageEditModel);
+			configuredPlaceholders.put(PLACEHOLDER_IMAGE_TO_IMAGE, imageEditModel);
+			configuredPlaceholders.put(PLACEHOLDER_IMAGE_VARIATION, imageEditModel);
+		}
+
 		String sttModel = readCfg.apply(ConfigurationUtils.DF_AI_MODEL_STT);
 		if (sttModel != null) {
 			configuredPlaceholders.put(PLACEHOLDER_STT, sttModel);
@@ -170,6 +186,8 @@ public class LocalModelMetadata {
 	// Capability flags
 	private boolean textToTextAvailable = false;
 	private boolean textToImageAvailable = false;
+	private boolean imageToImageAvailable = false;
+	private boolean imageEditAvailable = false;
 	private boolean speechToTextAvailable = false;
 	private boolean speechToTextRealtimeAvailable = false;
 	private boolean textToSpeechAvailable = false;
@@ -181,6 +199,8 @@ public class LocalModelMetadata {
 		modelmapper = new ConcurrentHashMap<>();
 		textToTextAvailable = false;
 		textToImageAvailable = false;
+		imageToImageAvailable = false;
+		imageEditAvailable = false;
 		speechToTextAvailable = false;
 		speechToTextRealtimeAvailable = false;
 		textToSpeechAvailable = false;
@@ -201,6 +221,22 @@ public class LocalModelMetadata {
 
 	public void setTextToImageAvailable(boolean available) {
 		this.textToImageAvailable = available;
+	}
+
+	public boolean isImageToImageAvailable() {
+		return imageToImageAvailable;
+	}
+
+	public void setImageToImageAvailable(boolean available) {
+		this.imageToImageAvailable = available;
+	}
+
+	public boolean isImageEditAvailable() {
+		return imageEditAvailable;
+	}
+
+	public void setImageEditAvailable(boolean available) {
+		this.imageEditAvailable = available;
 	}
 
 	public boolean isSpeechToTextAvailable() {
