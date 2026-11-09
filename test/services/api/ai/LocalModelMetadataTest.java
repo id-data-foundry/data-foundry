@@ -182,4 +182,31 @@ public class LocalModelMetadataTest {
 		assertEquals("sd-inpainting-v2", metadata.mapModelId("image-to-image"));
 		assertEquals("sd-inpainting-v2", metadata.mapModelId("image-variation"));
 	}
+
+	@Test
+	public void testMergeSidecarModelsIntoPlatformModels() {
+		LocalModelMetadata metadata = new LocalModelMetadata();
+		String primaryLlmJson = "{\"object\": \"list\", \"data\": ["
+				+ "{\"id\": \"hermes-2-pro-llama-3-8b\", \"name\": \"Hermes 2 Pro\", \"type\": \"chat\"}"
+				+ "]}";
+		String mfluxImagesJson = "{\"object\": \"list\", \"data\": ["
+				+ "{\"id\": \"Flux-schnell\", \"name\": \"FLUX.1 Schnell\", \"type\": \"image\", \"alias\": [\"schnell\", \"flux-schnell\"]},"
+				+ "{\"id\": \"Krea-2\", \"name\": \"Krea 2 Turbo\", \"type\": \"image\", \"alias\": [\"krea-2\", \"krea2\"]},"
+				+ "{\"id\": \"Ideogram-4\", \"name\": \"Ideogram 4\", \"type\": \"image\", \"alias\": [\"ideogram-4\", \"ideogram\"]},"
+				+ "{\"id\": \"Flux-fill\", \"name\": \"FLUX.1 Fill\", \"type\": \"image\", \"alias\": [\"fill\", \"fill-dev\"]}"
+				+ "]}";
+		String sttJson = "[\"parakeet_v3\", \"whisper-large\"]";
+
+		String mergedJson = metadata.mergeModelJsonResponses(primaryLlmJson,
+				java.util.List.of(mfluxImagesJson, sttJson));
+		assertTrue(metadata.updateModels(mergedJson));
+
+		assertEquals("hermes-2-pro-llama-3-8b", metadata.mapModelId("hermes-2-pro-llama-3-8b"));
+		assertEquals("Flux-schnell", metadata.mapModelId("schnell"));
+		assertEquals("Krea-2", metadata.mapModelId("krea-2"));
+		assertEquals("Ideogram-4", metadata.mapModelId("ideogram-4"));
+		assertEquals("Flux-fill", metadata.mapModelId("fill-dev"));
+		assertEquals("parakeet_v3", metadata.mapModelId("parakeet_v3"));
+		assertEquals(7, metadata.getModels().size());
+	}
 }

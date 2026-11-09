@@ -28,6 +28,19 @@ public class LocalModelMetadata {
 
 	private static final Logger.ALogger logger = Logger.of(LocalModelMetadata.class);
 
+	@SuppressWarnings("deprecation")
+	private static final ObjectMapper OBJECT_MAPPER = createConfiguredObjectMapper();
+
+	@SuppressWarnings("deprecation")
+	private static ObjectMapper createConfiguredObjectMapper() {
+		ObjectMapper mapper = new ObjectMapper();
+		mapper.configure(Feature.ALLOW_TRAILING_COMMA, true);
+		mapper.configure(Feature.ALLOW_SINGLE_QUOTES, true);
+		mapper.configure(Feature.ALLOW_UNQUOTED_FIELD_NAMES, true);
+		mapper.configure(Feature.ALLOW_COMMENTS, true);
+		return mapper;
+	}
+
 	// Whitelisted placeholder names for safe, injection-free resolution
 	public static final String PLACEHOLDER_DEFAULT = "default";
 	public static final String PLACEHOLDER_CHAT = "chat";
@@ -404,23 +417,119 @@ public class LocalModelMetadata {
 	}
 
 	/**
+	 * merge additional models from a sidecar service (e.g. dedicated images or STT service)
+	 * into the existing model mapper without clearing existing models.
+	 *
+	 * @param modelJson
+	 * @return true if at least one model was merged
+	 */
+	public boolean mergeModels(String modelJson) {
+		if (modelJson == null || modelJson.trim().isEmpty()) {
+			return false;
+		}
+		List<ModelMetadata> models = json2ModelList(modelJson);
+		if (models.isEmpty()) {
+			return false;
+		}
+		models.forEach(m -> {
+			this.modelmapper.put(m.id(), m);
+			if (m.alias() != null) {
+				m.alias().forEach(aliasKey -> this.modelmapper.put(aliasKey, m));
+			}
+		});
+		return true;
+	}
+
+	/**
+	 * merge additional /v1/models JSON payloads into a primary /v1/models JSON payload
+	 * so platform calls to GET /v1/models include sidecar models alongside base models.
+	 *
+	 * @param primaryJson
+	 * @param additionalJsons
+	 * @return merged JSON string
+	 */
+	public String mergeModelJsonResponses(String primaryJson, List<String> additionalJsons) {
+		if (primaryJson == null || primaryJson.trim().isEmpty() || additionalJsons == null || additionalJsons.isEmpty()) {
+			return primaryJson;
+		}
+		List<ModelMetadata> extraModels = new java.util.ArrayList<>();
+		for (String sidecarJson : additionalJsons) {
+			if (sidecarJson != null && !sidecarJson.trim().isEmpty()) {
+				extraModels.addAll(json2ModelList(sidecarJson));
+			}
+		}
+		if (extraModels.isEmpty()) {
+			return primaryJson;
+		}
+
+		final ObjectMapper objectMapper = OBJECT_MAPPER;
+		try {
+			com.fasterxml.jackson.databind.JsonNode rootNode = objectMapper.readTree(primaryJson);
+			java.util.Set<String> existingIds = new java.util.HashSet<>();
+
+			if (rootNode.isObject() && rootNode.has("data") && rootNode.get("data").isArray()) {
+				com.fasterxml.jackson.databind.node.ArrayNode dataArray = (com.fasterxml.jackson.databind.node.ArrayNode) rootNode
+						.get("data");
+				for (com.fasterxml.jackson.databind.JsonNode item : dataArray) {
+					if (item.has("id")) {
+						existingIds.add(item.get("id").asText());
+					} else if (item.has("model_name")) {
+						existingIds.add(item.get("model_name").asText());
+					}
+				}
+				for (ModelMetadata m : extraModels) {
+					if (m.id() != null && !existingIds.contains(m.id())) {
+						com.fasterxml.jackson.databind.node.ObjectNode node = objectMapper.valueToTree(m);
+						node.put("object", "model");
+						dataArray.add(node);
+						existingIds.add(m.id());
+					}
+				}
+				return objectMapper.writeValueAsString(rootNode);
+			} else if (rootNode.isArray()) {
+				com.fasterxml.jackson.databind.node.ArrayNode rootArray = (com.fasterxml.jackson.databind.node.ArrayNode) rootNode;
+				for (com.fasterxml.jackson.databind.JsonNode item : rootArray) {
+					if (item.has("id")) {
+						existingIds.add(item.get("id").asText());
+					}
+				}
+				for (ModelMetadata m : extraModels) {
+					if (m.id() != null && !existingIds.contains(m.id())) {
+						rootArray.add(objectMapper.valueToTree(m));
+						existingIds.add(m.id());
+					}
+				}
+				return objectMapper.writeValueAsString(rootArray);
+			}
+		} catch (Exception e) {
+			logger.warn("Could not merge sidecar model JSON into primary response: " + e.getMessage());
+		}
+		return primaryJson;
+	}
+
+	/**
 	 * convert JSON String to list of ModelMetaData objects
 	 * 
 	 * @param modelJson
 	 * @return
 	 */
-	@SuppressWarnings("deprecation")
 	private List<ModelMetadata> json2ModelList(String modelJson) {
-		final ObjectMapper objectMapper = new ObjectMapper();
-		// Configure Jackson to tolerate trailing commas, comments, etc.
-		objectMapper.configure(Feature.ALLOW_TRAILING_COMMA, true);
-		objectMapper.configure(Feature.ALLOW_SINGLE_QUOTES, true);
-		objectMapper.configure(Feature.ALLOW_UNQUOTED_FIELD_NAMES, true);
-		objectMapper.configure(Feature.ALLOW_COMMENTS, true);
+		final ObjectMapper objectMapper = OBJECT_MAPPER;
 
 		try {
 			com.fasterxml.jackson.databind.JsonNode rootNode = objectMapper.readTree(modelJson);
 			if (rootNode.isArray()) {
+				if (rootNode.size() > 0 && rootNode.get(0).isTextual()) {
+					// Simple string array format (e.g., ["parakeet_v3", "whisper-large"])
+					java.util.ArrayList<ModelMetadata> simpleList = new java.util.ArrayList<>();
+					for (com.fasterxml.jackson.databind.JsonNode item : rootNode) {
+						String id = item.asText();
+						if (id != null && !id.isEmpty()) {
+							simpleList.add(new ModelMetadata(id, id, null, null, null, null, null, null));
+						}
+					}
+					return simpleList;
+				}
 				// Existing format: JSON Array of ModelMetadata objects
 				return objectMapper.readValue(modelJson, new TypeReference<List<ModelMetadata>>() {
 				});

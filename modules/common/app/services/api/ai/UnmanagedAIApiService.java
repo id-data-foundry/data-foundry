@@ -74,6 +74,7 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 	private final Duration streamIdleTimeout;
 	private final Duration streamMaxDuration;
 
+	private final String imagesUrl;
 	private final String sttLongformUrl;
 	private final String sttRealtimeUrl;
 
@@ -126,6 +127,9 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 				? configuration.getDuration(ConfigurationUtils.DF_AI_STREAM_MAX_DURATION)
 				: Duration.ofMinutes(30);
 
+		this.imagesUrl = configuration.hasPath(ConfigurationUtils.DF_AI_IMAGES_URL)
+				? configuration.getString(ConfigurationUtils.DF_AI_IMAGES_URL)
+				: "";
 		this.sttLongformUrl = configuration.hasPath(ConfigurationUtils.DF_AI_STT_LONGFORM_URL)
 				? configuration.getString(ConfigurationUtils.DF_AI_STT_LONGFORM_URL)
 				: "";
@@ -188,11 +192,16 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 
 					// additionally ping endpoints for capabilities
 					pingEndpoint("/chat/completions").thenAccept(localModelMetadata::setTextToTextAvailable);
-					pingEndpoint("/images/generations").thenAccept(avail -> {
+
+					// Image generation & editing ping (dedicated service or general gateway)
+					String imagesBase = (!imagesUrl.isEmpty())
+							? (imagesUrl.endsWith("/") ? imagesUrl.substring(0, imagesUrl.length() - 1) : imagesUrl)
+							: aiBaseUrl;
+					pingEndpoint(imagesBase, "/images/generations").thenAccept(avail -> {
 						localModelMetadata.setTextToImageAvailable(avail);
 						localModelMetadata.setImageToImageAvailable(avail);
 					});
-					pingEndpoint("/images/edits").thenAccept(localModelMetadata::setImageEditAvailable);
+					pingEndpoint(imagesBase, "/images/edits").thenAccept(localModelMetadata::setImageEditAvailable);
 
 					// Longform STT ping (dedicated service or general gateway)
 					String sttLongformBase = (!sttLongformUrl.isEmpty())
@@ -827,6 +836,13 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 			// Handle textual responses directly in memory
 			else {
 				String responseBody = res.getBody();
+				if (request.isModelsRequest()) {
+					boolean forceSidecarRefresh = "SYSTEM".equals(request.getUsername());
+					return enrichModelsResponseFromSidecars(responseBody, forceSidecarRefresh).thenAccept(mergedBody -> {
+						request.setOutcome(Outcome.OK);
+						request.setResult(Optional.of(mergedBody));
+					});
+				}
 				request.setOutcome(Outcome.OK);
 				request.setResult(Optional.of(responseBody));
 				if (!request.isModelsRequest()) {
@@ -866,12 +882,69 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 		return laneLimiter;
 	}
 
+	public String getImagesUrl() {
+		return imagesUrl;
+	}
+
 	public String getSttLongformUrl() {
 		return sttLongformUrl;
 	}
 
 	public String getSttRealtimeUrl() {
 		return sttRealtimeUrl;
+	}
+
+	private volatile String cachedImagesModelsJson = "";
+	private volatile String cachedSttModelsJson = "";
+
+	private CompletableFuture<String> fetchSidecarModelsJson(String sidecarBaseUrl) {
+		if (wsClient == null || sidecarBaseUrl == null || sidecarBaseUrl.trim().isEmpty()) {
+			return CompletableFuture.completedFuture("");
+		}
+		String cleanBase = sidecarBaseUrl.endsWith("/")
+				? sidecarBaseUrl.substring(0, sidecarBaseUrl.length() - 1)
+				: sidecarBaseUrl;
+		if (cleanBase.equalsIgnoreCase(aiBaseUrl)) {
+			return CompletableFuture.completedFuture("");
+		}
+		WSRequest req = prepareWSRequest(cleanBase, "/models", Duration.ofSeconds(2));
+		if (req == null) {
+			return CompletableFuture.completedFuture("");
+		}
+		return req.get().thenApply(res -> res.getStatus() == Http.Status.OK ? res.getBody() : "")
+				.exceptionally(e -> "").toCompletableFuture();
+	}
+
+	protected CompletableFuture<String> enrichModelsResponseFromSidecars(String primaryJson, boolean forceRefresh) {
+		if (!forceRefresh && (!cachedImagesModelsJson.isEmpty() || !cachedSttModelsJson.isEmpty())) {
+			List<String> cachedSidecars = new LinkedList<>();
+			if (!cachedImagesModelsJson.isEmpty()) {
+				cachedSidecars.add(cachedImagesModelsJson);
+			}
+			if (!cachedSttModelsJson.isEmpty()) {
+				cachedSidecars.add(cachedSttModelsJson);
+			}
+			return CompletableFuture.completedFuture(
+					localModelMetadata.mergeModelJsonResponses(primaryJson, cachedSidecars));
+		}
+
+		CompletableFuture<String> imgModelsFuture = fetchSidecarModelsJson(imagesUrl);
+		CompletableFuture<String> sttModelsFuture = fetchSidecarModelsJson(sttLongformUrl);
+		return CompletableFuture.allOf(imgModelsFuture, sttModelsFuture).thenApply(v -> {
+			List<String> sidecarJsons = new LinkedList<>();
+			String imgJson = imgModelsFuture.join();
+			if (imgJson != null && !imgJson.isEmpty()) {
+				cachedImagesModelsJson = imgJson;
+				sidecarJsons.add(imgJson);
+			}
+			String sttJson = sttModelsFuture.join();
+			if (sttJson != null && !sttJson.isEmpty()) {
+				cachedSttModelsJson = sttJson;
+				sidecarJsons.add(sttJson);
+			}
+			return sidecarJsons.isEmpty() ? primaryJson
+					: localModelMetadata.mergeModelJsonResponses(primaryJson, sidecarJsons);
+		});
 	}
 
 	protected WSRequest prepareWSRequest(String baseUrl, String path, Duration timeout) {
@@ -893,11 +966,17 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 
 	protected WSRequest prepareWSRemoteAPIRequest(RemoteApiRequest request) {
 		String targetBaseUrl = aiBaseUrl;
-		if (REQUEST_TASK_AUDIO_TRANSCRIPTION.equals(request.getType()) && sttLongformUrl != null
+		String reqType = request.getType();
+		if (REQUEST_TASK_AUDIO_TRANSCRIPTION.equals(reqType) && sttLongformUrl != null
 				&& !sttLongformUrl.isEmpty()) {
 			targetBaseUrl = sttLongformUrl.endsWith("/")
 					? sttLongformUrl.substring(0, sttLongformUrl.length() - 1)
 					: sttLongformUrl;
+		} else if ((REQUEST_TASK_IMAGE_GENERATION.equals(reqType) || REQUEST_TASK_IMAGE_EDIT.equals(reqType)
+				|| REQUEST_TASK_IMAGE_VARIATION.equals(reqType)) && imagesUrl != null && !imagesUrl.isEmpty()) {
+			targetBaseUrl = imagesUrl.endsWith("/")
+					? imagesUrl.substring(0, imagesUrl.length() - 1)
+					: imagesUrl;
 		}
 		WSRequest req = prepareWSRequest(targetBaseUrl, request.getPath(), Duration.ofMillis(request.getMsTimeout()));
 		if (req != null) {

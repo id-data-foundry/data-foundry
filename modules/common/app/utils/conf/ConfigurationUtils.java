@@ -77,6 +77,7 @@ public class ConfigurationUtils {
 
 	public static final String DF_AI_BASEURL = "df.processing.ai.baseurl";
 	public static final String DF_AI_API_KEY = "df.processing.ai.key";
+	public static final String DF_AI_IMAGES_URL = "df.processing.ai.images.url";
 	public static final String DF_AI_STT_LONGFORM_URL = "df.processing.ai.stt.longform.url";
 	public static final String DF_AI_STT_REALTIME_URL = "df.processing.ai.stt.realtime.url";
 	public static final String DF_AI_STREAM_IDLE_TIMEOUT = "df.processing.ai.stream.idle_timeout";
@@ -190,6 +191,7 @@ public class ConfigurationUtils {
 		defaultValueFormat.put(DF_NOTIFICATIONS_PUSHOVER_DEVICE, "\"\"");
 
 		defaultValueFormat.put(DF_AI_BASEURL, "\"http://localhost:9191/v1\"");
+		defaultValueFormat.put(DF_AI_IMAGES_URL, "\"http://localhost:8094/v1\"");
 		defaultValueFormat.put(DF_AI_STT_LONGFORM_URL, "\"http://localhost:8092/v1\"");
 		defaultValueFormat.put(DF_AI_STT_REALTIME_URL, "\"ws://localhost:8093/v1/audio/stream\"");
 		defaultValueFormat.put(DF_AI_MODEL_DEFAULT, "\"hermes-2-pro-llama-3-8b\"");
