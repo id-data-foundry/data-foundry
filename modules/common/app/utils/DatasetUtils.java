@@ -388,4 +388,35 @@ public class DatasetUtils {
 	public static boolean nnne(String txt) {
 		return txt == null || txt.trim().length() == 0 ? false : true;
 	}
+
+	/**
+	 * Returns the public web access URL for a dataset.
+	 * If df.web_proxy is configured (e.g., https://sites.data-foundry.net),
+	 * returns the proxy URL: {proxy_base}/{server_domain}/{token}/
+	 * Otherwise, defaults to the built-in sandboxed DataFoundry URL.
+	 *
+	 * @param ds dataset
+	 * @param request current HTTP request
+	 * @return absolute web URL or empty string
+	 */
+	public static String getWebUrl(Dataset ds, play.mvc.Http.Request request) {
+		if (ds == null) {
+			return "";
+		}
+		String token = ds.getEffectiveWebToken();
+		if (token == null || token.isEmpty()) {
+			return "";
+		}
+		String proxyBase = utils.conf.ConfigurationUtils.getWebProxyBaseUrl();
+		if (!proxyBase.isEmpty()) {
+			String host = (request != null && request.host() != null && !request.host().trim().isEmpty())
+					? request.host().trim()
+					: "localhost";
+			return proxyBase + "/" + host + "/" + token + "/";
+		}
+		if (request != null) {
+			return controllers.routes.DatasetsController.webToken(token, "").absoluteURL(request, true);
+		}
+		return "/web/" + token;
+	}
 }

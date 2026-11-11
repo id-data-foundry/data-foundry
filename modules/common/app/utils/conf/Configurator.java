@@ -22,6 +22,7 @@ public class Configurator {
 	@Inject
 	public Configurator(Environment env, Config configuration) {
 		this.configuration = configuration;
+		ConfigurationUtils.setGlobalConfig(configuration);
 
 		// only check if not in test
 		if (!env.isTest()) {

@@ -18,7 +18,10 @@ public class ConfigurationUtils {
 
 	private static final Logger.ALogger logger = Logger.of(ConfigurationUtils.class);
 
+	private static volatile Config globalConfig = null;
+
 	public static final String DF_BASEURL = "df.base_url";
+	public static final String DF_WEB_PROXY = "df.web_proxy";
 
 	public static final String DF_UPLOAD_DIR = "df.upload_directory";
 	public static final String DF_MAX_ACTIVE_PROJECTS = "df.max_active_projects";
@@ -222,7 +225,29 @@ public class ConfigurationUtils {
 	 * @param configurations
 	 * @return
 	 */
+	public static void setGlobalConfig(Config config) {
+		globalConfig = config;
+	}
+
+	public static Config getGlobalConfig() {
+		return globalConfig;
+	}
+
+	public static String getWebProxyBaseUrl() {
+		if (globalConfig != null && globalConfig.hasPath(DF_WEB_PROXY)) {
+			try {
+				String proxy = globalConfig.getString(DF_WEB_PROXY).trim();
+				if (!proxy.isEmpty()) {
+					return proxy.replaceAll("/+$", "");
+				}
+			} catch (Exception ignored) {
+			}
+		}
+		return "";
+	}
+
 	public static boolean checkAllConfigurations(Config configurations) {
+		setGlobalConfig(configurations);
 		List<String> sb = new LinkedList<>();
 		checkGeneralConfig(configurations, sb);
 		return hasErrors(sb);
