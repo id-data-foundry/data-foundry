@@ -1,4 +1,6 @@
-@(dataset: Dataset, fileId : Long, fileName : String, fileType : String, fileContent : String, fileLists : List[vm.TimedMedia], csrfToken : String)
+@(dataset: Dataset, fileId : Long, fileName : String, fileType : String, fileContent : String, fileLists : List[vm.TimedMedia], csrfToken : String, effectiveToken : String = "")(implicit request: Http.Request)
+@activeToken = @{ if (effectiveToken != null && !effectiveToken.trim().isEmpty()) effectiveToken.trim() else dataset.getEffectiveWebToken() }
+@useProxy = @{ !utils.conf.ConfigurationUtils.getWebProxyBaseUrl().isEmpty() && activeToken != null && !activeToken.isEmpty() }
 @main("Editing " + fileName, "profile", "collapsed-layout") {
 <script src='@routes.Assets.versioned("javascripts/codeflask.min.js")' type="text/javascript"></script>
 <link rel="stylesheet" media="screen" href="@routes.Assets.versioned("stylesheets/prism.css")">
@@ -104,11 +106,15 @@
       </form>
       <button class="btn disabled" id="saveBtn">Save</button>
       @if(fileName.endsWith(".html") || fileName.endsWith(".htm") || fileName.endsWith(".md")) {
-        @defining(dataset.getEffectiveWebToken()) { effectiveToken =>
-          @if(!effectiveToken.isEmpty) {
-            <a class="btn blue" href="@routes.DatasetsController.webToken(effectiveToken, fileName)?view=tab" target="_blank" rel="noopener">Open</a>
-          } else {
-            <a class="btn blue" href="@routes.DatasetsController.web(dataset.getId(), fileName)?view=tab" target="_blank" rel="noopener">Open</a>
+        @if(useProxy) {
+          <a class="btn blue" href="@utils.DatasetUtils.getWebUrl(activeToken, request, fileName)" target="_blank" rel="noopener">Open</a>
+        } else {
+          @defining(dataset.getEffectiveWebToken()) { curEffectiveToken =>
+            @if(!curEffectiveToken.isEmpty) {
+              <a class="btn blue" href="@routes.DatasetsController.webToken(curEffectiveToken, fileName)?view=tab" target="_blank" rel="noopener">Open</a>
+            } else {
+              <a class="btn blue" href="@routes.DatasetsController.web(dataset.getId(), fileName)?view=tab" target="_blank" rel="noopener">Open</a>
+            }
           }
         }
       }
@@ -125,7 +131,7 @@
       <form id="playgroundSelector" style="flex: 2;">
         <select>
         @for(fileList <- htmlFiles) {
-          <option value="@controllers.api.routes.CompleteDSController.downloadFile(dataset.getId(), fileList.getId())" @if(fileList.getId().equals(fileId)) {selected}>@fileList.link</option>
+          <option value="@controllers.api.routes.CompleteDSController.downloadFile(dataset.getId(), fileList.getId())" data-filename="@fileList.link" @if(fileList.getId().equals(fileId)) {selected}>@fileList.link</option>
         }
         </select>
       </form>
@@ -138,9 +144,18 @@
         no content to play with, we need at least one HTML file in this dataset
       </span>
       } else {
-      <iframe id="playgroundContent" 
-              sandbox="allow-scripts allow-forms allow-modals allow-popups"
-              style="border: 0; width: 100%; height: 100%;"></iframe>
+        @if(useProxy) {
+        <iframe id="playgroundContent" 
+                sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups"
+                allow="camera; microphone; geolocation; display-capture"
+                allowfullscreen
+                style="border: 0; width: 100%; height: 100%;"></iframe>
+        } else {
+        <iframe id="playgroundContent" 
+                sandbox="allow-scripts allow-forms allow-modals allow-popups"
+                allowfullscreen
+                style="border: 0; width: 100%; height: 100%;"></iframe>
+        }
       }
     </div>
   </div>
@@ -174,6 +189,26 @@
     const bridgeScript = @Html(utils.rendering.PlaygroundBridgeUtil.getBridgeScriptAsJsLiteral());
     const baseHref = ('@routes.DatasetsController.web(dataset.getId(), "")').replace(/\/+$/, '') + '/';
 
+    const useProxy = @useProxy;
+    const proxyBaseUrl = '@utils.DatasetUtils.getWebUrl(activeToken, request, "")';
+
+    function getSelectedPlaygroundFilename() {
+      const selector = document.querySelector('#playgroundSelector select');
+      if (selector && selector.selectedIndex >= 0) {
+        const opt = selector.options[selector.selectedIndex];
+        return opt.getAttribute('data-filename') || opt.text || '@fileName';
+      }
+      return '@fileName';
+    }
+
+    function reloadProxyPlayground() {
+      const iframe = document.getElementById('playgroundContent');
+      if (iframe && proxyBaseUrl) {
+        const file = getSelectedPlaygroundFilename();
+        iframe.src = proxyBaseUrl + encodeURIComponent(file) + '?t=' + Date.now();
+      }
+    }
+
     function preparePlaygroundHtml(rawHtml) {
       if (!rawHtml) return '';
       let content = rawHtml;
@@ -187,6 +222,10 @@
     }
 
     function updatePlayground(rawHtml) {
+      if (useProxy) {
+        reloadProxyPlayground();
+        return;
+      }
       const iframe = document.getElementById('playgroundContent');
       if (iframe) {
         iframe.srcdoc = preparePlaygroundHtml(rawHtml);
@@ -194,6 +233,10 @@
     }
 
     function loadPlaygroundSelectedFile() {
+      if (useProxy) {
+        reloadProxyPlayground();
+        return;
+      }
       const selector = document.querySelector('#playgroundSelector select');
       if (!selector || !selector.value) return;
       fetch(selector.value)
@@ -211,10 +254,14 @@
       .then((response) => response.text())
       .then((data) => {
         flask.updateCode(data);
-        @if(fileName.endsWith(".html") || fileName.endsWith(".htm")) {
-          updatePlayground(data);
+        if (useProxy) {
+          reloadProxyPlayground();
         } else {
-          loadPlaygroundSelectedFile();
+          @if(fileName.endsWith(".html") || fileName.endsWith(".htm")) {
+            updatePlayground(data);
+          } else {
+            loadPlaygroundSelectedFile();
+          }
         }
         setTimeout(() => {
           flask.onUpdate((code) => {
@@ -246,10 +293,14 @@
                 M.toast({html: 'File saved.', classes: 'green darken-2'});
 
                 // update playground on success
-                @if(fileName.endsWith(".html") || fileName.endsWith(".htm")) {
-                  updatePlayground(flask.getCode());
+                if (useProxy) {
+                  reloadProxyPlayground();
                 } else {
-                  loadPlaygroundSelectedFile();
+                  @if(fileName.endsWith(".html") || fileName.endsWith(".htm")) {
+                    updatePlayground(flask.getCode());
+                  } else {
+                    loadPlaygroundSelectedFile();
+                  }
                 }
             } else {
               if(response.status == 403) {
@@ -286,10 +337,19 @@
     });
 
     document.querySelector('#playgroundReloadBtn')?.addEventListener('click', (e) => {
-      @if(fileName.endsWith(".html") || fileName.endsWith(".htm")) {
-        updatePlayground(flask.getCode());
+      if (useProxy) {
+        const saveBtn = document.getElementById('saveBtn');
+        if (saveBtn && !saveBtn.classList.contains('disabled')) {
+          saveBtn.click();
+        } else {
+          reloadProxyPlayground();
+        }
       } else {
-        loadPlaygroundSelectedFile();
+        @if(fileName.endsWith(".html") || fileName.endsWith(".htm")) {
+          updatePlayground(flask.getCode());
+        } else {
+          loadPlaygroundSelectedFile();
+        }
       }
     });
 

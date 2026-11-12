@@ -390,7 +390,56 @@ public class DatasetUtils {
 	}
 
 	/**
-	 * Returns the public web access URL for a dataset.
+	 * Returns the web access URL for a specific token and file.
+	 * If df.web_proxy is configured (e.g., https://sites.data-foundry.net),
+	 * returns the proxy URL: {proxy_base}/{server_domain}/{token}/{filename}
+	 * Otherwise, defaults to the built-in sandboxed DataFoundry URL.
+	 *
+	 * @param token dataset web token or ephemeral viewer token
+	 * @param request current HTTP request
+	 * @param fileName target file name or empty string for root
+	 * @return absolute web URL or empty string
+	 */
+	public static String getWebUrl(String token, play.mvc.Http.Request request, String fileName) {
+		if (token == null || token.trim().isEmpty()) {
+			return "";
+		}
+		String cleanToken = token.trim();
+		String cleanFile = (fileName != null) ? fileName.trim().replaceAll("^/+", "") : "";
+
+		String proxyBase = utils.conf.ConfigurationUtils.getWebProxyBaseUrl();
+		if (!proxyBase.isEmpty()) {
+			String host = (request != null && request.host() != null && !request.host().trim().isEmpty())
+					? request.host().trim()
+					: "localhost";
+			return cleanFile.isEmpty()
+					? proxyBase + "/" + host + "/" + cleanToken + "/"
+					: proxyBase + "/" + host + "/" + cleanToken + "/" + cleanFile;
+		}
+		if (request != null) {
+			String base = controllers.routes.DatasetsController.webToken(cleanToken, cleanFile).absoluteURL(request, true);
+			return cleanFile.isEmpty() ? base : base + "?view=tab";
+		}
+		return cleanFile.isEmpty() ? "/web/" + cleanToken : "/web/" + cleanToken + "/" + cleanFile + "?view=tab";
+	}
+
+	/**
+	 * Returns the web access URL for a dataset and specific file.
+	 *
+	 * @param ds dataset
+	 * @param request current HTTP request
+	 * @param fileName target file name
+	 * @return absolute web URL or empty string
+	 */
+	public static String getWebUrl(Dataset ds, play.mvc.Http.Request request, String fileName) {
+		if (ds == null) {
+			return "";
+		}
+		return getWebUrl(ds.getEffectiveWebToken(), request, fileName);
+	}
+
+	/**
+	 * Returns the public web access URL for a dataset root.
 	 * If df.web_proxy is configured (e.g., https://sites.data-foundry.net),
 	 * returns the proxy URL: {proxy_base}/{server_domain}/{token}/
 	 * Otherwise, defaults to the built-in sandboxed DataFoundry URL.
@@ -400,23 +449,6 @@ public class DatasetUtils {
 	 * @return absolute web URL or empty string
 	 */
 	public static String getWebUrl(Dataset ds, play.mvc.Http.Request request) {
-		if (ds == null) {
-			return "";
-		}
-		String token = ds.getEffectiveWebToken();
-		if (token == null || token.isEmpty()) {
-			return "";
-		}
-		String proxyBase = utils.conf.ConfigurationUtils.getWebProxyBaseUrl();
-		if (!proxyBase.isEmpty()) {
-			String host = (request != null && request.host() != null && !request.host().trim().isEmpty())
-					? request.host().trim()
-					: "localhost";
-			return proxyBase + "/" + host + "/" + token + "/";
-		}
-		if (request != null) {
-			return controllers.routes.DatasetsController.webToken(token, "").absoluteURL(request, true);
-		}
-		return "/web/" + token;
+		return getWebUrl(ds, request, "");
 	}
 }

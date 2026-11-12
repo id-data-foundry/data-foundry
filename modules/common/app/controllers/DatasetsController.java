@@ -1542,13 +1542,20 @@ public class DatasetsController extends AbstractAsyncController {
 			// without cookies
 			if (lowerFilename.endsWith(".html") || lowerFilename.endsWith(".htm") || lowerFilename.endsWith(".md")
 					|| lowerFilename.endsWith(".markdown")) {
-				String viewParam = "tab".equalsIgnoreCase(request.getQueryString("view")) ? "?view=tab" : "";
 				String publicToken = ds.getEffectiveWebToken();
 				if (!publicToken.isEmpty()) {
+					if (!utils.conf.ConfigurationUtils.getWebProxyBaseUrl().isEmpty()) {
+						return redirect(utils.DatasetUtils.getWebUrl(publicToken, request, filename));
+					}
+					String viewParam = "tab".equalsIgnoreCase(request.getQueryString("view")) ? "?view=tab" : "";
 					return redirect(routes.DatasetsController.webToken(publicToken, filename).url() + viewParam);
 				}
 				String viewerToken = tokenResolverUtil.createViewerToken(id,
 						System.currentTimeMillis() + TokenResolverUtil.VIEWER_TOKEN_VALIDITY_MS);
+				if (!utils.conf.ConfigurationUtils.getWebProxyBaseUrl().isEmpty()) {
+					return redirect(utils.DatasetUtils.getWebUrl(viewerToken, request, filename));
+				}
+				String viewParam = "tab".equalsIgnoreCase(request.getQueryString("view")) ? "?view=tab" : "";
 				return redirect(routes.DatasetsController.webViewer(viewerToken, filename).url() + viewParam);
 			}
 
@@ -1634,6 +1641,35 @@ public class DatasetsController extends AbstractAsyncController {
 			if (id <= 0 && decodedToken.contains("/")) {
 				id = tokenResolverUtil.getDatasetIdFromToken(decodedToken.replaceAll("[/].*", ""));
 			}
+
+			// check if token is an ephemeral viewer token
+			TokenResolverUtil.ViewerTokenInfo viewerInfo = null;
+			if (id <= 0) {
+				viewerInfo = tokenResolverUtil.resolveViewerToken(rawToken);
+				if (viewerInfo == null && !decodedToken.equals(rawToken)) {
+					viewerInfo = tokenResolverUtil.resolveViewerToken(decodedToken);
+				}
+				if (viewerInfo == null && rawToken.endsWith("/")) {
+					viewerInfo = tokenResolverUtil.resolveViewerToken(rawToken.replaceAll("/+$", ""));
+				}
+				if (viewerInfo == null && decodedToken.endsWith("/")) {
+					viewerInfo = tokenResolverUtil.resolveViewerToken(decodedToken.replaceAll("/+$", ""));
+				}
+				if (viewerInfo == null && rawToken.contains("/")) {
+					viewerInfo = tokenResolverUtil.resolveViewerToken(rawToken.replaceAll("[/].*", ""));
+				}
+				if (viewerInfo == null && decodedToken.contains("/")) {
+					viewerInfo = tokenResolverUtil.resolveViewerToken(decodedToken.replaceAll("[/].*", ""));
+				}
+				if (viewerInfo != null) {
+					if (viewerInfo.isExpired()) {
+						logger.warn("[webToken 403] Viewer token expired");
+						return forbidden("Viewer token expired.");
+					}
+					id = viewerInfo.getDatasetId();
+				}
+			}
+
 			if (id <= 0) {
 				logger.warn("[webToken 404] Could not decrypt token to dataset ID");
 				return notFound();
@@ -1659,26 +1695,33 @@ public class DatasetsController extends AbstractAsyncController {
 				return notFound();
 			}
 
-			// check token existence and correctness against effective web token
-			String effectiveWebToken = ds.getEffectiveWebToken();
-			boolean tokenMatches = !effectiveWebToken.isEmpty()
-					&& (tokenResolverUtil.isTokenMatch(rawToken, effectiveWebToken)
-							|| tokenResolverUtil.isTokenMatch(decodedToken, effectiveWebToken));
-			if (!tokenMatches) {
-				logger.warn("[webToken 404] Token mismatch for dataset {}", id);
-				return notFound();
-			}
-
-			// check project
-			Project project = ds.getProject();
-			project.refresh();
-
 			Optional<String> usernameOpt = getAuthenticatedUserName(request);
-			// abort if there is no user logged in, or the project does not belong to the logged-in user or they are
-			// collaborating, AND web access token is not set
-			if ((usernameOpt.isEmpty() || !project.editableBy(usernameOpt.get())) && !ds.hasWebOrPublicToken()) {
-				return redirect(HOME).addingToSession(request, "error",
-						"Website not accessible for guests at the moment.");
+
+			if (viewerInfo == null) {
+				// check token existence and correctness against effective web token
+				String effectiveWebToken = ds.getEffectiveWebToken();
+				boolean tokenMatches = !effectiveWebToken.isEmpty()
+						&& (tokenResolverUtil.isTokenMatch(rawToken, effectiveWebToken)
+								|| tokenResolverUtil.isTokenMatch(decodedToken, effectiveWebToken));
+				if (!tokenMatches) {
+					logger.warn("[webToken 404] Token mismatch for dataset {}", id);
+					return notFound();
+				}
+
+				// check project
+				Project project = ds.getProject();
+				project.refresh();
+
+				// abort if there is no user logged in, or the project does not belong to the logged-in user or they are
+				// collaborating, AND web access token is not set
+				if ((usernameOpt.isEmpty() || !project.editableBy(usernameOpt.get())) && !ds.hasWebOrPublicToken()) {
+					return redirect(HOME).addingToSession(request, "error",
+							"Website not accessible for guests at the moment.");
+				}
+			} else {
+				// Valid ephemeral viewer token presented
+				Project project = ds.getProject();
+				project.refresh();
 			}
 
 			CompleteDS cpds = (CompleteDS) datasetConnector.getDatasetDS(ds);
@@ -1728,6 +1771,9 @@ public class DatasetsController extends AbstractAsyncController {
 			if ("tab".equalsIgnoreCase(request.getQueryString("view")) && (lowerFilename.endsWith(".html")
 					|| lowerFilename.endsWith(".htm") || lowerFilename.endsWith(".md")
 					|| lowerFilename.endsWith(".markdown"))) {
+				if (!utils.conf.ConfigurationUtils.getWebProxyBaseUrl().isEmpty()) {
+					return redirect(utils.DatasetUtils.getWebUrl(rawToken, request, filename));
+				}
 				return renderSandboxedShell(request, ds, filename, file, "/web/" + webTokenStr + "/");
 			}
 			if ((lowerFilename.endsWith(".md") || lowerFilename.endsWith(".markdown")) && file.length() < 1024 * 1024) {
@@ -1901,6 +1947,9 @@ public class DatasetsController extends AbstractAsyncController {
 			if ("tab".equalsIgnoreCase(request.getQueryString("view")) && (lowerFilename.endsWith(".html")
 					|| lowerFilename.endsWith(".htm") || lowerFilename.endsWith(".md")
 					|| lowerFilename.endsWith(".markdown"))) {
+				if (!utils.conf.ConfigurationUtils.getWebProxyBaseUrl().isEmpty()) {
+					return redirect(utils.DatasetUtils.getWebUrl(viewerTokenStr, request, filename));
+				}
 				return renderSandboxedShell(request, ds, filename, file, "/web/view/" + viewerTokenStr + "/");
 			}
 			if ((lowerFilename.endsWith(".md") || lowerFilename.endsWith(".markdown")) && file.length() < 1024 * 1024) {

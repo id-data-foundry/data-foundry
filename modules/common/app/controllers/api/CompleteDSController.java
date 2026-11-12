@@ -737,9 +737,14 @@ public class CompleteDSController extends AbstractDSController {
 				if (fileType.equals("json")) {
 					fileType = "js";
 				}
+				String effectiveToken = ds.getEffectiveWebToken();
+				if (effectiveToken.isEmpty() && tokenResolverUtil != null) {
+					effectiveToken = tokenResolverUtil.createViewerToken(ds.getId(),
+							System.currentTimeMillis() + utils.auth.TokenResolverUtil.VIEWER_TOKEN_VALIDITY_MS);
+				}
 				// render default text editor
 				return ok(views.html.datasets.complete.editFile.render(ds, fileId, fileName, fileType, fileContents,
-						fileList, csrfToken(request)));
+						fileList, csrfToken(request), effectiveToken, request));
 			}
 		} catch (Exception e) {
 			return redirect(controllers.routes.DatasetsController.view(ds.getId())).addingToSession(request, "message",

@@ -50,7 +50,7 @@
           @for(fileList <- tweeFiles) {
           <tr>
             <td class="col s12 l8">
-              @fileList.link (<a href="@routes.DatasetsController.webToken(dataset.getEffectiveWebToken(), fileList.link.replace(".twee", ".html")).absoluteURL(request)" target="_blank" rel="noopener">open in tab</a>)
+              @fileList.link (<a href="@utils.DatasetUtils.getWebUrl(dataset, request, fileList.link.replace(".twee", ".html"))" target="_blank" rel="noopener">open in tab</a>)
             </td>
             <td class="col s12 l4 right-align">
               <a href="@api.routes.CompleteDSController.editFile(dataset.getId(),fileList.getId())" class="green-text" target="_blank">edit</a> |
@@ -113,7 +113,7 @@
             </td>
             <td class="col s12 l2 right-align">
               @if(!dataset.getEffectiveWebToken().isEmpty()) {
-              <a href="@routes.DatasetsController.webToken(dataset.getEffectiveWebToken(), fileList.link).absoluteURL(request)" target="_blank" rel="noopener">view</a> |
+              <a href="@utils.DatasetUtils.getWebUrl(dataset, request, fileList.link)" target="_blank" rel="noopener">view</a> |
               }
               <form hx-delete="@controllers.tools.routes.NarrativeSurveysController.deleteImage(dataset.getId(),fileList.getId())"
                     hx-target="closest tr"
