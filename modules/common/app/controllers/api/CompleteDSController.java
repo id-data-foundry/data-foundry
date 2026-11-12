@@ -96,7 +96,14 @@ public class CompleteDSController extends AbstractDSController {
 			return redirect(controllers.routes.ProjectsController.view(ds.getProject().getId()));
 		}
 
-		return ok(views.html.datasets.complete.view.render(ds, username, fileList, csrfToken(request), request));
+		String effectiveToken = ds.getEffectiveWebToken();
+		if (effectiveToken.isEmpty() && tokenResolverUtil != null) {
+			effectiveToken = tokenResolverUtil.createViewerToken(ds.getId(),
+					System.currentTimeMillis() + utils.auth.TokenResolverUtil.VIEWER_TOKEN_VALIDITY_MS);
+		}
+
+		return ok(views.html.datasets.complete.view.render(ds, username, fileList, csrfToken(request), effectiveToken,
+				request));
 	}
 
 	@Authenticated(UserAuth.class)

@@ -134,7 +134,7 @@ public class CompleteDSViewTest extends WithApplication {
 	public void testRenderTemplateDirectly() {
 		Http.Request request = createAuthenticatedRequest(GET, "/datasets/" + dataset.getId(), ownerUser);
 		List<TimedMedia> files = completeDS.getFiles();
-		play.twirl.api.Html html = views.html.datasets.complete.view.render(dataset, ownerUser.getEmail(), files, "dummy-token", request);
+		play.twirl.api.Html html = views.html.datasets.complete.view.render(dataset, ownerUser.getEmail(), files, "dummy-token", "", request);
 		assertNotNull(html);
 		String body = html.body();
 		assertNotNull(body);

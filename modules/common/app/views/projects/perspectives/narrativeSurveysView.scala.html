@@ -50,7 +50,13 @@
           @for(fileList <- tweeFiles) {
           <tr>
             <td class="col s12 l8">
-              @fileList.link (<a href="@utils.DatasetUtils.getWebUrl(dataset, request, fileList.link.replace(".twee", ".html"))" target="_blank" rel="noopener">open in tab</a>)
+              @defining(dataset.getEffectiveWebToken()) { effectiveToken =>
+                @if(!effectiveToken.isEmpty) {
+                  @fileList.link (<a href="@utils.DatasetUtils.getWebUrl(effectiveToken, request, fileList.link.replace(".twee", ".html"))" target="_blank" rel="noopener">open in tab</a>)
+                } else {
+                  @fileList.link (<a href="@routes.DatasetsController.web(dataset.getId(), fileList.link.replace(".twee", ".html")).absoluteURL(request)?view=tab" target="_blank" rel="noopener">open in tab</a>)
+                }
+              }
             </td>
             <td class="col s12 l4 right-align">
               <a href="@api.routes.CompleteDSController.editFile(dataset.getId(),fileList.getId())" class="green-text" target="_blank">edit</a> |
