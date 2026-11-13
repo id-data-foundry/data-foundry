@@ -695,6 +695,10 @@ p.info-msg .timestamp, p.error-msg .timestamp {
 	    text-overflow: ellipsis;
 	}
 
+	& span ut[title], & span rt[title], & span at[title] {
+	    cursor: help;
+	}
+
 	& span rt {
 	    background: #80cbc4;
 	}

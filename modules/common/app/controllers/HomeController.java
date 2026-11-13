@@ -556,6 +556,10 @@ public class HomeController extends AbstractAsyncController {
 					jo.put("incomingData", realtimeNotifications.getIncomingRequestRate());
 					jo.set("activeUsers", realtimeNotifications.activeUsers().stream().collect(() -> Json.newArray(),
 							ArrayNode::add, ArrayNode::addAll));
+					jo.set("activeUserDetails",
+							realtimeNotifications.activeUserDetails().stream()
+									.map(u -> Json.newObject().put("initials", u.initials()).put("name", u.name()))
+									.collect(() -> Json.newArray(), ArrayNode::add, ArrayNode::addAll));
 					jo.set("api_requests", realtimeNotifications.runningRequests().stream().map(r -> {
 						return Json.newObject().put("task", r.getTask())
 								.put("model", this.localModelMetadata.getModelName(r.getModel()))

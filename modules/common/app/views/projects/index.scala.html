@@ -23,23 +23,29 @@
     eventSource.onmessage = function(event) {
         let e = JSON.parse(event.data)
         let caps = e.ai_capabilities;
+        const escapeHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[c]));
+        const users = Array.isArray(e.activeUserDetails)
+          ? e.activeUserDetails
+          : (e.activeUsers || []).map(u => ({ initials: u, name: u }));
         document.querySelector('#df-activity').innerHTML = `
         <span style="line-height: 64px; text-align: right;">
           #evt/s <em>${Number.parseFloat(e.incomingData).toFixed(1)}</em>
-          #users <em>${e.activeUsers.length}</em> 
+          #users <em>${users.length}</em> 
           #api-reqs <em>${e.api_requests.length}</em>
         </span>
         <span style="margin-bottom: 0.5rem;">
-          active users: ${e.activeUsers.map(u => '<ut>' + u + '</ut>').join(' ')}
+          active users: ${users.map(u => `<ut title="${escapeHtml(u.name)}">${escapeHtml(u.initials)}</ut>`).join(' ')}
           <br>
           API requests: ${e.api_requests.length == 0 ? '-' : e.api_requests.map(r => '<rt>' + r.model + '</rt>').join(' ')}
           <br>
           AI features: 
-          <at class="${caps.t2t ? '' : 'off'}">t2t</at>
-          <at class="${caps.t2i ? '' : 'off'}">t2i</at>
-          <at class="${caps.stt ? '' : 'off'}" title="Longform Batch STT (:8092)">stt</at>
-          <at class="${caps.stt_stream ? '' : 'off'}" title="Real-Time Streaming STT (:8093)">stt⚡️</at>
-          <at class="${caps.tts ? '' : 'off'}">tts</at>
+          <at class="${caps.t2t ? '' : 'off'}" title="Text-to-Text">t2t</at>
+          <at class="${caps.t2i ? '' : 'off'}" title="Text-to-Image">t2i</at>
+          <at class="${caps.stt ? '' : 'off'}" title="Longform Batch Speech-to-Text">stt</at>
+          <at class="${caps.stt_stream ? '' : 'off'}" title="Real-Time Streaming Speech-to-Text">stt⚡️</at>
+          <at class="${caps.tts ? '' : 'off'}" title="Text-to-Speech">tts</at>
         </span>
         `;
     };

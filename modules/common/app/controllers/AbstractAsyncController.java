@@ -233,7 +233,7 @@ public class AbstractAsyncController extends Controller {
 							logger.info("User last name updated: " + lastName);
 						}
 
-						realtimeNotifications.notifyUser(userOpt.get().getInitials());
+						realtimeNotifications.notifyUser(userOpt.get().getInitials(), userOpt.get().getName());
 						return userOpt;
 					}
 
@@ -256,7 +256,7 @@ public class AbstractAsyncController extends Controller {
 					// refresh to get the user id
 					profile.addAttribute(Person.USER_ID, user.getId());
 					logger.info("New user registered: " + email);
-					realtimeNotifications.notifyUser(user.getInitials());
+					realtimeNotifications.notifyUser(user.getInitials(), user.getName());
 					return Optional.of(user);
 				}
 
@@ -265,7 +265,7 @@ public class AbstractAsyncController extends Controller {
 					Long profileUserId = (Long) profile.getAttribute(Person.USER_ID);
 					Person user = Person.find.byId(profileUserId);
 					if (user != null) {
-						realtimeNotifications.notifyUser(user.getInitials());
+						realtimeNotifications.notifyUser(user.getInitials(), user.getName());
 					}
 					return Optional.of(user);
 				}
@@ -273,7 +273,7 @@ public class AbstractAsyncController extends Controller {
 				// else use email to find the user
 				Optional<Person> userOpt = Person.findByEmail(email);
 				if (userOpt.isPresent()) {
-					realtimeNotifications.notifyUser(userOpt.get().getInitials());
+					realtimeNotifications.notifyUser(userOpt.get().getInitials(), userOpt.get().getName());
 				}
 				return userOpt;
 			}
