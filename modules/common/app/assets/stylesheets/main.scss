@@ -320,6 +320,17 @@ project .card .card-title {
 	}
 }
 
+#HomepageProjects h4 {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+
+	& .btn {
+		flex-shrink: 0;
+	}
+}
+
 .weblink-card {
 	margin: 0.25rem 0 0.5rem;
 
@@ -380,6 +391,29 @@ project .card .card-title {
 			fill: #424242;
 		}
 	}
+}
+
+#HomepageProjects:not(.show-all) > project:nth-of-type(n + 10),
+#HomepageArchive:not(.show-all) > project {
+	display: none;
+}
+
+#HomepageArchive h4 {
+	margin-bottom: 0.35rem;
+	display: flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.homepage-toggle-wrap {
+	margin-top: 0.25rem;
+}
+
+.homepage-show-all-link {
+	display: inline-block;
+	margin-bottom: 0.5rem;
+	font-size: 0.9rem;
+	cursor: pointer;
 }
 
 /* Project content page */

@@ -112,7 +112,7 @@ public class ProjectsIndexViewTest extends WithApplication {
 				request).body();
 
 		int linksIdx = html.indexOf("id=\"HomepageLinks\"");
-		int projectsIdx = html.indexOf("<!-- projects list -->");
+		int projectsIdx = html.indexOf("id=\"HomepageProjects\"");
 		assertTrue(linksIdx > -1);
 		assertTrue(projectsIdx > linksIdx);
 		assertTrue(html.contains("Your links"));
@@ -145,5 +145,92 @@ public class ProjectsIndexViewTest extends WithApplication {
 		assertFalse(html.contains("custom-home.html"));
 		assertFalse(html.contains("index.html"));
 		assertFalse(html.contains("index.md"));
+	}
+
+	@Test
+	public void testProjectIndexLimitsInitialProjectsToNineAndShowsArchiveOnDemand() {
+		Person user = new Person();
+		user.setFirstname("Test");
+		user.setLastname("User");
+
+		java.util.List<Project> elevenProjects = new java.util.ArrayList<>();
+		for (int i = 1; i <= 11; i++) {
+			Project project = new Project();
+			project.setId((long) (200 + i));
+			project.setName(String.format("Project %02d", i));
+			project.setOwner(user);
+			if (i == 11) {
+				Dataset ds = new Dataset();
+				ds.setId(2011L);
+				ds.setName("Overflow Site");
+				ds.setDsType(DatasetType.COMPLETE);
+				ds.getConfiguration().put(Dataset.WEB_ACCESS_TOKEN, "overflowToken11");
+				project.setDatasets(Collections.singletonList(ds));
+			}
+			elevenProjects.add(project);
+		}
+
+		Project archivedOne = new Project();
+		archivedOne.setId(301L);
+		archivedOne.setName("Archived Alpha");
+		archivedOne.setArchivedProject(true);
+		archivedOne.setOwner(user);
+
+		Project archivedTwo = new Project();
+		archivedTwo.setId(302L);
+		archivedTwo.setName("Archived Beta");
+		archivedTwo.setArchivedProject(true);
+		archivedTwo.setOwner(user);
+
+		Http.Request request = Helpers.fakeRequest("GET", "/projects")
+				.header("Host", "datafoundry.tue.nl")
+				.build();
+
+		String html = views.html.projects.index.render(
+				user,
+				elevenProjects,
+				Collections.emptyList(),
+				Arrays.asList(archivedOne, archivedTwo),
+				Optional.empty(),
+				request).body();
+
+		assertTrue(html.contains("Your projects and collaborations"));
+		assertTrue(html.contains("Your archive"));
+		assertFalse(html.contains("Archived projects"));
+
+		// First 9 appear in preserved sort order ahead of the remaining projects
+		assertTrue(html.indexOf("id=\"project_201\"") < html.indexOf("id=\"project_209\""));
+		assertTrue(html.indexOf("id=\"project_209\"") < html.indexOf("id=\"project_210\""));
+		assertTrue(html.indexOf("id=\"project_210\"") < html.indexOf("id=\"project_211\""));
+
+		// Show-all controls start collapsed (no .show-all class)
+		assertTrue(html.contains("<div class=\"row\" id=\"HomepageProjects\">"));
+		assertTrue(html.contains("id=\"showAllProjectsBtn\""));
+		assertTrue(html.contains("Show all (11)"));
+
+		assertTrue(html.contains("<div class=\"row\" id=\"HomepageArchive\">"));
+		assertTrue(html.contains("homepage-archive-info"));
+		assertTrue(html.contains("Projects appear here in two ways:"));
+		assertTrue(html.contains("24 months after a project"));
+		assertTrue(html.contains("id=\"showAllArchiveBtn\""));
+		assertTrue(html.contains("Show all (2)"));
+		assertTrue(html.contains("id=\"project_301\""));
+		assertTrue(html.contains("id=\"project_302\""));
+
+		// "Your links" still includes web-accessible datasets from project #11
+		assertTrue(html.contains("overflowToken11"));
+
+		// When <= 9 projects and no archived projects, toggle controls are omitted
+		String compactHtml = views.html.projects.index.render(
+				user,
+				elevenProjects.subList(0, 9),
+				Collections.emptyList(),
+				Collections.emptyList(),
+				Optional.empty(),
+				request).body();
+		assertTrue(compactHtml.contains("Your projects and collaborations"));
+		assertFalse(compactHtml.contains("id=\"showAllProjectsBtn\""));
+		assertFalse(compactHtml.contains("id=\"HomepageArchive\""));
+		assertFalse(compactHtml.contains("homepage-archive-info"));
 	}
 }
