@@ -403,4 +403,36 @@ public class CompleteDSControllerPublicDownloadTest extends WithApplication {
 
 		assertEquals("Non-existent file ID should return 404", NOT_FOUND, result.status());
 	}
+
+	// =========================================================================
+	// 5. File Creation Guards: newFile (#12)
+	// =========================================================================
+
+	@Test
+	public void testNewFileBlocksExecutableFilenames() {
+		String[] blockedNames = { "payload.sh", "malware.exe", "script.bat" };
+		for (String name : blockedNames) {
+			Http.Request authRequest = new Http.RequestBuilder()
+					.method("POST")
+					.uri("/datasets/existing/newFile/" + dataset.getId())
+					.header("HX-Prompt", name)
+					.build();
+			PlayWebContext context = new PlayWebContext(authRequest);
+			ProfileManager manager = new ProfileManager(context, sessionStore);
+			CommonProfile profile = new CommonProfile();
+			profile.setId(ownerUser.getEmail());
+			profile.addAttribute(Person.USER_NAME, ownerUser.getEmail());
+			profile.addAttribute(Person.USER_ID, ownerUser.getId());
+			manager.save(true, profile, false);
+			authRequest = context.supplementRequest(authRequest);
+
+			Result result = completeDSController.newFile(authRequest, dataset.getId());
+			assertEquals("Executable file creation should redirect with error: " + name, SEE_OTHER, result.status());
+			assertTrue("Error flash should state executable filenames are not allowed for " + name,
+					result.session().get("error").orElse("").contains("Executable filenames are not allowed"));
+			assertFalse("Blocked file must not be stored on disk: " + name,
+					completeDS.getFile(name).isPresent());
+		}
+		assertEquals("Only original sample.txt should exist in dataset", 1, completeDS.getFiles().size());
+	}
 }

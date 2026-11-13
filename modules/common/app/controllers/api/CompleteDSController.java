@@ -242,7 +242,9 @@ public class CompleteDSController extends AbstractDSController {
 		// restrict file type
 		String fileName = filenameOpt.get();
 		if (FileTypeUtils.looksLikeExecutableFile(fileName)) {
-			logger.error("Executable file upload attempt blocked");
+			logger.error("Executable file upload attempt blocked: " + fileName);
+			return redirect(controllers.routes.DatasetsController.view(ds.getId())).addingToSession(request,
+					"error", "Executable filenames are not allowed.");
 		}
 
 		final CompleteDS cpds = (CompleteDS) datasetConnector.getDatasetDS(ds);
