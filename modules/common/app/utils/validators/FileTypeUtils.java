@@ -114,6 +114,8 @@ public final class FileTypeUtils {
 		kb.add("application/pdf");
 		kb.add("text/plain");
 		kb.add("text/markdown");
+		kb.add("text/x-web-markdown");
+		kb.add("text/x-markdown");
 
 		IMAGE_MIMES = Collections.unmodifiableSet(images);
 		AUDIO_MIMES = Collections.unmodifiableSet(audio);
@@ -238,15 +240,19 @@ public final class FileTypeUtils {
 		if (mime == null || mime.isEmpty()) {
 			return false;
 		}
+		String normalizedMime = mime.split(";")[0].trim().toLowerCase(java.util.Locale.ROOT);
+		if (normalizedMime.isEmpty()) {
+			return false;
+		}
 		Set<String> allow = CATEGORY_MAP.getOrDefault(category, Collections.emptySet());
 		if (allow.isEmpty()) {
 			return false;
 		}
-		if (allow.contains(mime)) {
+		if (allow.contains(normalizedMime)) {
 			return true;
 		}
 		// permit wildcard like image/*
-		if (mime.contains("/") && allow.contains(mime.split("/")[0] + "/*")) {
+		if (normalizedMime.contains("/") && allow.contains(normalizedMime.split("/")[0] + "/*")) {
 			return true;
 		}
 		return false;

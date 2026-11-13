@@ -696,7 +696,7 @@ fetch("[HOST]/api/v1/chatbots/@dataset.getId()/file", {
       const uploadForm = document.getElementById('fileUploadForm');
 
       function filterValidFiles(files) {
-        const validTypes = ['application/pdf', 'text/plain', 'text/markdown'];
+        const validTypes = ['application/pdf', 'text/plain', 'text/markdown', 'text/x-markdown', 'text/x-web-markdown'];
         const validExts = ['.pdf', '.txt', '.md'];
         return files.filter(file => validTypes.includes(file.type) || validExts.some(ext => file.name.toLowerCase().endsWith(ext)));
       }

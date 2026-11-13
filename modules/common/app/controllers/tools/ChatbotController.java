@@ -119,7 +119,7 @@ public class ChatbotController extends AbstractAsyncController {
 	private static final Logger.ALogger logger = Logger.of(ChatbotController.class);
 
 	private final Config config;
-	private final Map<Long, ChatbotAgentContext> agentContexts = new ConcurrentHashMap<>();
+	final Map<Long, ChatbotAgentContext> agentContexts = new ConcurrentHashMap<>();
 	private static final ThreadLocal<RequestScopeTracker> CURRENT_TRACKER = new ThreadLocal<>();
 
 	@Inject(optional = true)
@@ -368,6 +368,7 @@ public class ChatbotController extends AbstractAsyncController {
 		private final Dataset dataset;
 		private long agentsMdLastModified = -1L;
 		private String configuredModel = "";
+		private String builtForDate = "";
 
 		public ChatbotAgentContext(HarnessAgent agent, Toolkit toolkit, CompleteDS cpds, Dataset dataset) {
 			this.agent = agent;
@@ -411,6 +412,34 @@ public class ChatbotController extends AbstractAsyncController {
 		public void setConfiguredModel(String configuredModel) {
 			this.configuredModel = configuredModel;
 		}
+
+		public String getBuiltForDate() {
+			return builtForDate;
+		}
+
+		public void setBuiltForDate(String builtForDate) {
+			this.builtForDate = builtForDate;
+		}
+	}
+
+	/**
+	 * Drop the cached agent so it is rebuilt (toolset, prompt, date) on the next
+	 * message.
+	 */
+	void invalidateAgent(long dsId) {
+		agentContexts.remove(dsId);
+	}
+
+	static String currentPromptDate() {
+		return SimpleDateFormat.getDateInstance(SimpleDateFormat.SHORT).format(new Date());
+	}
+
+	static boolean needsAgentReload(ChatbotAgentContext context, long agentsMdLastModified, String model,
+			String today) {
+		return context.agent() == null
+				|| agentsMdLastModified != context.getAgentsMdLastModified()
+				|| !model.equals(context.getConfiguredModel())
+				|| !today.equals(context.getBuiltForDate());
 	}
 
 	private String resolveDefaultCodingModel() {
@@ -438,10 +467,12 @@ public class ChatbotController extends AbstractAsyncController {
 				rawModel = resolveDefaultCodingModel();
 			}
 
-			if (context.agent() == null || currentLastModified != context.getAgentsMdLastModified()
-					|| !rawModel.equals(context.getConfiguredModel())) {
+			String today = currentPromptDate();
+
+			if (needsAgentReload(context, currentLastModified, rawModel, today)) {
 				context.setAgentsMdLastModified(currentLastModified);
 				context.setConfiguredModel(rawModel);
+				context.setBuiltForDate(today);
 
 				File agentscopeDir = new File(cpds.getFolder(), ".agentscope");
 				if (!agentscopeDir.exists()) {
@@ -490,8 +521,7 @@ public class ChatbotController extends AbstractAsyncController {
 							You are an intelligent, helpful assistant.
 							Current date: $DATE
 							""");
-					mainSysPrompt = mainSysPrompt.replace("$DATE",
-							SimpleDateFormat.getDateInstance(SimpleDateFormat.SHORT).format(new Date()));
+					mainSysPrompt = mainSysPrompt.replace("$DATE", today);
 
 					StringBuilder promptBuilder = new StringBuilder(mainSysPrompt);
 					if ("true".equals(ds.configuration(Dataset.CHATBOT_ENABLE_USER_MEMORY, "true"))) {
@@ -819,7 +849,7 @@ public class ChatbotController extends AbstractAsyncController {
 		// update dataset
 		if (updateDS) {
 			ds.update();
-			agentContexts.remove(ds.getId());
+			invalidateAgent(ds.getId());
 		}
 
 		try {
@@ -856,7 +886,7 @@ public class ChatbotController extends AbstractAsyncController {
 				Files.writeString(targetAgentsMd.toPath(), content, StandardCharsets.UTF_8);
 				File rootAgentsMd = new File(cpds.getFolder(), "AGENTS.md");
 				Files.writeString(rootAgentsMd.toPath(), content, StandardCharsets.UTF_8);
-				agentContexts.remove(ds.getId());
+				invalidateAgent(ds.getId());
 				return ok(
 						"<span style=\"color: #16a34a; font-weight: 600;\">✓ AGENTS.md saved and agent reloaded!</span>");
 			} catch (Exception e) {
@@ -1817,6 +1847,7 @@ public class ChatbotController extends AbstractAsyncController {
 
 				if (successCount > 0) {
 					indexAllDocuments(cpds);
+					invalidateAgent(ds.getId());
 					return ok(Json.newObject().put("status", "success").put("files_uploaded", successCount));
 				} else {
 					return badRequest(Json.newObject().put("error", "Failed to process files"));
@@ -2383,6 +2414,7 @@ public class ChatbotController extends AbstractAsyncController {
 
 			// re-index all documents
 			indexAllDocuments(cpds);
+			invalidateAgent(ds.getId());
 
 			return view(request, dsId);
 		}, aiExecutionContext);
@@ -2431,6 +2463,7 @@ public class ChatbotController extends AbstractAsyncController {
 
 			// re-index all documents
 			indexAllDocuments(cpds);
+			invalidateAgent(ds.getId());
 
 			return ok("");
 		}, aiExecutionContext);
