@@ -265,23 +265,37 @@ public class SamSynthesizer {
         return result;
     }
 
+    public static final int MAX_SYNTHESIS_SECONDS = 60;
+    private static final int MAX_TOTAL_SAMPLES = SAMPLE_RATE * MAX_SYNTHESIS_SECONDS;
+    public static final double MIN_SPEED = 0.25;
+    public static final double MAX_SPEED = 3.0;
+
     /**
      * Synthesizes text into 16-bit PCM audio samples at 22,050 Hz.
      */
     public static short[] synthesizePcm(String text, double pitchHz, double speed) {
-        if (speed <= 0.1) speed = 1.0;
-        if (pitchHz <= 20.0) pitchHz = DEFAULT_PITCH_HZ;
+        if (Double.isNaN(speed) || Double.isInfinite(speed) || speed <= 0.0) {
+            speed = 1.0;
+        } else if (speed < MIN_SPEED) {
+            speed = MIN_SPEED;
+        } else if (speed > MAX_SPEED) {
+            speed = MAX_SPEED;
+        }
+        if (Double.isNaN(pitchHz) || Double.isInfinite(pitchHz) || pitchHz <= 20.0) {
+            pitchHz = DEFAULT_PITCH_HZ;
+        }
 
         List<Phoneme> phonemes = textToPhonemes(text);
         if (phonemes.isEmpty()) {
             return new short[0];
         }
 
-        // Calculate total samples with speed factor
-        int totalSamples = 0;
+        // Calculate total samples with speed factor (capped to prevent excessive memory allocation)
+        long estimatedSamples = 0;
         for (Phoneme p : phonemes) {
-            totalSamples += (int) ((p.durationMs / speed) * SAMPLE_RATE / 1000.0);
+            estimatedSamples += (long) ((p.durationMs / speed) * SAMPLE_RATE / 1000.0);
         }
+        int totalSamples = (int) Math.min(MAX_TOTAL_SAMPLES, Math.max(0L, estimatedSamples));
 
         short[] output = new short[totalSamples];
         Random rnd = new Random(1337); // deterministic seed for reproducibility

@@ -13,6 +13,7 @@ import java.util.LinkedList;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -812,52 +813,93 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 
 		// In-process pure Java robotic voice synthesis
 		if ("robot".equalsIgnoreCase(requestedModel)) {
-			try {
-				long start = System.currentTimeMillis();
-				String voice = requestParams.path("voice").asText("retro").toLowerCase();
-				String inputText = requestParams.path("input").asText(requestParams.path("text").asText(""));
-				double speed = requestParams.path("speed").asDouble(1.0);
+			final String voice = requestParams.path("voice").asText("retro").toLowerCase();
+			final String inputText = requestParams.path("input").asText(requestParams.path("text").asText(""));
+			final double speed = requestParams.path("speed").asDouble(1.0);
 
-				if (inputText == null || inputText.trim().isEmpty()) {
-					return CompletableFuture.completedFuture(
-							badRequest(err("Input text cannot be empty.", "invalid_request")));
-				}
-
-				if (inputText.length() > FreeTtsSynthesizer.MAX_INPUT_LENGTH) {
-					return CompletableFuture.completedFuture(
-							badRequest(err("Input text exceeds maximum length of " + FreeTtsSynthesizer.MAX_INPUT_LENGTH + " characters.", "invalid_request")));
-				}
-
-				TemporaryFile tif = play.libs.Files.singletonTemporaryFileCreator().create("robotSpeech", ".wav");
-				File wavFile = tif.path().toFile();
-
-				// 1. Synthesize base speech via FreeTTS (or SAM if vintage voice requested)
-				if ("vintage".equals(voice) || "sam".equals(voice)) {
-					SamSynthesizer.synthesize(inputText, wavFile, SamSynthesizer.DEFAULT_PITCH_HZ, speed);
-				} else {
-					FreeTtsSynthesizer.synthesize(inputText, wavFile, speed);
-				}
-
-				// 2. Apply voice DSP effects if requested
-				if ("dalek".equals(voice)) {
-					RobotAudioDsp.applyRingModulation(wavFile, 45.0);
-				} else if ("cyborg".equals(voice)) {
-					RobotAudioDsp.applyCombFilter(wavFile, 3.5, 0.55);
-				}
-
-				String requestId = "req_" + java.util.UUID.randomUUID().toString();
-				aiApiService.logModelInvocation(call.apiKey(), call.username(), "robot", "tts", 1, true, null,
-						System.currentTimeMillis() - start);
-
+			if (inputText == null || inputText.trim().isEmpty()) {
 				return CompletableFuture.completedFuture(
-						ok(wavFile).as("audio/wav").withHeader("X-Request-Id", requestId));
-			} catch (IllegalArgumentException e) {
-				return CompletableFuture.completedFuture(badRequest(
-						err("Invalid request: " + e.getMessage(), "invalid_request")));
-			} catch (Exception e) {
-				return CompletableFuture.completedFuture(status(BAD_GATEWAY,
-						err("Robot speech generation failed: " + e.getMessage(), "synthesis_error")));
+						badRequest(err("Input text cannot be empty.", "invalid_request")));
 			}
+			if (inputText.length() > FreeTtsSynthesizer.MAX_INPUT_LENGTH) {
+				return CompletableFuture.completedFuture(
+						badRequest(err("Input text exceeds maximum length of " + FreeTtsSynthesizer.MAX_INPUT_LENGTH
+								+ " characters.", "invalid_request")));
+			}
+			if (Double.isNaN(speed) || Double.isInfinite(speed) || speed < SamSynthesizer.MIN_SPEED
+					|| speed > SamSynthesizer.MAX_SPEED) {
+				return CompletableFuture.completedFuture(
+						badRequest(err("Speed must be between " + SamSynthesizer.MIN_SPEED + " and "
+								+ SamSynthesizer.MAX_SPEED + ".", "invalid_request")));
+			}
+
+			Optional<UnmanagedAIApiService.ApiKeyVerificationFailure> authFailure = aiApiService
+					.verifyAndChargeApiKey(call.apiKey(), 1, isFailClosedProd());
+			if (authFailure.isPresent()) {
+				UnmanagedAIApiService.ApiKeyVerificationFailure failure = authFailure.get();
+				return CompletableFuture.completedFuture(
+						status(failure.statusCode(), err(failure.message(), failure.errorType())));
+			}
+
+			final boolean isInternalKey = call.apiKey().equals(aiApiService.getInternalDocumentationAPIKey())
+					|| call.apiKey().equals(aiApiService.getInternalSystemKey());
+			final String sessionUsername = (userAuth != null) ? userAuth.getUsername(request).orElse("") : "";
+			final String effectiveUser = !sessionUsername.isEmpty() ? sessionUsername : call.username();
+			final String userKey = isInternalKey ? sessionUsername : call.apiKey();
+			final long start = System.currentTimeMillis();
+
+			return acquireLanePermit(AiLane.TTS, userKey).thenApplyAsync(permit -> {
+				TemporaryFile tif = null;
+				File wavFile = null;
+				try {
+					tif = play.libs.Files.singletonTemporaryFileCreator().create("robotSpeech", ".wav");
+					wavFile = tif.path().toFile();
+
+					// 1. Synthesize base speech via FreeTTS (or SAM if vintage voice requested)
+					if ("vintage".equals(voice) || "sam".equals(voice)) {
+						SamSynthesizer.synthesize(inputText, wavFile, SamSynthesizer.DEFAULT_PITCH_HZ, speed);
+					} else {
+						FreeTtsSynthesizer.synthesize(inputText, wavFile, speed);
+					}
+
+					// 2. Apply voice DSP effects if requested
+					if ("dalek".equals(voice)) {
+						RobotAudioDsp.applyRingModulation(wavFile, 45.0);
+					} else if ("cyborg".equals(voice)) {
+						RobotAudioDsp.applyCombFilter(wavFile, 3.5, 0.55);
+					}
+
+					byte[] audioBytes = java.nio.file.Files.readAllBytes(wavFile.toPath());
+					String requestId = "req_" + java.util.UUID.randomUUID().toString();
+					aiApiService.logModelInvocation(call.apiKey(), effectiveUser, "robot", "tts", 1, true, null,
+							System.currentTimeMillis() - start);
+
+					return ok(audioBytes).as("audio/wav").withHeader("X-Request-Id", requestId);
+				} catch (IllegalArgumentException e) {
+					return badRequest(err("Invalid request: " + e.getMessage(), "invalid_request"));
+				} catch (Exception e) {
+					return status(BAD_GATEWAY,
+							err("Robot speech generation failed: " + e.getMessage(), "synthesis_error"));
+				} finally {
+					if (wavFile != null) {
+						try {
+							java.nio.file.Files.deleteIfExists(wavFile.toPath());
+						} catch (Exception ignored) {
+						}
+					}
+					try {
+						permit.close();
+					} catch (Exception ignored) {
+					}
+				}
+			}).exceptionally(ex -> {
+				Throwable c = (ex instanceof CompletionException && ex.getCause() != null) ? ex.getCause() : ex;
+				if (c instanceof AiLaneLimiter.LaneFull) {
+					return status(TOO_MANY_REQUESTS, err("The TTS queue is full.", "lane_full"))
+							.withHeader("Retry-After", "5");
+				}
+				return status(BAD_GATEWAY, err("Robot speech generation failed: " + c.getMessage(), "synthesis_error"));
+			});
 		}
 
 		String resolvedModel = aiApiService.resolveModel(requestedModel, LocalModelMetadata.PLACEHOLDER_TTS);

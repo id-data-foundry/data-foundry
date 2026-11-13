@@ -443,6 +443,73 @@ public class UnmanagedAIApiControllerDocumentationTest {
 		play.mvc.Result res = controller.image(req, "missing-token-xyz");
 		assertEquals(404, res.status());
 	}
+
+	@Test
+	public void testRobotSpeechRejectsUnauthenticatedAndInvalidKeys() throws Exception {
+		testUserAuth.authenticated = false;
+
+		// 1. Missing Authorization header
+		Request noAuth = new Http.RequestBuilder()
+				.method("POST")
+				.uri("/v1/audio/speech")
+				.bodyJson(play.libs.Json.newObject().put("model", "robot").put("input", "hello"))
+				.build();
+		assertEquals(400, controller.speechGeneration(noAuth).toCompletableFuture().get().status());
+
+		// 2. Arbitrary Bearer token when service enforces key verification
+		UnmanagedAIApiService rejectingService = new TestableAiService() {
+			@Override
+			public Optional<ApiKeyVerificationFailure> verifyAndChargeApiKey(String apiKey, int requestedTokens,
+					boolean failClosedIfNoDatastore) {
+				return Optional.of(new ApiKeyVerificationFailure(401, "Invalid API key.", "unauthorized"));
+			}
+		};
+		controller.aiApiService = rejectingService;
+		Request badBearer = new Http.RequestBuilder()
+				.method("POST")
+				.uri("/v1/audio/speech")
+				.header("Authorization", "Bearer bogus-token")
+				.bodyJson(play.libs.Json.newObject().put("model", "robot").put("input", "hello"))
+				.build();
+		assertEquals(401, controller.speechGeneration(badBearer).toCompletableFuture().get().status());
+	}
+
+	@Test
+	public void testRobotSpeechRejectsOutOfRangeSpeedAndAllowsValidDocsSession() throws Exception {
+		// Out-of-bounds speed rejected
+		Request slowReq = new Http.RequestBuilder()
+				.method("POST")
+				.uri("/v1/audio/speech")
+				.header("Host", "localhost:9000")
+				.header("Referer", "http://localhost:9000/documentation/index.html")
+				.bodyJson(play.libs.Json.newObject().put("model", "robot").put("voice", "sam")
+						.put("input", "hello").put("speed", 0.101))
+				.build();
+		assertEquals(400, controller.speechGeneration(slowReq).toCompletableFuture().get().status());
+
+		// Valid docs session synthesizes SAM speech
+		Request okReq = new Http.RequestBuilder()
+				.method("POST")
+				.uri("/v1/audio/speech")
+				.header("Host", "localhost:9000")
+				.header("Referer", "http://localhost:9000/documentation/index.html")
+				.bodyJson(play.libs.Json.newObject().put("model", "robot").put("voice", "sam")
+						.put("input", "hello").put("speed", 1.0))
+				.build();
+		play.mvc.Result res = controller.speechGeneration(okReq).toCompletableFuture().get();
+		assertEquals(200, res.status());
+		assertEquals("audio/wav", res.contentType().orElse(""));
+	}
+
+	@Test
+	public void testSamSynthesizerClampsExtremeSpeedSafely() {
+		short[] pcm = services.api.ai.tts.SamSynthesizer.synthesizePcm("hello world", 120.0, 0.001);
+		assertTrue("Synthesized PCM should be non-empty", pcm.length > 0);
+		assertTrue("Synthesized PCM must be bounded by MAX_SYNTHESIS_SECONDS",
+				pcm.length <= services.api.ai.tts.SamSynthesizer.SAMPLE_RATE
+						* services.api.ai.tts.SamSynthesizer.MAX_SYNTHESIS_SECONDS);
+	}
+
 	@Test
 	public void testIsValidApiKeyFailsClosedInProdWithoutDatastore() {
 		TestableAiService svc = new TestableAiService();
@@ -452,6 +519,7 @@ public class UnmanagedAIApiControllerDocumentationTest {
 				svc.isValidApiKey(svc.getInternalDocumentationAPIKey(), true));
 		assertEquals(503, svc.verifyAndChargeApiKey("bogus-token", 1, true).get().statusCode());
 	}
+
 	@Test
 	public void testSharedWsHttpClientIsReusedAcrossCalls() {
 		java.net.http.HttpClient c1 = controller.getSharedWsHttpClient();
