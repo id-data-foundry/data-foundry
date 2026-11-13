@@ -5,6 +5,7 @@ import java.io.FileInputStream;
 import java.io.InputStream;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -15,6 +16,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javax.inject.Inject;
 
@@ -73,6 +76,24 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 
 	@Inject
 	Materializer materializer;
+
+	private volatile java.net.http.HttpClient sharedWsHttpClient;
+
+	java.net.http.HttpClient getSharedWsHttpClient() {
+		java.net.http.HttpClient client = this.sharedWsHttpClient;
+		if (client == null) {
+			synchronized (this) {
+				client = this.sharedWsHttpClient;
+				if (client == null) {
+					client = java.net.http.HttpClient.newBuilder()
+							.connectTimeout(Duration.ofSeconds(10))
+							.build();
+					this.sharedWsHttpClient = client;
+				}
+			}
+		}
+		return client;
+	}
 
 	private boolean isFailClosedProd() {
 		return environment != null && environment.isProd();
@@ -218,14 +239,25 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 					token = authOpt.get().substring(7).trim();
 				}
 			}
-			if ((token == null || token.isEmpty()) && userAuth != null) {
-				if (UserAuth.isValidRequestContext(requestHeader) && userAuth.getUsername(requestHeader).isPresent()) {
-					token = aiApiService.getInternalDocumentationAPIKey();
-				}
+			boolean validContext = UserAuth.isValidRequestContext(requestHeader);
+			String sessionUsername = (userAuth != null && validContext)
+					? userAuth.getUsername(requestHeader).orElse("")
+					: "";
+			if ((token == null || token.isEmpty()) && !sessionUsername.isEmpty()) {
+				token = aiApiService.getInternalDocumentationAPIKey();
 			}
-			if (token == null || !aiApiService.isValidApiKey(token)) {
+			if (token != null && token.equals(aiApiService.getInternalDocumentationAPIKey())
+					&& (sessionUsername.isEmpty() || !validContext)) {
 				return CompletableFuture
-						.completedFuture(play.libs.F.Either.Left(unauthorized("Invalid or missing API key")));
+						.completedFuture(play.libs.F.Either.Left(unauthorized(err("Invalid or missing API key", "unauthorized"))));
+			}
+
+			Optional<UnmanagedAIApiService.ApiKeyVerificationFailure> authFailure = aiApiService
+					.verifyAndChargeApiKey(token, 1, isFailClosedProd());
+			if (authFailure.isPresent()) {
+				UnmanagedAIApiService.ApiKeyVerificationFailure failure = authFailure.get();
+				return CompletableFuture.completedFuture(play.libs.F.Either.Left(
+						status(failure.statusCode(), err(failure.message(), failure.errorType()))));
 			}
 
 			String targetWsUrl = aiApiService.getSttRealtimeUrl();
@@ -235,7 +267,13 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 			}
 
 			final String effectiveApiKey = token;
-			return aiApiService.getLaneLimiter().acquire(AiLane.STT_REALTIME).thenApply(permit -> {
+			final boolean isInternalKey = effectiveApiKey.equals(aiApiService.getInternalDocumentationAPIKey())
+					|| effectiveApiKey.equals(aiApiService.getInternalSystemKey());
+			// For internal documentation sessions, key by the authenticated username (if any) rather than the shared docs key
+			final String userKey = isInternalKey ? sessionUsername : effectiveApiKey;
+			final long sessionStartMs = System.currentTimeMillis();
+
+			return acquireLanePermit(AiLane.STT_REALTIME, userKey).thenApply(permit -> {
 				Source<JsonNode, SourceQueueWithComplete<JsonNode>> source = Source.<JsonNode>queue(64,
 						OverflowStrategy.dropHead());
 				Pair<SourceQueueWithComplete<JsonNode>, Source<JsonNode, NotUsed>> pair = source
@@ -243,7 +281,25 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 				SourceQueueWithComplete<JsonNode> downQueue = pair.first();
 				Source<JsonNode, NotUsed> downSource = pair.second();
 
-				java.net.http.HttpClient httpClient = java.net.http.HttpClient.newHttpClient();
+				final AtomicBoolean permitClosed = new AtomicBoolean(false);
+				final Runnable closePermitOnce = () -> {
+					if (permitClosed.compareAndSet(false, true)) {
+						try {
+							permit.close();
+						} catch (Exception ignored) {
+						}
+					}
+				};
+
+				final AtomicBoolean logged = new AtomicBoolean(false);
+				final java.util.function.BiConsumer<Boolean, String> logOnce = (success, errMsg) -> {
+					if (logged.compareAndSet(false, true)) {
+						aiApiService.logModelInvocation(effectiveApiKey, sessionUsername, "sherpa-streaming",
+								"stt_realtime", 1, success, errMsg, System.currentTimeMillis() - sessionStartMs);
+					}
+				};
+
+				java.net.http.HttpClient httpClient = getSharedWsHttpClient();
 				CompletableFuture<java.net.http.WebSocket> backendWsFuture = httpClient.newWebSocketBuilder()
 						.buildAsync(java.net.URI.create(targetWsUrl), new java.net.http.WebSocket.Listener() {
 							private final StringBuilder buffer = new StringBuilder();
@@ -268,42 +324,49 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 							@Override
 							public void onError(java.net.http.WebSocket webSocket, Throwable error) {
 								downQueue.complete();
-								try {
-									permit.close();
-								} catch (Exception ignored) {
-								}
+								closePermitOnce.run();
+								logOnce.accept(false, error != null ? error.getMessage() : "backend websocket error");
 							}
 
 							@Override
 							public CompletionStage<?> onClose(java.net.http.WebSocket webSocket, int statusCode,
 									String reason) {
 								downQueue.complete();
-								try {
-									permit.close();
-								} catch (Exception ignored) {
-								}
+								closePermitOnce.run();
+								logOnce.accept(true, null);
 								return java.net.http.WebSocket.Listener.super.onClose(webSocket, statusCode, reason);
 							}
 						});
 
+				// Clean up permit and downstream queue if the initial backend handshake fails
+				backendWsFuture.whenComplete((bWs, err) -> {
+					if (err != null) {
+						downQueue.complete();
+						closePermitOnce.run();
+						logOnce.accept(false, err.getMessage());
+					}
+				});
+
+				// Serialize sendText calls per WebSocket stream (parallel across independent streams)
+				final AtomicReference<CompletableFuture<Void>> sendChain = new AtomicReference<>(
+						CompletableFuture.completedFuture(null));
 				Sink<JsonNode, CompletionStage<org.apache.pekko.Done>> inSink = Sink.foreach(json -> {
-					backendWsFuture.thenAccept(bWs -> {
-						bWs.sendText(json.toString(), true);
-					});
+					String payload = json.toString();
+					sendChain.updateAndGet(prev -> prev.thenCompose(ignored -> backendWsFuture
+							.thenCompose(bWs -> bWs.sendText(payload, true).thenApply(ws -> (Void) null)))
+							.exceptionally(ex -> null));
 				});
 
 				Sink<JsonNode, ?> clientSink = inSink.mapMaterializedValue(doneStage -> {
 					doneStage.whenComplete((d, err) -> {
-						backendWsFuture.thenAccept(bWs -> {
+						sendChain.get().whenComplete((ignored, sendErr) -> backendWsFuture.thenAccept(bWs -> {
 							try {
 								bWs.sendClose(java.net.http.WebSocket.NORMAL_CLOSURE, "client disconnected");
-							} catch (Exception ignored) {
+							} catch (Exception ignoredClose) {
 							}
-						});
-						try {
-							permit.close();
-						} catch (Exception ignored) {
-						}
+						}));
+						closePermitOnce.run();
+						logOnce.accept(err == null, err != null ? err.getMessage() : null);
 					});
 					return doneStage;
 				});

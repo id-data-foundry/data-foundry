@@ -452,4 +452,62 @@ public class UnmanagedAIApiControllerDocumentationTest {
 				svc.isValidApiKey(svc.getInternalDocumentationAPIKey(), true));
 		assertEquals(503, svc.verifyAndChargeApiKey("bogus-token", 1, true).get().statusCode());
 	}
+	@Test
+	public void testSharedWsHttpClientIsReusedAcrossCalls() {
+		java.net.http.HttpClient c1 = controller.getSharedWsHttpClient();
+		java.net.http.HttpClient c2 = controller.getSharedWsHttpClient();
+		assertTrue("WebSocket HttpClient must be reused as a shared singleton", c1 == c2);
+	}
+
+	@Test
+	public void testAudioTranscriptionStreamDocsUserKeyIsolation() throws Exception {
+		com.typesafe.config.Config cfg = ConfigFactory.parseMap(java.util.Map.of(
+				"df.processing.ai.lanes.stt_realtime.concurrency", 8,
+				"df.processing.ai.lanes.stt_realtime.max_per_user", 1
+		));
+		services.api.ai.AiLaneLimiter limiter = new services.api.ai.AiLaneLimiter(cfg);
+		TestableAiService svcWithLimiter = new TestableAiService(cfg) {
+			@Override
+			public services.api.ai.AiLaneLimiter getLaneLimiter() {
+				return limiter;
+			}
+		};
+
+		// Inject testUserAuth returning distinct users per request
+		final java.util.concurrent.atomic.AtomicReference<String> currentUser = new java.util.concurrent.atomic.AtomicReference<>("alice@tue.nl");
+		controller.aiApiService = svcWithLimiter;
+		controller.userAuth = new controllers.auth.UserAuth() {
+			@Override
+			public Optional<String> getUsername(play.mvc.Http.RequestHeader request) {
+				return Optional.of(currentUser.get());
+			}
+		};
+
+		// Two distinct docs users must both acquire STT_REALTIME even when max_per_user=1,
+		// because docs requests key on session username rather than the shared internalDocumentationAPIKey.
+		org.apache.pekko.actor.ActorSystem sys = org.apache.pekko.actor.ActorSystem.create("ws-test");
+		try {
+			controller.materializer = org.apache.pekko.stream.Materializer.createMaterializer(sys);
+
+			Http.RequestHeader reqAlice = new Http.RequestBuilder()
+					.method("GET")
+					.uri("/v1/audio/transcriptions/stream")
+					.header("Host", "localhost:9000")
+					.build();
+			play.mvc.WebSocket ws = controller.audioTranscriptionStream();
+			var resAlice = ws.apply(reqAlice).toCompletableFuture().get();
+			assertTrue("Alice docs session should be accepted", resAlice.right.isPresent());
+
+			currentUser.set("bob@tue.nl");
+			Http.RequestHeader reqBob = new Http.RequestBuilder()
+					.method("GET")
+					.uri("/v1/audio/transcriptions/stream")
+					.header("Host", "localhost:9000")
+					.build();
+			var resBob = ws.apply(reqBob).toCompletableFuture().get();
+			assertTrue("Bob docs session must not be blocked by Alice", resBob.right.isPresent());
+		} finally {
+			sys.terminate();
+		}
+	}
 }
