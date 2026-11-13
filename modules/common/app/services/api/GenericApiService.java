@@ -141,6 +141,9 @@ abstract public class GenericApiService implements ApiServiceConstants {
 		if (datastore != null && localAiUsageStore != null) {
 			return;
 		}
+		if (adminUtils == null || datasetConnector == null) {
+			return;
+		}
 
 		// check dataset availability
 		final Dataset datastoreDataset;

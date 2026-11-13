@@ -443,4 +443,13 @@ public class UnmanagedAIApiControllerDocumentationTest {
 		play.mvc.Result res = controller.image(req, "missing-token-xyz");
 		assertEquals(404, res.status());
 	}
+	@Test
+	public void testIsValidApiKeyFailsClosedInProdWithoutDatastore() {
+		TestableAiService svc = new TestableAiService();
+		assertFalse("Arbitrary token must fail closed when failClosedIfNoDatastore=true",
+				svc.isValidApiKey("bogus-token", true));
+		assertTrue("Internal documentation key remains valid",
+				svc.isValidApiKey(svc.getInternalDocumentationAPIKey(), true));
+		assertEquals(503, svc.verifyAndChargeApiKey("bogus-token", 1, true).get().statusCode());
+	}
 }

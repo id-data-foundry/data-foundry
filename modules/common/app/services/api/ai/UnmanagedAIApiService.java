@@ -632,21 +632,79 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 		return localModelMetadata;
 	}
 
+	public record ApiKeyVerificationFailure(int statusCode, String message, String errorType) {
+	}
+
 	/**
-	 * Check if the given API key is valid (either internal documentation key or valid in the datastore)
+	 * Check if the given API key is valid (either internal documentation key or valid in the datastore).
 	 *
 	 * @param apiKey
 	 * @return true if valid, false otherwise
 	 */
 	public boolean isValidApiKey(String apiKey) {
-		if (apiKey == null) {
+		return isValidApiKey(apiKey, false);
+	}
+
+	/**
+	 * Check if the given API key is valid, optionally failing closed if the backing datastore is unavailable.
+	 *
+	 * @param apiKey
+	 * @param failClosedIfNoDatastore true in production so an unavailable datastore rejects unknown keys
+	 * @return true if valid, false otherwise
+	 */
+	public boolean isValidApiKey(String apiKey, boolean failClosedIfNoDatastore) {
+		if (apiKey == null || apiKey.trim().isEmpty()) {
 			return false;
 		}
 		if (apiKey.equals(getInternalDocumentationAPIKey()) || apiKey.equals(getInternalSystemKey())) {
 			return true;
 		}
+		initDatastoreIfNeeded();
+		if (failClosedIfNoDatastore && (datastoreDSId == -1L || datastore == null)) {
+			return false;
+		}
 		Optional<String> check = checkCredits(apiKey);
 		return check.isEmpty() || !check.get().contains(RESPONSE_ERROR);
+	}
+
+	/**
+	 * Validate an API key, apply per-token burst throttling, and deduct {@code requestedTokens} credits when
+	 * applicable (skipping credit deduction for internal documentation and system keys).
+	 *
+	 * @param apiKey                  resolved caller API key
+	 * @param requestedTokens         credits to charge for the invocation
+	 * @param failClosedIfNoDatastore true in production so an unavailable datastore cannot silently accept arbitrary keys
+	 * @return empty if authorized, otherwise structured failure details
+	 */
+	public Optional<ApiKeyVerificationFailure> verifyAndChargeApiKey(String apiKey, int requestedTokens,
+			boolean failClosedIfNoDatastore) {
+		if (apiKey == null || apiKey.trim().isEmpty()) {
+			return Optional.of(new ApiKeyVerificationFailure(Http.Status.UNAUTHORIZED,
+					"Authorization header missing or invalid", "unauthorized"));
+		}
+		if (apiKey.equals(getInternalDocumentationAPIKey()) || apiKey.equals(getInternalSystemKey())) {
+			return Optional.empty();
+		}
+		initDatastoreIfNeeded();
+		if (failClosedIfNoDatastore && (datastoreDSId == -1L || datastore == null)) {
+			return Optional.of(new ApiKeyVerificationFailure(Http.Status.SERVICE_UNAVAILABLE,
+					"API key verification service unavailable", "service_unavailable"));
+		}
+		Optional<String> error = checkAndUpdateCredits(apiKey, requestedTokens);
+		if (error.isEmpty()) {
+			return Optional.empty();
+		}
+		String errorJson = error.get();
+		if (errorJson.contains("Too many requests")) {
+			return Optional.of(new ApiKeyVerificationFailure(Http.Status.TOO_MANY_REQUESTS,
+					"Too many requests. Please slow down.", "rate_limit_exceeded"));
+		}
+		if (errorJson.contains("No token credits remaining")) {
+			return Optional.of(new ApiKeyVerificationFailure(Http.Status.PAYMENT_REQUIRED,
+					"No token credits remaining.", "insufficient_quota"));
+		}
+		return Optional.of(new ApiKeyVerificationFailure(Http.Status.UNAUTHORIZED,
+				"Invalid API key.", "unauthorized"));
 	}
 
 	///////////////////////////////////////////////////////////////////////////////////////////////////////////////////

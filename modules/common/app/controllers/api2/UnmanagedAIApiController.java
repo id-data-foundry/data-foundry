@@ -74,6 +74,18 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 	@Inject
 	Materializer materializer;
 
+	private boolean isFailClosedProd() {
+		return environment != null && environment.isProd();
+	}
+
+	private CompletionStage<AiLaneLimiter.Permit> acquireLanePermit(AiLane lane, String userKey) {
+		AiLaneLimiter limiter = aiApiService.getLaneLimiter();
+		if (limiter == null) {
+			return CompletableFuture.completedFuture(AiLaneLimiter.Permit.NOOP);
+		}
+		return limiter.acquire(lane, userKey);
+	}
+
 	public record ApiCall(String username, String apiKey) {
 	}
 
