@@ -51,6 +51,68 @@
     };
   </script>
 
+  @defining(utils.DatasetUtils.getProjectWebLinks(projects, request)) { webLinks =>
+    @if(!webLinks.isEmpty) {
+    <!-- web access links -->
+    <div class="row" id="HomepageLinks">
+      <div class="col s12">
+        <h4>
+          Your links
+          <span class="homepage-heading-info homepage-links-info"
+                tabindex="0"
+                role="note"
+                aria-label="Quick links to web-accessible datasets in active projects (excludes archived or frozen projects). To add, edit, or disable a link, update the dataset's Web Access settings."
+                title="Quick links to web-accessible datasets in active projects (excludes archived or frozen projects). To add, edit, or disable a link, update the dataset's Web Access settings.">
+            @elements.icon("help_outline")
+          </span>
+        </h4>
+      </div>
+      @for(link <- webLinks) {
+        @elements.project.webLinkCard(link)
+      }
+    </div>
+    <script>
+      function fallbackCopyWebLink(text) {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        let copied = false;
+        try {
+          copied = document.execCommand('copy');
+        } catch (err) {
+          copied = false;
+        }
+        document.body.removeChild(textarea);
+        return copied;
+      }
+
+      function copyWebLink(btn) {
+        const url = btn && btn.getAttribute('data-url');
+        if (!url) return;
+        const notifySuccess = () => M.toast({html: 'Link copied to clipboard.', classes: 'green darken-2'});
+        const notifyFailure = () => M.toast({html: 'Could not copy link.', classes: 'red darken-2'});
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(url).then(notifySuccess, () => {
+            if (fallbackCopyWebLink(url)) {
+              notifySuccess();
+            } else {
+              notifyFailure();
+            }
+          });
+        } else if (fallbackCopyWebLink(url)) {
+          notifySuccess();
+        } else {
+          notifyFailure();
+        }
+      }
+    </script>
+    }
+  }
+
 	<!-- projects list -->
   <div class="row" id="HomepageProjects">
     <div class="col s12">

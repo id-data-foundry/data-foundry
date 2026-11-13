@@ -1,10 +1,15 @@
 package utils;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import models.Dataset;
+import models.Project;
 import models.sr.Cluster;
 import models.sr.Device;
 import models.sr.Participant;
@@ -450,5 +455,54 @@ public class DatasetUtils {
 	 */
 	public static String getWebUrl(Dataset ds, play.mvc.Http.Request request) {
 		return getWebUrl(ds, request, "");
+	}
+
+	/**
+	 * View-model record representing a web-accessible dataset link for a project.
+	 */
+	public record ProjectWebLink(Long projectId, String projectName, Long datasetId, String datasetName,
+			boolean showDatasetName, String url) {
+	}
+
+	/**
+	 * Collects root web access links (excluding concrete filenames) for all web-accessible datasets across the given
+	 * non-archived, non-frozen projects. Sets {@code showDatasetName} to {@code true} when a project has multiple
+	 * web-accessible datasets.
+	 *
+	 * @param projects projects to inspect
+	 * @param request current HTTP request
+	 * @return ordered list of project web links
+	 */
+	public static List<ProjectWebLink> getProjectWebLinks(List<Project> projects, play.mvc.Http.Request request) {
+		if (projects == null || projects.isEmpty()) {
+			return Collections.emptyList();
+		}
+		List<ProjectWebLink> links = new ArrayList<>();
+		Set<Long> seenProjectIds = new HashSet<>();
+		for (Project project : projects) {
+			if (project == null || project.isArchivedProject() || project.isFrozen()) {
+				continue;
+			}
+			Long projectId = project.getId();
+			if (projectId != null && !seenProjectIds.add(projectId)) {
+				continue;
+			}
+			List<Dataset> projectDatasets = project.getDatasets();
+			if (projectDatasets == null || projectDatasets.isEmpty()) {
+				continue;
+			}
+			List<Dataset> webDatasets = projectDatasets.stream()
+					.filter(ds -> ds != null && ds.getDsType() != null && ds.isWebsiteLive())
+					.collect(Collectors.toList());
+			boolean showDatasetName = webDatasets.size() > 1;
+			for (Dataset ds : webDatasets) {
+				String url = getWebUrl(ds, request);
+				if (!url.isEmpty()) {
+					links.add(new ProjectWebLink(projectId, project.getName(), ds.getId(), ds.getName(),
+							showDatasetName, url));
+				}
+			}
+		}
+		return links;
 	}
 }

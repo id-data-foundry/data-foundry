@@ -290,6 +290,98 @@ project .card .card-title {
 	width: 80%;
 }
 
+#HomepageLinks {
+	margin-bottom: 0.5rem;
+
+	& h4 {
+		margin: 0.25rem 0 0.6rem;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+	}
+}
+
+.homepage-heading-info {
+	display: inline-flex;
+	align-items: center;
+	color: #757575;
+	cursor: help;
+	line-height: 1;
+
+	&:hover, &:focus-visible {
+		color: #424242;
+	}
+
+	& svg {
+		width: 18px;
+		height: 18px;
+		fill: currentColor;
+		display: block;
+	}
+}
+
+.weblink-card {
+	margin: 0.25rem 0 0.5rem;
+
+	& .card-content {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		gap: 0.35rem;
+		padding: 1rem;
+		height: 4.8rem;
+	}
+
+	& .weblink-info {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	& .weblink-title {
+		display: block;
+		font-family: 'Rubik', Helvetica, Arial, sans-serif;
+		font-weight: 400;
+		font-size: 0.95rem;
+		line-height: 24px;
+		margin: 0;
+	}
+
+	& .card-content p.weblink-dataset {
+		margin: 0.15rem 0 0;
+		font-size: 0.78rem;
+		line-height: 1.2;
+	}
+
+	& .btn-small {
+		display: inline-flex;
+		align-items: center;
+		flex-shrink: 0;
+		gap: 0.25rem;
+		height: 24px;
+		line-height: 24px;
+		padding: 0 0.55rem;
+		font-size: 0.72rem;
+
+		& svg {
+			width: 13px;
+			height: 13px;
+			top: 0;
+			fill: white;
+		}
+	}
+
+	& .btn-small.btn-outline {
+		color: #424242;
+
+		& svg {
+			fill: #424242;
+		}
+	}
+}
+
 /* Project content page */
 .container .row .col a h6 {
   line-height: 40%;

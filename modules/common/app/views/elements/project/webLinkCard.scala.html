@@ -1,0 +1,26 @@
+@(link : utils.DatasetUtils.ProjectWebLink)
+
+<div class="col s12 m6 xl4">
+    <div class="card white weblink-card">
+        <div class="card-content">
+            <div class="weblink-info">
+                <span class="weblink-title truncate" title="@link.projectName()">
+                    @link.projectName()
+                </span>
+                @if(link.showDatasetName()) {
+                <p class="weblink-dataset grey-text text-darken-1 truncate" title="@link.datasetName()">
+                    @link.datasetName()
+                </p>
+                }
+            </div>
+            <a class="btn-small" href="@link.url()" target="_blank" rel="noopener noreferrer" title="Open link in new tab">
+                @elements.icon("open_in_new")
+                <span>Open</span>
+            </a>
+            <button type="button" class="btn-small btn-outline weblink-copy-btn" data-url="@link.url()" onclick="copyWebLink(this)" title="Copy link">
+                @elements.icon("content_copy")
+                <span>Copy</span>
+            </button>
+        </div>
+    </div>
+</div>
