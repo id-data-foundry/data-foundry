@@ -235,7 +235,8 @@ public class UsersController extends AbstractAsyncController {
 		Date lastUpdateDate = DateUtils.startOfDay(new Date());
 		int updates = LabNotesEntry.countWeekUpdates(user, lastUpdateDate);
 
-		return ok(views.html.users.edit.render(csrfToken(request), user, onboardingSupport.isActive(user), updates,
+		return ok(views.html.users.edit.render(csrfToken(request), user, onboardingSupport.isEnabled(),
+				onboardingSupport.isActive(user), updates,
 				new SimpleDateFormat("MMM d, yyyy").format(lastUpdateDate)));
 	}
 
@@ -477,6 +478,9 @@ public class UsersController extends AbstractAsyncController {
 	@Authenticated(UserAuth.class)
 	public Result setState(Request request) {
 		Person user = getAuthenticatedUserOrReturn(request, redirect(LANDING));
+		if (!onboardingSupport.isEnabled()) {
+			return noContent();
+		}
 
 		DynamicForm df = formFactory.form().bindFromRequest(request);
 		String catalog = nss(df.get("catalog"));

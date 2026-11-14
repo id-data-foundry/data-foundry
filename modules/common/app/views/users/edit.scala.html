@@ -1,4 +1,4 @@
-@(token : String, user : Person, isActive : Boolean, updates : Integer, lastUpdateDate : String)
+@(token : String, user : Person, isOnboardingEnabled : Boolean, isActive : Boolean, updates : Integer, lastUpdateDate : String)
 @main("Edit user", "user") {
   <script src="@routes.DatasetsController.jsRoutes()" type="text/javascript"></script>
 
@@ -74,6 +74,7 @@
   </form>
 </div>
 
+@if(isOnboardingEnabled) {
 <div class="row">
   <div class="col s12">
     <h5>User onboarding</h5>
@@ -135,5 +136,6 @@
     });
   </script>
 </div>
+}
 </div>
 }

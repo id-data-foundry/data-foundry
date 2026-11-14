@@ -15,6 +15,9 @@ public class Configurator {
 
 	private final Config configuration;
 
+	private static final FeatureFlag ONBOARDING_FEATURE_FLAG = new FeatureFlag(
+			ConfigurationUtils.DF_FEATURES_ONBOARDING, false);
+
 	private boolean isTelegramAvailable = true;
 	private boolean isGoogleFitAvailable = true;
 	private boolean isFitbitAvailable = true;
@@ -44,6 +47,10 @@ public class Configurator {
 
 	public boolean isTelegramAvailable() {
 		return isTelegramAvailable;
+	}
+
+	public boolean isOnboardingEnabled() {
+		return isActive(ONBOARDING_FEATURE_FLAG);
 	}
 
 	public boolean isNotificationsEnabled() {

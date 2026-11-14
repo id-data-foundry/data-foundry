@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import javax.inject.Inject;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.inject.Singleton;
@@ -14,12 +16,20 @@ import models.OnboardingState;
 import models.Person;
 import models.Project;
 import utils.DateUtils;
+import utils.conf.Configurator;
 
 @Singleton
 public class OnboardingSupport {
 
 	private static final Map<String, String> MAP_PAGE_TO_STATE = new HashMap<String, String>();
 	public static final List<String> STATES = new ArrayList<String>();
+
+	private final Configurator configurator;
+
+	@Inject
+	public OnboardingSupport(Configurator configurator) {
+		this.configurator = configurator;
+	}
 
 	static {
 		STATES.add("new_project");
@@ -51,12 +61,24 @@ public class OnboardingSupport {
 	}
 
 	/**
+	 * check whether onboarding popups are globally enabled via configuration
+	 * 
+	 * @return
+	 */
+	public boolean isEnabled() {
+		return configurator.isOnboardingEnabled();
+	}
+
+	/**
 	 * check whether the onboarding support is generally active for the given user
 	 * 
 	 * @param user
 	 * @return
 	 */
 	public boolean isActive(Person user) {
+		if (!isEnabled()) {
+			return false;
+		}
 		final int mainAsInt = user.getIdentity().get("main").asInt();
 		if (mainAsInt == OnboardingState.ACTIVE.ordinal()) {
 			return true;
@@ -78,6 +100,10 @@ public class OnboardingSupport {
 	 * @return
 	 */
 	public Optional<OnboardingMessage> getStateForPage(Person user, String pageHandle) {
+		if (!isEnabled()) {
+			return Optional.empty();
+		}
+
 		final JsonNode jn = user.getIdentity();
 
 		// onboarding support is not active

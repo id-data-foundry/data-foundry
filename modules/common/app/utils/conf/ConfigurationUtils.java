@@ -26,6 +26,8 @@ public class ConfigurationUtils {
 	public static final String DF_UPLOAD_DIR = "df.upload_directory";
 	public static final String DF_MAX_ACTIVE_PROJECTS = "df.max_active_projects";
 
+	public static final String DF_FEATURES_ONBOARDING = "df.features.onboarding";
+
 	public static final String DF_SECURITYTXT_CONTACT = "df.securitytxt.contact";
 	public static final String DF_SECURITYTXT_EXPIRES = "df.securitytxt.expires";
 	public static final String DF_SECURITYTXT_LANG = "df.securitytxt.preferred-languages";
