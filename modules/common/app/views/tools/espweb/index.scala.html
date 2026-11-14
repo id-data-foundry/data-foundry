@@ -45,10 +45,11 @@
       <esp-web-install-button manifest="@routes.Assets.versioned("vendor/esp-web-tools/micropython/V1.27.0/manifest.json")">
         <i slot="unsupported" style="color: red; font-size: 1.5rem;">
           This functionality is not available because your browser does not support Web
-          Serial. Open this page in Google Chrome or Microsoft Edge instead<span
+          Serial. Open this page on a desktop computer in Google Chrome, Microsoft Edge, or
+          Mozilla Firefox (151+) instead<span
             class="not-supported-i hidden"
           >
-            (but not on your iOS device)</span
+            (not supported on mobile devices)</span
           >.
           <br><br>
         </i>
@@ -89,21 +90,38 @@
       </p>
       <script>
           document.querySelector('#get-mac').addEventListener('click', async () => {
-              const port = await navigator.serial.requestPort();
-              await port.open({ baudRate: 115200 });
-              readFromESP32(port);
-              const script = `import ubinascii\r\n
+              if (!("serial" in navigator && navigator.serial)) {
+                return;
+              }
+              let port;
+              try {
+                port = await navigator.serial.requestPort();
+                await port.open({ baudRate: 115200 });
+                const readPromise = readFromESP32(port);
+                const script = `import ubinascii\r\n
 import network\r\n
 wlan_sta = network.WLAN(network.STA_IF)\r\n
 wlan_sta.active(True)\r\n
 wlan_mac = wlan_sta.config("mac")\r\n
 print('MAC: ' + ubinascii.hexlify(wlan_mac).decode())\r\n`;
-              const encoder = new TextEncoder();
-              const writer = port.writable.getWriter();
-              await writer.write(encoder.encode(script));
-              writer.releaseLock()
-              await new Promise(resolve => setTimeout(resolve, 1100));
-              port.close()
+                const encoder = new TextEncoder();
+                const writer = port.writable.getWriter();
+                await writer.write(encoder.encode(script));
+                writer.releaseLock();
+                await readPromise;
+              } catch (e) {
+                if (e?.name !== 'NotFoundError') {
+                  console.error(e);
+                }
+              } finally {
+                if (port) {
+                  try {
+                    await port.close();
+                  } catch (e) {
+                    // ignore close errors
+                  }
+                }
+              }
           });
           class StreamTransformer {
               constructor() {
@@ -189,17 +207,24 @@ print('MAC: ' + ubinascii.hexlify(wlan_mac).decode())\r\n`;
       </div>
 
       <script>
-        if (/iPad|iPhone|iPod/.test(navigator.userAgent)) {
+        if (/Android|iPad|iPhone|iPod/i.test(navigator.userAgent)) {
           document.querySelector(".not-supported-i").classList.remove("hidden");
         }
 
-        setTimeout(() => {
-          if(document.querySelectorAll('[install-unsupported]').length > 0) {
-            document.querySelectorAll('.btn').forEach(d => {
-              d.setAttribute('disabled', true)
-            })
-          }
-        }, 1000)
+        const syncSerialButtons = () => {
+          const hasSerial = "serial" in navigator && Boolean(navigator.serial);
+          document.querySelectorAll('.btn').forEach(d => {
+            if (hasSerial) {
+              d.removeAttribute('disabled');
+            } else {
+              d.setAttribute('disabled', true);
+            }
+          });
+        };
+
+        syncSerialButtons();
+        window.addEventListener('load', syncSerialButtons);
+        setTimeout(syncSerialButtons, 1000);
       </script>
     </div>
   </div>
