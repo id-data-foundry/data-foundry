@@ -35,6 +35,7 @@ import play.mvc.Controller;
 import play.mvc.Http.MultipartFormData;
 import play.mvc.Http.MultipartFormData.FilePart;
 import play.mvc.Http.Request;
+import play.mvc.Http.RequestHeader;
 import play.mvc.Result;
 import play.mvc.Security.Authenticated;
 import play.mvc.WebSocket;
@@ -247,6 +248,7 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 			if ((token == null || token.isEmpty()) && !sessionUsername.isEmpty()) {
 				token = aiApiService.getInternalDocumentationAPIKey();
 			}
+			token = checkDocumentationAPIKey(requestHeader, token);
 			if (token != null && token.equals(aiApiService.getInternalDocumentationAPIKey())
 					&& (sessionUsername.isEmpty() || !validContext)) {
 				return CompletableFuture
@@ -984,15 +986,20 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 
 	///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-	String checkDocumentationAPIKey(Request request, String authorization) {
+	String checkDocumentationAPIKey(RequestHeader request, String authorization) {
 		String referrer = request.header(REFERER).orElse("");
 		if (referrer.isEmpty()) {
 			return authorization;
 		}
 
 		// Require authenticated user session to use internal documentation key
-		if (userAuth != null && userAuth.getUsername(request).isEmpty()) {
-			return authorization;
+		if (userAuth != null) {
+			Optional<String> username = (request instanceof Request)
+					? userAuth.getUsername((Request) request)
+					: userAuth.getUsername(request);
+			if (username.isEmpty()) {
+				return authorization;
+			}
 		}
 
 		try {

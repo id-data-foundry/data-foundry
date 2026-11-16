@@ -578,4 +578,61 @@ public class UnmanagedAIApiControllerDocumentationTest {
 			sys.terminate();
 		}
 	}
+
+	@Test
+	public void testAudioTranscriptionStreamPlaceholderTokenWithDocsReferer() throws Exception {
+		final java.util.concurrent.atomic.AtomicBoolean authenticated = new java.util.concurrent.atomic.AtomicBoolean(true);
+		TestableAiService strictService = new TestableAiService() {
+			@Override
+			public Optional<ApiKeyVerificationFailure> verifyAndChargeApiKey(String apiKey, int requestedTokens,
+					boolean failClosedIfNoDatastore) {
+				if (getInternalDocumentationAPIKey().equals(apiKey)) {
+					return Optional.empty();
+				}
+				return Optional.of(new ApiKeyVerificationFailure(401, "Invalid API key.", "unauthorized"));
+			}
+		};
+		controller.aiApiService = strictService;
+		controller.userAuth = new controllers.auth.UserAuth() {
+			@Override
+			public Optional<String> getUsername(play.mvc.Http.RequestHeader request) {
+				return authenticated.get() ? Optional.of("alice@tue.nl") : Optional.empty();
+			}
+		};
+
+		org.apache.pekko.actor.ActorSystem sys = org.apache.pekko.actor.ActorSystem.create("ws-docs-auth-test");
+		try {
+			controller.materializer = org.apache.pekko.stream.Materializer.createMaterializer(sys);
+			play.mvc.WebSocket ws = controller.audioTranscriptionStream();
+
+			// 1. Authenticated user on /documentation/... with placeholder YOUR_API_KEY -> allowed
+			Http.RequestHeader validDocsReq = new Http.RequestBuilder()
+					.method("GET")
+					.uri("/v1/audio/transcriptions/stream?token=YOUR_API_KEY")
+					.header("Host", "localhost:9000")
+					.header("Referer", "http://localhost:9000/documentation/Guides/LocalAI/examples/example5.html")
+					.build();
+			var resOk = ws.apply(validDocsReq).toCompletableFuture().get();
+			assertTrue("Authenticated /documentation request with YOUR_API_KEY should be accepted", resOk.right.isPresent());
+
+			// 2. Authenticated user from non-documentation referer with YOUR_API_KEY -> rejected (401)
+			Http.RequestHeader nonDocsReq = new Http.RequestBuilder()
+					.method("GET")
+					.uri("/v1/audio/transcriptions/stream?token=YOUR_API_KEY")
+					.header("Host", "localhost:9000")
+					.header("Referer", "http://localhost:9000/projects")
+					.build();
+			var resNonDocs = ws.apply(nonDocsReq).toCompletableFuture().get();
+			assertTrue("Non-documentation referer with placeholder key must be rejected", resNonDocs.left.isPresent());
+			assertEquals(401, resNonDocs.left.get().status());
+
+			// 3. Unauthenticated user on /documentation/... with YOUR_API_KEY -> rejected (401)
+			authenticated.set(false);
+			var resUnauth = ws.apply(validDocsReq).toCompletableFuture().get();
+			assertTrue("Unauthenticated /documentation request with placeholder key must be rejected", resUnauth.left.isPresent());
+			assertEquals(401, resUnauth.left.get().status());
+		} finally {
+			sys.terminate();
+		}
+	}
 }
