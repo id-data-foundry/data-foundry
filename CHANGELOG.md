@@ -5,6 +5,86 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v0.9.39] - 2026-11-18
+### Security
+- Sync documentation submodule pointer and local-ai XSS fix ([c95483b](https://github.com/id-data-foundry/data-foundry/commit/c95483be499f9c03a87f6c0396104b255c655b65))
+- Configure editor playground iframe with allow="camera; microphone; geolocation; display-capture" and sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups" when proxy is active ([84975c1](https://github.com/id-data-foundry/data-foundry/commit/84975c1555335eff29e876b9a1c8056a352c0dc7))
+- Implement DatasetUtils.getWebUrl to dynamically route web access links via the proxy when configured, falling back to sandboxed internal delivery ([8948fad](https://github.com/id-data-foundry/data-foundry/commit/8948fad2761f178ae38284781744cf96d0ed1b17))
+- Sanitize diffusion parameters (steps <= 50, dimensions <= 2048, strength <= 1.0) ([b3db444](https://github.com/id-data-foundry/data-foundry/commit/b3db4448208aaef488fe38105690d5bb407ee14c))
+- Add unit and integration tests for lane limiting, metadata, and controller security ([b3db444](https://github.com/id-data-foundry/data-foundry/commit/b3db4448208aaef488fe38105690d5bb407ee14c))
+
+### Added
+- Add df.features.onboarding toggle defaulting to false ([181c9ba](https://github.com/id-data-foundry/data-foundry/commit/181c9baf8b4a5c83b900ad16b9fd728808a67b6b))
+- Cap initial project cards and collapse archive behind toggle ([ffa2a4c](https://github.com/id-data-foundry/data-foundry/commit/ffa2a4c73a5a16ac85abf96fa99a186145abc206))
+- Add "Your links" quick-access section on projects homepage ([bbbd585](https://github.com/id-data-foundry/data-foundry/commit/bbbd58589c0c0b6db5eb7f63b6d10093b9e96169))
+- Include active user names and AI tooltips in activity feed ([4c00538](https://github.com/id-data-foundry/data-foundry/commit/4c00538c33dfc5eed8768bfbae02edbbbd1c60c6))
+- Use sites proxy for open in tab links with ephemeral viewer tokens ([f463af6](https://github.com/id-data-foundry/data-foundry/commit/f463af6451a22e74e8d0a51b0b2667b7f4e20629))
+- Enable sites proxy for editor live preview and tab views with ephemeral viewer tokens ([84975c1](https://github.com/id-data-foundry/data-foundry/commit/84975c1555335eff29e876b9a1c8056a352c0dc7))
+- Add unit tests in DatasetWebUrlTest covering proxy URLs with tokens and filenames ([84975c1](https://github.com/id-data-foundry/data-foundry/commit/84975c1555335eff29e876b9a1c8056a352c0dc7))
+- Support external web proxy routing for dataset hosted pages ([8948fad](https://github.com/id-data-foundry/data-foundry/commit/8948fad2761f178ae38284781744cf96d0ed1b17))
+- Add df.web_proxy configuration option in application.conf ([8948fad](https://github.com/id-data-foundry/data-foundry/commit/8948fad2761f178ae38284781744cf96d0ed1b17))
+- Add unit tests in DatasetWebUrlTest ([8948fad](https://github.com/id-data-foundry/data-foundry/commit/8948fad2761f178ae38284781744cf96d0ed1b17))
+- Support dedicated images service URL and merge sidecar /v1/models ([1a652c8](https://github.com/id-data-foundry/data-foundry/commit/1a652c8126aec3ebba9b8e2748b00a665b05078d))
+- Add image-to-image and inpainting with security hardening ([b3db444](https://github.com/id-data-foundry/data-foundry/commit/b3db4448208aaef488fe38105690d5bb407ee14c))
+- Add /v1/images/edits, /v1/images/variations, and /v1/images/image-to-image endpoints ([b3db444](https://github.com/id-data-foundry/data-foundry/commit/b3db4448208aaef488fe38105690d5bb407ee14c))
+- Generalize non-native project relation check with regex pattern ([c80d3ab](https://github.com/id-data-foundry/data-foundry/commit/c80d3ab810ca0de2ea53a241251425c4151867f2))
+- Add in-process FreeTTS robotic speech synthesis with DSP modulation and SAM fallback ([b324724](https://github.com/id-data-foundry/data-foundry/commit/b324724fb026e4ffc24a0c9dd28476d4a850400a))
+- Add real-time streaming STT WebSocket proxy, modernize admin configuration overview, update docs submodule ([15ecf29](https://github.com/id-data-foundry/data-foundry/commit/15ecf29eb513a95975cc877747a21c7cf955d185))
+- Add AiLane.STT_REALTIME concurrency lane limiter and route fallback to df.ai.lanes ([15ecf29](https://github.com/id-data-foundry/data-foundry/commit/15ecf29eb513a95975cc877747a21c7cf955d185))
+- Add stt⚡️ capability badge to activity overlay in projects/index.scala.html ([15ecf29](https://github.com/id-data-foundry/data-foundry/commit/15ecf29eb513a95975cc877747a21c7cf955d185))
+- Integrate live search recommendations on /docs ([371912b](https://github.com/id-data-foundry/data-foundry/commit/371912b6803bd8d908a5d33d6f2ff0e66c176cd6))
+- Add responsive search bar with search icon and clear button to /docs ([371912b](https://github.com/id-data-foundry/data-foundry/commit/371912b6803bd8d908a5d33d6f2ff0e66c176cd6))
+- Add unit test in HomeControllerEnvironmentFileTest verifying /docs search components ([371912b](https://github.com/id-data-foundry/data-foundry/commit/371912b6803bd8d908a5d33d6f2ff0e66c176cd6))
+
+### Changed
+- Update documentation submodule pointer ([89d2283](https://github.com/id-data-foundry/data-foundry/commit/89d22833f928c4ae8797a24da65e744eedc44738))
+- Update documentation submodule pointer ([ee20787](https://github.com/id-data-foundry/data-foundry/commit/ee207870902a0885793ef5a2ac67115bbdf63f10))
+- Update documentation submodule pointer for Pele diagram support ([1851e67](https://github.com/id-data-foundry/data-foundry/commit/1851e679be1abd5e2ed6ba07e51312cd127f18cc))
+- Generate signed ephemeral viewer tokens in CompleteDSController.view for private datasets without activated web access ([f463af6](https://github.com/id-data-foundry/data-foundry/commit/f463af6451a22e74e8d0a51b0b2667b7f4e20629))
+- Update view.scala.html to accept effectiveToken and render DatasetUtils.getWebUrl for all HTML/Markdown files ([f463af6](https://github.com/id-data-foundry/data-foundry/commit/f463af6451a22e74e8d0a51b0b2667b7f4e20629))
+- Update narrativeSurveysView.scala.html to cleanly route survey links through proxy or fallback route ([f463af6](https://github.com/id-data-foundry/data-foundry/commit/f463af6451a22e74e8d0a51b0b2667b7f4e20629))
+- Update CompleteDSViewTest to match view template signature ([f463af6](https://github.com/id-data-foundry/data-foundry/commit/f463af6451a22e74e8d0a51b0b2667b7f4e20629))
+- Accept and validate ephemeral viewer tokens in DatasetsController.webToken alongside persistent web tokens ([84975c1](https://github.com/id-data-foundry/data-foundry/commit/84975c1555335eff29e876b9a1c8056a352c0dc7))
+- Generate signed 2-hour ephemeral viewer tokens in CompleteDSController.editFile and DatasetsController.web for private datasets without activated web access ([84975c1](https://github.com/id-data-foundry/data-foundry/commit/84975c1555335eff29e876b9a1c8056a352c0dc7))
+- Update editor script to load from proxy domain, reload on save or reload with cache-busting timestamp, and maintain cross-origin console logging bridge ([84975c1](https://github.com/id-data-foundry/data-foundry/commit/84975c1555335eff29e876b9a1c8056a352c0dc7))
+- Overload DatasetUtils.getWebUrl to support target filenames and explicit tokens statelessly ([84975c1](https://github.com/id-data-foundry/data-foundry/commit/84975c1555335eff29e876b9a1c8056a352c0dc7))
+- Redirect direct hits to ?view=tab to proxy URLs in DatasetsController (webToken, web, webViewer) ([84975c1](https://github.com/id-data-foundry/data-foundry/commit/84975c1555335eff29e876b9a1c8056a352c0dc7))
+- Update open in tab links in view.scala.html and narrativeSurveysView.scala.html ([84975c1](https://github.com/id-data-foundry/data-foundry/commit/84975c1555335eff29e876b9a1c8056a352c0dc7))
+- Resolve proxy URL and maintain global configuration in ConfigurationUtils and Configurator ([8948fad](https://github.com/id-data-foundry/data-foundry/commit/8948fad2761f178ae38284781744cf96d0ed1b17))
+- Update outletWebAccess view to use getWebUrl ([8948fad](https://github.com/id-data-foundry/data-foundry/commit/8948fad2761f178ae38284781744cf96d0ed1b17))
+- Route image tasks to AiLane.IMAGE with per-user concurrency limit (max 2) ([b3db444](https://github.com/id-data-foundry/data-foundry/commit/b3db4448208aaef488fe38105690d5bb407ee14c))
+- Support both multipart/form-data and application/json base64 payloads ([b3db444](https://github.com/id-data-foundry/data-foundry/commit/b3db4448208aaef488fe38105690d5bb407ee14c))
+- Enforce 10MB payload size limit and validate PNG, JPEG, WEBP magic bytes ([b3db444](https://github.com/id-data-foundry/data-foundry/commit/b3db4448208aaef488fe38105690d5bb407ee14c))
+- Guarantee temporary file cleanup on completion, error, and timeout ([b3db444](https://github.com/id-data-foundry/data-foundry/commit/b3db4448208aaef488fe38105690d5bb407ee14c))
+- Return 404 for missing/expired image tokens and enforce cross-tenant token isolation ([b3db444](https://github.com/id-data-foundry/data-foundry/commit/b3db4448208aaef488fe38105690d5bb407ee14c))
+- Update local-ai.js with foundry.imageToImage, editImage, imageVariation ([b3db444](https://github.com/id-data-foundry/data-foundry/commit/b3db4448208aaef488fe38105690d5bb407ee14c))
+- Replace hardcoded startsWith checks ($report$, $pinboard$, $feedback$) with NON_NATIVE_RELATION_PATTERN (^\x24[a-zA-Z]+\x24) in isDFNativeProject() ([c80d3ab](https://github.com/id-data-foundry/data-foundry/commit/c80d3ab810ca0de2ea53a241251425c4151867f2))
+- Ensure rubrics and other custom tool projects are treated as non-native projects ([c80d3ab](https://github.com/id-data-foundry/data-foundry/commit/c80d3ab810ca0de2ea53a241251425c4151867f2))
+- Implement GET /v1/audio/transcriptions/stream WebSocket proxy to Sherpa-ONNX with Pekko Streams ([15ecf29](https://github.com/id-data-foundry/data-foundry/commit/15ecf29eb513a95975cc877747a21c7cf955d185))
+- Probe real-time STT health on :8093 and route batch STT to :8092 ([15ecf29](https://github.com/id-data-foundry/data-foundry/commit/15ecf29eb513a95975cc877747a21c7cf955d185))
+- Redesign admin configuration overview into card-based dashboard with status ribbon and AI/Voice section ([15ecf29](https://github.com/id-data-foundry/data-foundry/commit/15ecf29eb513a95975cc877747a21c7cf955d185))
+- Support RequestHeader session authentication in UserAuth ([15ecf29](https://github.com/id-data-foundry/data-foundry/commit/15ecf29eb513a95975cc877747a21c7cf955d185))
+- Sync local-ai.js and update documentation submodule pointer ([15ecf29](https://github.com/id-data-foundry/data-foundry/commit/15ecf29eb513a95975cc877747a21c7cf955d185))
+- Set play.ws.timeout.idle = 30m and request = 30m ([b379ce9](https://github.com/id-data-foundry/data-foundry/commit/b379ce9a3245b2dee0967984a815e239d5d56dfe))
+- Prevents Netty ReadTimeoutHandler 120s timeout on long AI transcription requests ([b379ce9](https://github.com/id-data-foundry/data-foundry/commit/b379ce9a3245b2dee0967984a815e239d5d56dfe))
+- Update documentation submodule with developer guide hub ([7a3d848](https://github.com/id-data-foundry/data-foundry/commit/7a3d848db4e81cba2f72700536faeac01a7b2f95))
+- Load client-side Lunr index and search data from /documentation ([371912b](https://github.com/id-data-foundry/data-foundry/commit/371912b6803bd8d908a5d33d6f2ff0e66c176cd6))
+- Support live recommendations with title, section hierarchy, and keyword highlights ([371912b](https://github.com/id-data-foundry/data-foundry/commit/371912b6803bd8d908a5d33d6f2ff0e66c176cd6))
+- Ensure all search results and Enter key navigation open in a new tab ([371912b](https://github.com/id-data-foundry/data-foundry/commit/371912b6803bd8d908a5d33d6f2ff0e66c176cd6))
+
+### Fixed
+- Support documentation referer auth for streaming WS and sync local-ai.js ([53ce407](https://github.com/id-data-foundry/data-foundry/commit/53ce40723f8ca4c5b426f72d01c5ac1fba4e8a0a))
+- Add Firefox 151+ Web Serial support notice and polish tour copy ([1f2415b](https://github.com/id-data-foundry/data-foundry/commit/1f2415bcdae351b59adcbc4dd03eda88c5622850))
+- Allow sites.data-foundry.net in child-src and frame-src ([201fbe3](https://github.com/id-data-foundry/data-foundry/commit/201fbe35b4db9eb3b5ac7cde99429e6c4b1ab4f6))
+- Enforce auth, lane limits, speed bounds, and WAV cleanup for robot TTS ([2b8ffb6](https://github.com/id-data-foundry/data-foundry/commit/2b8ffb6b9e4429b0454a230262881414841209dd))
+- Harden realtime STT WebSocket client, permits, and billing ([122e8dc](https://github.com/id-data-foundry/data-foundry/commit/122e8dcf49139b9a7dc6efe778e30b18626cce7e))
+- Add fail-closed API key verification and billing helpers ([2604d09](https://github.com/id-data-foundry/data-foundry/commit/2604d09ba113a8a990bb9bef27d6cd1dd5472fd6))
+- Replace innerHTML sinks with safe DOM APIs ([1e5555d](https://github.com/id-data-foundry/data-foundry/commit/1e5555d9a0a9c9378d53e290fb4007c9d852d8a5))
+- Return early when blocking executable filename in newFile ([5360215](https://github.com/id-data-foundry/data-foundry/commit/53602151cd20933fc5e03c5f9d2a3572e8d4c0d0))
+- Fix df.telegram.bot_token key in application.conf ([c57754b](https://github.com/id-data-foundry/data-foundry/commit/c57754be622d461604579feabc59d77818ccac65))
+- Reload agent on KB/date changes, allow markdown KB MIMEs, and update docs ([aadb86f](https://github.com/id-data-foundry/data-foundry/commit/aadb86f2fe662da1749ab14e0bb971ae61887995))
+- Configure Play WS idle and request timeouts to 30m in reference.conf ([b379ce9](https://github.com/id-data-foundry/data-foundry/commit/b379ce9a3245b2dee0967984a815e239d5d56dfe))
+
 ## [v0.9.38] - 2026-11-06
 ### Security
 - Harden chatbot API throttling, lazy memory creation, and participant identity ([ded40f7](https://github.com/id-data-foundry/data-foundry/commit/ded40f7aa6217508a95e64062e8df554ef8484ab))
@@ -1645,7 +1725,8 @@ Fixed: Improved text used in HostingTour ([42c6e02](https://gitlab.tue.nl/id-dep
 
 ---
 
-[v0.9.38]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.37...development
+[v0.9.39]: https://github.com/id-data-foundry/data-foundry/compare/f4fa9c5...development
+[v0.9.38]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.37...f4fa9c5
 [v0.9.37]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.36...v0.9.37
 [v0.9.36]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.35...v0.9.36
 [v0.9.35]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.34...v0.9.35

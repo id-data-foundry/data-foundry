@@ -192,7 +192,8 @@ def build_changelog():
     
     # 1. Modern Releases in DataFoundry submodule
     df_release_specs = [
-        ("v0.9.38", "2026-11-06", "v0.9.37..HEAD", "github"),
+        ("v0.9.39", "2026-11-18", "f4fa9c5..HEAD", "github"),
+        ("v0.9.38", "2026-11-06", "v0.9.37..f4fa9c5", "github"),
         ("v0.9.37", "2026-11-02", "v0.9.36..v0.9.37", "github"),
         ("v0.9.36", "2026-10-28", "v0.9.35..v0.9.36", "github"),
         ("v0.9.35", "2026-10-12", "v0.9.34..v0.9.35", "github"),
@@ -304,7 +305,8 @@ def build_changelog():
 
     # Links Section at the bottom
     out.append("---\n\n")
-    out.append(f"[v0.9.38]: {GITHUB_BASE}/compare/v0.9.37...development\n")
+    out.append(f"[v0.9.39]: {GITHUB_BASE}/compare/f4fa9c5...development\n")
+    out.append(f"[v0.9.38]: {GITHUB_BASE}/compare/v0.9.37...f4fa9c5\n")
     out.append(f"[v0.9.37]: {GITHUB_BASE}/compare/v0.9.36...v0.9.37\n")
     out.append(f"[v0.9.36]: {GITHUB_BASE}/compare/v0.9.35...v0.9.36\n")
     out.append(f"[v0.9.35]: {GITHUB_BASE}/compare/v0.9.34...v0.9.35\n")
