@@ -3,6 +3,7 @@ package utils.tools;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 
@@ -226,8 +227,8 @@ public class CodingAgentUtilsTest {
 
 	@Test
 	public void testDatasetTypeMapping() {
-		// COMPLETE must be named EXISTING
-		assertEquals("EXISTING", CodingAgentUtils.getDatasetType(DatasetType.COMPLETE));
+		// COMPLETE must be named FILES
+		assertEquals("FILES", CodingAgentUtils.getDatasetType(DatasetType.COMPLETE));
 
 		// Other types retain their standard naming
 		assertEquals("IOT", CodingAgentUtils.getDatasetType(DatasetType.IOT));
@@ -274,13 +275,13 @@ public class CodingAgentUtilsTest {
 		assertEquals("GET /api/v1/datasets/media/103/{filename}", mediaRoutes.get("getMedia").asText());
 		assertEquals("PUT /api/v1/datasets/media/103/{itemId}", mediaRoutes.get("updateMedia").asText());
 
-		// Complete / Existing routes
+		// Complete / Files routes
 		ObjectNode completeRoutes = CodingAgentUtils.getDatasetApiRoutes(DatasetType.COMPLETE, 104L);
 		assertNotNull(completeRoutes);
-		assertEquals("POST /api/v1/datasets/existing/104", completeRoutes.get("uploadFile").asText());
-		assertEquals("GET /datasets/existing/downloadLatest/104/{fileName}",
+		assertEquals("POST /api/v1/datasets/files/104", completeRoutes.get("uploadFile").asText());
+		assertEquals("GET /datasets/files/downloadLatest/104/{fileName}",
 				completeRoutes.get("downloadLatestFile").asText());
-		assertEquals("GET /datasets/existing/download/104/{fileId}", completeRoutes.get("downloadFile").asText());
+		assertEquals("GET /datasets/files/download/104/{fileId}", completeRoutes.get("downloadFile").asText());
 		assertEquals("GET /datasets/web/104/{filepath}", completeRoutes.get("web").asText());
 
 		// Annotation routes
@@ -338,5 +339,16 @@ public class CodingAgentUtilsTest {
 
 		// Test null config fallback
 		assertEquals("http://localhost:9000/v1", CodingAgentUtils.resolveLocalProxyUrl(null));
+	}
+
+	@Test
+	public void testCodingAgentFilesKnowledgeTemplates() {
+		String knowledgeIndex = views.html.tools.codingagent.knowledge.index.render().body();
+		assertTrue(knowledgeIndex.contains("FILES"));
+		assertTrue(knowledgeIndex.contains("DF-files-dataset.md"));
+
+		String filesKnowledge = views.html.tools.codingagent.knowledge.files.render().body();
+		assertTrue(filesKnowledge.contains("/api/v1/datasets/files/"));
+		assertTrue(filesKnowledge.contains("/datasets/files/downloadLatest/"));
 	}
 }

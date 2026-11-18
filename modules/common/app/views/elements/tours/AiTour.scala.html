@@ -22,27 +22,27 @@
         { element: '#GenerateAPIKey', intro: 'You can enable the AI API by generating an API key, please generate one and then copy and save the API key in a notepad or empty document', page: '^/projects/\\d+/edit' },
         { element: '#projectBtn', intro: 'Now you have collected the AI API key, we can head back to the project again and start building our chatbot', page: '^/projects/\\d+/edit' },
  
-        // ADD Existing Dataset Steps
+        // ADD Files Dataset Steps
 		{ element: '#addDatasetBtn', intro: 'Now lets create a dataset for our chatbot to be built', page: '^/projects/\\d+$' },
-		{ element: '#addDSBtn_Complete', intro: 'To host a simple prototype, we will need to upload our files to an Existing Dataset.', page: '^/projects/\\d+/addDataset' },
-		{ element: '#dataset_name', intro: 'Let\'s call this dataset "Chatbot"', page: '^/datasets/existing/add/\\d+$' },
-		{ element: '#description', intro: 'and in the description put "A simple AI powered website hosted with Data Foundry"', page: '^/datasets/existing/add/\\d+$' },
-		{ element: '#submitBtn', intro: 'after which the dataset is ready to go!', page: '^/datasets/existing/add/\\d+$' },
+		{ element: '#addDSBtn_Complete', intro: 'To host a simple prototype, we will need to upload our files to a Files Dataset.', page: '^/projects/\\d+/addDataset' },
+		{ element: '#dataset_name', intro: 'Let\'s call this dataset "Chatbot"', page: '^/datasets/(files|existing)/add/\\d+$' },
+		{ element: '#description', intro: 'and in the description put "A simple AI powered website hosted with Data Foundry"', page: '^/datasets/(files|existing)/add/\\d+$' },
+		{ element: '#submitBtn', intro: 'after which the dataset is ready to go!', page: '^/datasets/(files|existing)/add/\\d+$' },
 
-		// Upload file to Existing Dataset
-		{ intro: 'This is an Existing Dataset, in the existing dataset you can upload your already existing files, datasets or webpages. Additionally the Existing Dataset allows you to make these files accessible over the internet.', page: '^/datasets/\\d+$' },
-		{ element: '#uploadFileBtn', intro: 'To upload your own file to the Existing Dataset, you press this upload files button.', page: '^/datasets/\\d+$' },
+		// Upload file to Files Dataset
+		{ intro: 'This is a Files Dataset, in a files dataset you can upload your files, datasets or webpages. Additionally the Files Dataset allows you to make these files accessible over the internet.', page: '^/datasets/\\d+$' },
+		{ element: '#uploadFileBtn', intro: 'To upload your own file to the Files Dataset, you press this upload files button.', page: '^/datasets/\\d+$' },
 		{ element: '#files', intro: 'Here you can select what files you want to upload, please select the tutorial file we have just downloaded from the documentation.', page: '^/datasets/\\d+$' },
 		{ element: '#description', intro: 'All uploaded files need a description, lets put in "Data Foundry Tutorial Website".', page: '^/datasets/\\d+$' },
 		{ element: '#submit', intro: 'Once you have selected what files you want to upload and written a description we can upload the files by pressing the submit button.', page: '^/datasets/\\d+$' },
 
 		// Add api-key
 		{ element: '#blueEditButton', intro: 'Now before we can get started with our chatbot, we first have to insert our api-key into the code, but dont be scared we will lead you through this! We can edit the html file by opening the code editor, you can get here by pressing the blue EDIT button.', page: '^/datasets/\\d+$' },
-		{ intro: 'This is Data Foundry\'s web code editor, here you can easily modify and preview your websites and code. On the left you can see the code, and on the right you will see a preview of your website. Lets find where you have to modify your api-key', page: '^/datasets/existing/edit/\\d+/1$' },
-		{ element: 'textarea', intro: 'This is the code editor, lets add your api-key to the code. Scroll to line 169 and replace &lt;YOUR-API-TOKEN&gt; with the token you collected earlier.', page: '^/datasets/existing/edit/\\d+/1$' },
-		{ element: '#saveBtn', intro: 'After that is done you can save the file here.', page: '^/datasets/existing/edit/\\d+/1$' },
-		{ element: '#playground', intro: 'You should already see a little preview of your chatbot here! this preview updates live as you save the code. But lets first make the chatbot publically accessible', page: '^/datasets/existing/edit/\\d+/1$' },
-		{ element: '#backToDatasetBtn', intro: 'You can find the web access settings on the dataset main page', page: '^/datasets/existing/edit/\\d+/1$' },
+		{ intro: 'This is Data Foundry\'s web code editor, here you can easily modify and preview your websites and code. On the left you can see the code, and on the right you will see a preview of your website. Lets find where you have to modify your api-key', page: '^/datasets/(files|existing)/edit/\\d+/1$' },
+		{ element: 'textarea', intro: 'This is the code editor, lets add your api-key to the code. Scroll to line 169 and replace &lt;YOUR-API-TOKEN&gt; with the token you collected earlier.', page: '^/datasets/(files|existing)/edit/\\d+/1$' },
+		{ element: '#saveBtn', intro: 'After that is done you can save the file here.', page: '^/datasets/(files|existing)/edit/\\d+/1$' },
+		{ element: '#playground', intro: 'You should already see a little preview of your chatbot here! this preview updates live as you save the code. But lets first make the chatbot publically accessible', page: '^/datasets/(files|existing)/edit/\\d+/1$' },
+		{ element: '#backToDatasetBtn', intro: 'You can find the web access settings on the dataset main page', page: '^/datasets/(files|existing)/edit/\\d+/1$' },
 
 		// Make files accessible
 		{ intro: 'Now we have finished building our Data Foundry chatbot, we will have to make it publically accessible over the internet, to do so we will have to enable web access', page: '^/datasets/\\d+$' },

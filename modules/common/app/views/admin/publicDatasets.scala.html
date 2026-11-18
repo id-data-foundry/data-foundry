@@ -10,8 +10,8 @@
 				class="btn-small @if(currentType == null || currentType.isEmpty){white black-text}else{grey lighten-3 black-text}" 
 				style="text-transform: none; margin: 2px;">ALL</a>
 			@for(t <- Seq(models.DatasetType.IOT, models.DatasetType.ENTITY, models.DatasetType.COMPLETE, models.DatasetType.MEDIA, models.DatasetType.FORM, models.DatasetType.SURVEY, models.DatasetType.DIARY, models.DatasetType.ANNOTATION, models.DatasetType.FITBIT, models.DatasetType.MOVEMENT)) {
-				<a href="?type=@t.toString()" 
-					class="btn-small @if(currentType == t.toString()){ @t.toColor() }else{ grey lighten-3 black-text }" 
+				<a href="?type=@t.toUIString()" 
+					class="btn-small @if(currentType != null && (currentType.equalsIgnoreCase(t.toUIString()) || currentType.equalsIgnoreCase(t.toString()))){ @t.toColor() }else{ grey lighten-3 black-text }" 
 					style="text-transform: none; margin: 2px;">@t.toUIString()</a>
 			}
 		</div>

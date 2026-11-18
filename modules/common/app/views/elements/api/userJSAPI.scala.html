@@ -20,8 +20,8 @@ var DF = {
 	},
 	uploadFile: function(file, description = "") {
 		if (@completeDsId === -1) {
-			console.error("No existing/complete dataset available for file upload in this project.");
-			return Promise.reject("No existing/complete dataset available");
+			console.error("No files dataset available for file upload in this project.");
+			return Promise.reject("No files dataset available");
 		}
 		let formData = new FormData();
 		formData.append("file", file);

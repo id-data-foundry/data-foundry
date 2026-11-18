@@ -80,7 +80,7 @@
 			<div class="row">
 				<div class="col s12">
 					@elements.icon("person")@elements.icon("insert_chart") <b>Participant dashboard.</b>
-					If you want participants to have access to a participant dashboard from their landing page, select an existing dataset in your project here: <br>
+					If you want participants to have access to a participant dashboard from their landing page, select a files dataset in your project here: <br>
 					@defining(p.getWebsiteDatasets()) { dss =>
 					<div class="input-field inline col s8">
 						<select id="selectParticipantDashboard"
@@ -116,7 +116,7 @@
 
 				<div class="col s12">
 					@elements.icon("person")@elements.icon("chrome_reader_mode") <b>Participant remote experiment.</b>
-					If you want participants to have access to a remote experiment from their landing page, select an existing dataset in your project here: <br>
+					If you want participants to have access to a remote experiment from their landing page, select a files dataset in your project here: <br>
 					@defining(p.getWebsiteDatasets()) { dss =>
 					<div class="input-field inline col s8">
 						<select id="selectParticipantStudy" 

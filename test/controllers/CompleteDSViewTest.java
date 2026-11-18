@@ -654,7 +654,13 @@ public class CompleteDSViewTest extends WithApplication {
 		long htmlFileId = completeDS.getLatestFileVersionId("prototype.html").orElse(-1L);
 		assertTrue("HTML file ID should be valid", htmlFileId > 0);
 
-		// 2. Request editFile view
+		// 2. Request editFile view via both /datasets/files/edit/ and legacy /datasets/existing/edit/
+		assertEquals("/datasets/files/edit/" + dataset.getId() + "/" + htmlFileId,
+				controllers.api.routes.CompleteDSController.editFile(dataset.getId(), htmlFileId).url());
+		Http.Request filesEditRequest = createAuthenticatedRequest(GET, "/datasets/files/edit/" + dataset.getId() + "/" + htmlFileId, ownerUser);
+		Result filesEditResult = completeDSController.editFile(filesEditRequest, dataset.getId(), htmlFileId);
+		assertEquals(OK, filesEditResult.status());
+
 		Http.Request editRequest = createAuthenticatedRequest(GET, "/datasets/existing/edit/" + dataset.getId() + "/" + htmlFileId, ownerUser);
 		Result editResult = completeDSController.editFile(editRequest, dataset.getId(), htmlFileId);
 		assertEquals(OK, editResult.status());

@@ -150,6 +150,79 @@ public class DatasetApiControllerTest extends WithApplication {
 		// Search with Filter
 		result = route(app, authenticatedRequest(GET, "/api/v2/datasets/search/Movement", user.getAccesscode()));
 		assertEquals(OK, result.status());
+
+		// Search with Files / Complete / Existing filter aliases (case-insensitive)
+		Dataset filesDs = createDataset(p, "Files Search DS", DatasetType.COMPLETE);
+		filesDs.update();
+		for (String alias : new String[] { "Files", "files", "Complete", "complete", "Existing", "existing" }) {
+			Result aliasSearch = route(app,
+					authenticatedRequest(GET, "/api/v2/datasets/search/" + alias, user.getAccesscode()));
+			assertEquals("Search filter alias should return 200: " + alias, OK, aliasSearch.status());
+			assertTrue("Search filter alias should match COMPLETE dataset: " + alias,
+					Json.parse(contentAsString(aliasSearch)).get("data").get("datasets").toString()
+							.contains(String.valueOf(filesDs.getId())));
+		}
+	}
+
+	@Test
+	public void testDatasetCreateWithFilesAndCompleteAliases() {
+		assertEquals(DatasetType.COMPLETE, DatasetType.fromString("FILES"));
+		assertEquals(DatasetType.COMPLETE, DatasetType.fromString("files"));
+		assertEquals(DatasetType.COMPLETE, DatasetType.fromString("COMPLETE"));
+		assertEquals(DatasetType.COMPLETE, DatasetType.fromString("complete"));
+		assertEquals(DatasetType.COMPLETE, DatasetType.fromString("EXISTING"));
+		assertEquals(DatasetType.COMPLETE, DatasetType.fromString("existing"));
+
+		Person user = createUser("FilesAliasUser", "filesalias@example.com");
+		Project p = createProject(user, "Files Alias Project");
+		String token = user.getAccesscode();
+
+		ObjectNode filesPayload = Json.newObject();
+		filesPayload.put("dataset_name", "New FILES DS");
+		filesPayload.put("project_id", p.getId());
+		filesPayload.put("dataset_type", "FILES");
+		filesPayload.put("description", "Created via FILES alias");
+		filesPayload.put("start-date", "2023-01-01");
+		filesPayload.put("end-date", "2023-12-31");
+		filesPayload.put("isOpenParticipation", false);
+
+		Result filesRes = route(app, authenticatedRequest(POST, "/api/v2/datasets/add", token).bodyJson(filesPayload));
+		assertEquals(OK, filesRes.status());
+		long filesDsId = Json.parse(contentAsString(filesRes)).get("id").asLong();
+
+		Result viewFilesRes = route(app, authenticatedRequest(GET, "/api/v2/datasets/" + filesDsId, token));
+		assertEquals("FILES", Json.parse(contentAsString(viewFilesRes)).get("dataset-type").asText());
+
+		ObjectNode completePayload = Json.newObject();
+		completePayload.put("dataset_name", "New COMPLETE DS");
+		completePayload.put("project_id", p.getId());
+		completePayload.put("dataset_type", "COMPLETE");
+		completePayload.put("description", "Created via COMPLETE alias");
+		completePayload.put("start-date", "2023-01-01");
+		completePayload.put("end-date", "2023-12-31");
+		completePayload.put("isOpenParticipation", false);
+
+		Result completeRes = route(app,
+				authenticatedRequest(POST, "/api/v2/datasets/add", token).bodyJson(completePayload));
+		assertEquals(OK, completeRes.status());
+
+		ObjectNode existingPayload = Json.newObject();
+		existingPayload.put("dataset_name", "New EXISTING DS");
+		existingPayload.put("project_id", p.getId());
+		existingPayload.put("dataset_type", "EXISTING");
+		existingPayload.put("description", "Created via EXISTING alias");
+		existingPayload.put("start-date", "2023-01-01");
+		existingPayload.put("end-date", "2023-12-31");
+		existingPayload.put("isOpenParticipation", false);
+
+		Result existingRes = route(app,
+				authenticatedRequest(POST, "/api/v2/datasets/add", token).bodyJson(existingPayload));
+		assertEquals(OK, existingRes.status());
+
+		Project refreshedProject = Project.find.byId(p.getId());
+		assertTrue(refreshedProject.hasDSType("FILES"));
+		assertTrue(refreshedProject.hasDSType("COMPLETE"));
+		assertTrue(refreshedProject.hasDSType("EXISTING"));
 	}
 
 	@Test

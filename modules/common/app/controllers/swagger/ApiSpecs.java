@@ -447,7 +447,8 @@ public class ApiSpecs extends AbstractAsyncController {
 			}
 
 			// add filtering
-			if (filter.equals("complete")) {
+			if (filter.equalsIgnoreCase("files") || filter.equalsIgnoreCase("complete")
+					|| filter.equalsIgnoreCase("existing")) {
 				esdl = esdl.and().eq("dsType", DatasetType.COMPLETE);
 			} else if (filter.equals("movement")) {
 				esdl = esdl.and().eq("dsType", DatasetType.MOVEMENT);
@@ -468,7 +469,8 @@ public class ApiSpecs extends AbstractAsyncController {
 
 		// configure filtering
 		DatasetType filterType = null;
-		if (filter.equals("complete")) {
+		if (filter.equalsIgnoreCase("files") || filter.equalsIgnoreCase("complete")
+				|| filter.equalsIgnoreCase("existing")) {
 			filterType = DatasetType.COMPLETE;
 		} else if (filter.equals("movement")) {
 			filterType = DatasetType.MOVEMENT;
@@ -566,7 +568,7 @@ public class ApiSpecs extends AbstractAsyncController {
 
 		DatasetType dsType = null;
 		try {
-			dsType = DatasetType.valueOf(datasetType);
+			dsType = DatasetType.fromString(datasetType);
 		} catch (Exception e) {
 			return badRequest(errorJSONResponseObject("Wrong format of dataset type."));
 		}

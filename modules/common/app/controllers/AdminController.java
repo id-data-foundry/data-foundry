@@ -163,7 +163,7 @@ public class AdminController extends AbstractAsyncController {
 		ExpressionList<Dataset> query = Dataset.find.query().where();
 		if (type != null && !type.isEmpty()) {
 			try {
-				query.eq("dsType", DatasetType.valueOf(type));
+				query.eq("dsType", DatasetType.fromString(type));
 			} catch (IllegalArgumentException e) {
 				// ignore
 			}

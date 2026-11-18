@@ -54,7 +54,7 @@ public class MetaDataUtils {
 		// internal reference ID
 		metadata.put("reference", ds.getRefId());
 		metadata.put("name", ds.getName());
-		metadata.put("dataset-type", ds.getDsType().name());
+		metadata.put("dataset-type", ds.getDsType().toUIString());
 		if (!ds.getDescription().isEmpty()) {
 			metadata.put("description", ds.getDescription());
 		}

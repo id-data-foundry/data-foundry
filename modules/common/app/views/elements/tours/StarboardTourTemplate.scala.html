@@ -19,12 +19,12 @@
 		{ element: '#dataProtectionSection', intro: 'Before we get started, please read and agree to the following terms on data anonimization, this is important.', page: '^/projects/add' },
 	    { element: '#submitBtn', intro: 'Cool, you\'ve made your startboard project, Let\'s find your newly created notebook!', page: '^/projects/add' },
 
-		// OPEN EXISTING file
-		{ element: '#openDatasetBtn', intro: 'You can find our tutorial notebook in this existing dataset!', page: '^/projects/\\d+$' },
+		// OPEN FILES file
+		{ element: '#openDatasetBtn', intro: 'You can find our tutorial notebook in this files dataset!', page: '^/projects/\\d+$' },
 		{ element: '#blueEditButton', intro: 'To get started with editing your notebook press the blue edit button to open the starboard environment"', page: '^/datasets/\\d+$' },
 
 		// Starboard specific
-		{ element: '.cell-controls-button', intro: 'Welcome to starboard, a python and javascript notebook environment in your browser, made to make getting started with data analysis easy. Lets fill in your first notebook!', page: '^/datasets/existing/edit/\\d+/1' },
+		{ element: '.cell-controls-button', intro: 'Welcome to starboard, a python and javascript notebook environment in your browser, made to make getting started with data analysis easy. Lets fill in your first notebook!', page: '^/datasets/(files|existing)/edit/\\d+/1' },
 
 	];
 

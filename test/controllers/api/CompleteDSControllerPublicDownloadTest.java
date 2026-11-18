@@ -199,14 +199,29 @@ public class CompleteDSControllerPublicDownloadTest extends WithApplication {
 
 	@Test
 	public void testPublicDownloadSuccess() {
-		Http.RequestBuilder request = new Http.RequestBuilder()
+		Http.RequestBuilder filesRequest = new Http.RequestBuilder()
+				.method(GET)
+				.uri("/datasets/files/filePublic/sample.txt/" + publicToken);
+
+		Result filesResult = route(app, filesRequest);
+		assertEquals(OK, filesResult.status());
+		org.apache.pekko.stream.Materializer mat = app.injector().instanceOf(org.apache.pekko.stream.Materializer.class);
+		assertEquals("Public File Content 12345", contentAsString(filesResult, mat));
+
+		// Legacy /existing/ alias remains backwards-compatible
+		Http.RequestBuilder legacyRequest = new Http.RequestBuilder()
 				.method(GET)
 				.uri("/datasets/existing/filePublic/sample.txt/" + publicToken);
 
-		Result result = route(app, request);
-		assertEquals(OK, result.status());
-		org.apache.pekko.stream.Materializer mat = app.injector().instanceOf(org.apache.pekko.stream.Materializer.class);
-		assertEquals("Public File Content 12345", contentAsString(result, mat));
+		Result legacyResult = route(app, legacyRequest);
+		assertEquals(OK, legacyResult.status());
+		assertEquals("Public File Content 12345", contentAsString(legacyResult, mat));
+
+		// Primary reverse routes resolve to /files/
+		assertEquals("/api/v1/datasets/files/" + dataset.getId(),
+				controllers.api.routes.CompleteDSController.addItemApi(dataset.getId()).url());
+		assertEquals("/datasets/files/add/" + project.getId(),
+				controllers.api.routes.CompleteDSController.add(project.getId()).url());
 	}
 
 	@Test
@@ -271,7 +286,13 @@ public class CompleteDSControllerPublicDownloadTest extends WithApplication {
 
 	@Test
 	public void testDownloadLatestFileUnauthenticatedRedirects() {
-		// Unauthenticated request without session must be redirected by UserAuth
+		// Unauthenticated request without session must be redirected by UserAuth on both /files/ and /existing/
+		Http.RequestBuilder filesRequest = new Http.RequestBuilder()
+				.method(GET)
+				.uri("/datasets/files/downloadLatest/" + dataset.getId() + "/sample.txt");
+		assertEquals("Unauthenticated /files/ download attempt should redirect", SEE_OTHER,
+				route(app, filesRequest).status());
+
 		Http.RequestBuilder request = new Http.RequestBuilder()
 				.method(GET)
 				.uri("/datasets/existing/downloadLatest/" + dataset.getId() + "/sample.txt");
@@ -282,7 +303,21 @@ public class CompleteDSControllerPublicDownloadTest extends WithApplication {
 
 	@Test
 	public void testDownloadLatestFileAuthorizedSuccess() throws Exception {
-		// Authenticated request by the project owner
+		// Verify primary reverse route resolves to /datasets/files/downloadLatest/...
+		assertEquals("/datasets/files/downloadLatest/" + dataset.getId() + "/sample.txt",
+				controllers.api.routes.CompleteDSController.downloadLatestFile(dataset.getId(), "sample.txt").url());
+
+		// Authenticated request by the project owner via /files/ and /existing/
+		Http.Request filesAuthRequest = createAuthenticatedRequest(
+				GET,
+				"/datasets/files/downloadLatest/" + dataset.getId() + "/sample.txt",
+				ownerUser);
+		Result filesResult = completeDSController.downloadLatestFile(filesAuthRequest, dataset.getId(), "sample.txt")
+				.toCompletableFuture().get(5, TimeUnit.SECONDS);
+		assertEquals(OK, filesResult.status());
+		org.apache.pekko.stream.Materializer mat = app.injector().instanceOf(org.apache.pekko.stream.Materializer.class);
+		assertEquals("Public File Content 12345", contentAsString(filesResult, mat));
+
 		Http.Request authRequest = createAuthenticatedRequest(
 				GET,
 				"/datasets/existing/downloadLatest/" + dataset.getId() + "/sample.txt",
@@ -292,7 +327,6 @@ public class CompleteDSControllerPublicDownloadTest extends WithApplication {
 				.toCompletableFuture().get(5, TimeUnit.SECONDS);
 
 		assertEquals(OK, result.status());
-		org.apache.pekko.stream.Materializer mat = app.injector().instanceOf(org.apache.pekko.stream.Materializer.class);
 		assertEquals("Public File Content 12345", contentAsString(result, mat));
 	}
 
@@ -351,7 +385,13 @@ public class CompleteDSControllerPublicDownloadTest extends WithApplication {
 
 	@Test
 	public void testDownloadFileUnauthenticatedRedirects() {
-		// Unauthenticated request without session
+		// Unauthenticated request without session on both /files/ and /existing/
+		Http.RequestBuilder filesRequest = new Http.RequestBuilder()
+				.method(GET)
+				.uri("/datasets/files/download/" + dataset.getId() + "/" + sampleFileId);
+		assertEquals("Unauthenticated /files/ download attempt should redirect", SEE_OTHER,
+				route(app, filesRequest).status());
+
 		Http.RequestBuilder request = new Http.RequestBuilder()
 				.method(GET)
 				.uri("/datasets/existing/download/" + dataset.getId() + "/" + sampleFileId);
@@ -362,6 +402,19 @@ public class CompleteDSControllerPublicDownloadTest extends WithApplication {
 
 	@Test
 	public void testDownloadFileAuthorizedSuccess() throws Exception {
+		assertEquals("/datasets/files/download/" + dataset.getId() + "/" + sampleFileId,
+				controllers.api.routes.CompleteDSController.downloadFile(dataset.getId(), sampleFileId).url());
+
+		Http.Request filesAuthRequest = createAuthenticatedRequest(
+				GET,
+				"/datasets/files/download/" + dataset.getId() + "/" + sampleFileId,
+				ownerUser);
+		Result filesResult = completeDSController.downloadFile(filesAuthRequest, dataset.getId(), sampleFileId)
+				.toCompletableFuture().get(5, TimeUnit.SECONDS);
+		assertEquals(OK, filesResult.status());
+		org.apache.pekko.stream.Materializer mat = app.injector().instanceOf(org.apache.pekko.stream.Materializer.class);
+		assertEquals("Public File Content 12345", contentAsString(filesResult, mat));
+
 		Http.Request authRequest = createAuthenticatedRequest(
 				GET,
 				"/datasets/existing/download/" + dataset.getId() + "/" + sampleFileId,
@@ -371,7 +424,6 @@ public class CompleteDSControllerPublicDownloadTest extends WithApplication {
 				.toCompletableFuture().get(5, TimeUnit.SECONDS);
 
 		assertEquals(OK, result.status());
-		org.apache.pekko.stream.Materializer mat = app.injector().instanceOf(org.apache.pekko.stream.Materializer.class);
 		assertEquals("Public File Content 12345", contentAsString(result, mat));
 	}
 

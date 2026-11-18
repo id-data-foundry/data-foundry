@@ -1110,7 +1110,7 @@ public class CompleteDSController extends AbstractDSController {
 
 			return badRequest(Json.newObject().put("error", "Missing files.")).as("application/json");
 		}, dbExecutor()).exceptionally(e -> {
-			logger.error("Complete dataset file upload api problem", e);
+			logger.error("Files dataset file upload api problem", e);
 			return badRequest();
 		});
 	}

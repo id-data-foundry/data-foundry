@@ -272,9 +272,9 @@
                     // Switch from download route to image route for better browser display
                     let imageUrl = row.link;
                     if (imageUrl && imageUrl.includes('/downloadLatest/')) {
-                        imageUrl = imageUrl.replace('/downloadLatest/', '/image/').replace('/existing/', '/media/');
+                        imageUrl = imageUrl.replace('/downloadLatest/', '/image/').replace('/existing/', '/media/').replace('/files/', '/media/');
                     } else if (imageUrl && imageUrl.includes('/downloadFile/')) {
-                        imageUrl = imageUrl.replace('/downloadFile/', '/image/').replace('/existing/', '/media/');
+                        imageUrl = imageUrl.replace('/downloadFile/', '/image/').replace('/existing/', '/media/').replace('/files/', '/media/');
                     }
                     
                     tidy.push({

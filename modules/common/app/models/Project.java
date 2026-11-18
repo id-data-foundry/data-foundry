@@ -398,7 +398,7 @@ public class Project extends Model {
 	}
 
 	public boolean hasDSType(String dsType) {
-		final DatasetType dtype = DatasetType.valueOf(dsType);
+		final DatasetType dtype = DatasetType.fromString(dsType);
 		return datasets.stream().anyMatch(ds -> ds.getDsType().equals(dtype));
 	}
 

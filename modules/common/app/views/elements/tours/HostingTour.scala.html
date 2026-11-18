@@ -18,16 +18,16 @@
 		{ element: '#dataProtectionSection', intro: 'And please read and agree to the following terms on data anonymization.', page: '^/projects/add' },
 	    { element: '#submitBtn', intro: 'Cool, you\'ve made your web hosting project. Let\'s continue with a dataset!', page: '^/projects/add' },
 
-        // ADD Existing Dataset Steps
+        // ADD Files Dataset Steps
 		{ element: '#addDatasetBtn', intro: 'Now lets create a dataset for our website', page: '^/projects/\\d+$' },
-		{ element: '#addDSBtn_Complete', intro: 'To host a simple prototype, we will need to upload our files to an Existing Dataset.', page: '^/projects/\\d+/addDataset' },
-		{ element: '#dataset_name', intro: 'Let\'s call this dataset "Hosting"', page: '^/datasets/existing/add/\\d+$' },
-		{ element: '#description', intro: 'and in the description put "A simple website hosted with Data Foundry"', page: '^/datasets/existing/add/\\d+$' },
-		{ element: '#submitBtn', intro: 'after which the dataset is ready to go!', page: '^/datasets/existing/add/\\d+$' },
+		{ element: '#addDSBtn_Complete', intro: 'To host a simple prototype, we will need to upload our files to a Files Dataset.', page: '^/projects/\\d+/addDataset' },
+		{ element: '#dataset_name', intro: 'Let\'s call this dataset "Hosting"', page: '^/datasets/(files|existing)/add/\\d+$' },
+		{ element: '#description', intro: 'and in the description put "A simple website hosted with Data Foundry"', page: '^/datasets/(files|existing)/add/\\d+$' },
+		{ element: '#submitBtn', intro: 'after which the dataset is ready to go!', page: '^/datasets/(files|existing)/add/\\d+$' },
 
-		// Upload file to Existing Dataset
-		{ intro: 'This is an Existing Dataset, in the existing dataset you can upload your already existing files, datsets or webpages. Additionally the Existing Dataset allows you to make these files accessible over the web.', page: '^/datasets/\\d+$' },
-		{ element: '#uploadFileBtn', intro: 'To upload your own file to the Existing Dataset, you press this upload files button.', page: '^/datasets/\\d+$' },
+		// Upload file to Files Dataset
+		{ intro: 'This is a Files Dataset, in a files dataset you can upload your files, datasets or webpages. Additionally the Files Dataset allows you to make these files accessible over the web.', page: '^/datasets/\\d+$' },
+		{ element: '#uploadFileBtn', intro: 'To upload your own file to the Files Dataset, you press this upload files button.', page: '^/datasets/\\d+$' },
 		{ element: '#files', intro: 'Here you can select what files you want to upload, please select the tutorial file we have just downloaded.', page: '^/datasets/\\d+$' },
 		{ element: '#description', intro: 'All uploaded files need a description, lets put in "Data Foundry Tutorial Website".', page: '^/datasets/\\d+$' },
 		{ element: '#submit', intro: 'Once you have selected what files you want to upload and written a description we can upload the files by pressing the submit button.', page: '^/datasets/\\d+$' },

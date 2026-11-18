@@ -10,7 +10,7 @@ If you are unsure about which `dataset_id` or `api_token` to use, you can ask th
 
 The agent will retrieve:
 - **Project Info**: Name and description.
-- **Datasets**: A list of all datasets in the project, including their types (e.g., `EXISTING`, `IOT`, `ENTITY`, `MEDIA`), **API Tokens**, and ready-to-use **API Routes** (`apiRoutes`).
+- **Datasets**: A list of all datasets in the project, including their types (e.g., `FILES`, `IOT`, `ENTITY`, `MEDIA`), **API Tokens**, and ready-to-use **API Routes** (`apiRoutes`).
 - **Resources**: IDs and Reference IDs for **devices**, **wearables**, and **participants** associated with the project.
 
 This information is essential for configuring the API calls described in the guides below.
@@ -41,7 +41,15 @@ Access needs a **Dataset API Token**. For detailed instructions and code example
 
 ---
 
-## 4. OOCSI: Middleware and Connectivity
+## 4. Files Datasets: Your File Repository & Web Host
+
+Think of a Files dataset as a **file repository and static web host**. It is designed for storing general files (JSON, CSV, text, images, HTML/CSS/JS) and hosting interactive web prototypes.
+
+Access for programmatic uploads needs a **Dataset API Token**. For detailed instructions and code examples, see: [Files Datasets Guide](DF-files-dataset.md)
+
+---
+
+## 5. OOCSI: Middleware and Connectivity
 
 OOCSI is a middleware and connectivity infrastructure designed for rapid prototyping and connecting diverse systems through a simple WebSocket-based protocol.
 
@@ -49,7 +57,7 @@ For detailed instructions and code examples on how to use the OOCSI web client, 
 
 ---
 
-## 5. Local AI JS Library
+## 6. Local AI JS Library
 
 Data Foundry provides a Local AI JS library that allows you to easily integrate AI capabilities like text generation, image generation, and text-to-speech directly into your web prototypes.
 

@@ -811,7 +811,7 @@ public class JSActor implements ApiServiceConstants {
 					.put("id", d.getId()) //
 					.put("dataset_id", d.getRefId()) //
 					.put("name", d.getName()) //
-					.put("type", d.getDsType().name()));
+					.put("type", d.getDsType().toUIString()));
 		}
 
 		return actor;

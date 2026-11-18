@@ -67,7 +67,7 @@ GET       /                               controllers.swagger.DatasetApiControll
  #            type: integer
  #            format: "int64"
  #          data:
- #            description: "information of files for Complete, Media, and Movement dataset"
+ #            description: "information of files for Files (COMPLETE), Media, and Movement dataset"
  #            type: array
  #            items:
  #              ts:
@@ -108,7 +108,7 @@ GET       /search                         controllers.swagger.DatasetApiControll
  #      in: "path"
  #      description: "Choose the type of dataset."
  #      type: "string"
- #      enum: ["All dataset", "IoT", "Movement", "Survey", "Media"]
+ #      enum: ["All dataset", "Files", "IoT", "Movement", "Survey", "Media"]
  #    - name: "query"
  #      in: "path"
  #      description: "Enter some keywords to search for"
@@ -137,7 +137,7 @@ GET       /search                         controllers.swagger.DatasetApiControll
  #      in: "path"
  #      description: "Choose the type of dataset, enter some keywords to search for."
  #      type: "string"
- #      enum: ["All dataset", "IoT", "Movement", "Survey/Form", "Media"]
+ #      enum: ["All dataset", "Files", "IoT", "Movement", "Survey/Form", "Media"]
  #  responses:
  #    200:
  #      description: success
@@ -179,7 +179,7 @@ GET       /search/:filter                 controllers.swagger.DatasetApiControll
  #            description: "Id of the project for adding the new dataset."
  #          dataset_type:
  #            type: "string"
- #            description: "Enter one of these: ANNOTATION,COMPLETE,DIARY,ENTITY,ES,FITBIT,FORM,GOOGLEFIT,IOT,LINKED,MOVEMENT,MEDIA,SURVEY,TIMESERIES"
+ #            description: "Enter one of these: ANNOTATION,COMPLETE,DIARY,ENTITY,ES,FILES,FITBIT,FORM,GOOGLEFIT,IOT,LINKED,MOVEMENT,MEDIA,SURVEY,TIMESERIES (FILES and COMPLETE create a Files dataset)"
  #          description:
  #            type: "string"
  #          target_object:
@@ -311,7 +311,7 @@ DELETE    /$id<[0-9]+>                    controllers.swagger.DatasetApiControll
  #  parameters:
  #    - name: "id"
  #      in: "path"
- #      description: "Dataset id, only available for COMPLETE, MEDIA, MOVEMENT, and EXPERIENCE SAMPLING datasets"
+ #      description: "Dataset id, only available for Files (COMPLETE), MEDIA, MOVEMENT, and EXPERIENCE SAMPLING datasets"
  #      required: true
  #      type: "integer"
  #      format: "int64"
@@ -327,7 +327,7 @@ DELETE    /$id<[0-9]+>                    controllers.swagger.DatasetApiControll
  #      type: "string"
  #    - name: "file"
  #      in: "formData"
- #      description: "Choose a file to upload: COMPLETE dataset are allowed with csv files, pdf files, text and image files; MOVEMENT dataset accept gpx or xml files; EXPERIENCE SAMPLING dataset is only available for csv files."
+ #      description: "Choose a file to upload: Files (COMPLETE) datasets allow csv, pdf, text, and image files; MOVEMENT datasets accept gpx or xml files; EXPERIENCE SAMPLING datasets accept csv files."
  #      required: true
  #      type: "file"
  #  responses:

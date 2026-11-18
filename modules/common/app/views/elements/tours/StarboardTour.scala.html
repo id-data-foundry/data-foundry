@@ -18,16 +18,16 @@
 		{ element: '#dataProtectionSection', intro: 'And please read and agree to the following terms on data anonimization.', page: '^/projects/add' },
 	    { element: '#submitBtn', intro: 'Cool, you\'ve made your startboard project, Let\'s give it some shape!', page: '^/projects/add' },
  
-        // ADD Existing Dataset Steps
+        // ADD Files Dataset Steps
 		{ element: '#addDatasetBtn', intro: 'Now lets create a dataset to store our files', page: '^/projects/\\d+$' },
-		{ element: '#addDSBtn_Complete', intro: 'To get started with starboard, we will need to create an Existing Dataset to store everything.', page: '^/projects/\\d+/addDataset' },
-		{ element: '#dataset_name', intro: 'Let\'s call this dataset "Tutorial Notebooks"', page: '^/datasets/existing/add/\\d+$' },
-		{ element: '#description', intro: 'and in the description put "An existing dataset to store my notebooks"', page: '^/datasets/existing/add/\\d+$' },
-		{ element: '#submitBtn', intro: 'after which the dataset is ready to go!', page: '^/datasets/existing/add/\\d+$' },
+		{ element: '#addDSBtn_Complete', intro: 'To get started with starboard, we will need to create a Files Dataset to store everything.', page: '^/projects/\\d+/addDataset' },
+		{ element: '#dataset_name', intro: 'Let\'s call this dataset "Tutorial Notebooks"', page: '^/datasets/(files|existing)/add/\\d+$' },
+		{ element: '#description', intro: 'and in the description put "A files dataset to store my notebooks"', page: '^/datasets/(files|existing)/add/\\d+$' },
+		{ element: '#submitBtn', intro: 'after which the dataset is ready to go!', page: '^/datasets/(files|existing)/add/\\d+$' },
 
-		// Upload file to Existing Dataset
-		{ intro: 'This is an Existing Dataset, in the existing dataset you can upload your already existing files, datasets and in this case Notebooks. To get started with starboards notebooks we will have to create a notebook first. There are several ways to do so, the easiest is to create a new file ending with the GG extension', page: '^/datasets/\\d+$' },
-		{ element: '#createFileBtn', intro: 'To create a new file to the Existing Dataset, you press the "new file" button. You will then get a popup prompting you for the file name. Try-out tutorial.gg !', page: '^/datasets/\\d+$' },
+		// Upload file to Files Dataset
+		{ intro: 'This is a Files Dataset, in a files dataset you can upload your files, datasets and in this case Notebooks. To get started with starboards notebooks we will have to create a notebook first. There are several ways to do so, the easiest is to create a new file ending with the GG extension', page: '^/datasets/\\d+$' },
+		{ element: '#createFileBtn', intro: 'To create a new file to the Files Dataset, you press the "new file" button. You will then get a popup prompting you for the file name. Try-out tutorial.gg !', page: '^/datasets/\\d+$' },
 		{ element: '#existingFileOverview', intro: 'Now you can see your newly created tutorial.gg file here. To get started with editing your notebook press the blue edit button to open the starboard environment"', page: '^/datasets/\\d+$' },
 	];
 

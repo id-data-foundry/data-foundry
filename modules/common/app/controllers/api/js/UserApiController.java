@@ -157,7 +157,7 @@ public class UserApiController extends AbstractApiController {
 		Dataset ds = project.getCompleteDataset();
 		if (ds == null || ds == Dataset.EMPTY_DATASET) {
 			return notFound(
-					Json.newObject().put("error", "No complete dataset available for file upload in this project."));
+					Json.newObject().put("error", "No files dataset available for file upload in this project."));
 		}
 
 		if (!ds.canAppend()) {

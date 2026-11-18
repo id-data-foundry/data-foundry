@@ -1,19 +1,19 @@
 @(token : String, p : Project)
-@main("Add existing dataset", "profile") {
+@main("Add files dataset", "profile") {
   <!-- navigation -->
   <nav class="">
     <div class="row">
       <div class="col s12">
         <a href="@routes.ProjectsController.index()" class="breadcrumb">Home</a>
         <a href="@routes.ProjectsController.view(p.getId())" class="breadcrumb">@p.getName()</a>
-        <a href="#" class="breadcrumb">Add existing dataset</a>
+        <a href="#" class="breadcrumb">Add files dataset</a>
       </div>
     </div>
   </nav>
 
   <div class="row center">
     <div class="col s12">  
-      <h2>Add Existing Dataset</h2>
+      <h2>Add Files Dataset</h2>
     </div>
   </div>
 

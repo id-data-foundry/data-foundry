@@ -1,0 +1,88 @@
+@()
+# Files Datasets: Your File Repository & Web Host
+
+Think of a Files dataset (`FILES`) as a **file repository and static web host** for your project. It is designed for storing general files (JSON, CSV, text, HTML, CSS, JS, images, documents) and hosting interactive web prototypes.
+
+**Important**: For programmatic uploads to a Files dataset, you must send your `api_token` in the **headers** of your request, and the file payload must be sent as `multipart/form-data` using the field name `files`.
+
+---
+
+## Available Actions
+*   **Upload file(s)**: `POST /api/v1/datasets/files/{dataset_id}` (requires `api_token` header and `files` in `multipart/form-data`)
+*   **Download latest file by filename (logged-in session)**: `GET /datasets/files/downloadLatest/{dataset_id}/{fileName}`
+*   **Download file by ID (logged-in session)**: `GET /datasets/files/download/{dataset_id}/{fileId}`
+*   **Download file publicly (requires Public Access Token)**: `GET /datasets/files/filePublic/{fileName}/{public_access_token}`
+*   **Serve file as web asset**: `GET /datasets/web/{dataset_id}/{filepath}`
+
+---
+
+## Example: Uploading and Reading Files (JavaScript)
+
+### 1. Upload a File to a Files Dataset
+Use `FormData` to construct a multipart request with the `files` field and an optional `description`:
+
+```javascript
+const datasetId = 104;
+const apiToken = 'df-xxxxxxxxxxxxxxxxxxxx';
+const url = `/api/v1/datasets/files/${datasetId}`;
+
+// Gather a File or Blob (e.g., from an <input type="file"> or generated JSON/text)
+const fileInput = document.querySelector('#file-input');
+const formData = new FormData();
+formData.append('files', fileInput.files[0]);
+formData.append('description', 'Uploaded from web prototype'); // optional
+
+fetch(url, {
+    method: 'POST',
+    headers: {
+        'api_token': apiToken
+        // Note: Do NOT set 'Content-Type' manually when using FormData
+    },
+    body: formData
+})
+.then(response => {
+    if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+    }
+    return response.json();
+})
+.then(result => {
+    console.log("File uploaded successfully:", result);
+})
+.catch(error => console.error("Upload error:", error));
+```
+
+### 2. Upload Generated JSON or Text as a File
+You can also create a `Blob` or `File` in memory and upload it directly:
+
+```javascript
+const datasetId = 104;
+const apiToken = 'df-xxxxxxxxxxxxxxxxxxxx';
+const url = `/api/v1/datasets/files/${datasetId}`;
+
+const payload = { timestamp: Date.now(), score: 42 };
+const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+
+const formData = new FormData();
+formData.append('files', blob, 'results.json');
+formData.append('description', 'Experiment results JSON');
+
+fetch(url, {
+    method: 'POST',
+    headers: {
+        'api_token': apiToken
+    },
+    body: formData
+})
+.then(response => response.json())
+.then(result => console.log("Saved results.json:", result));
+```
+
+### 3. Load a File Hosted in the Same Files Dataset
+When your HTML prototype is hosted inside a Files dataset, it can fetch sibling files (such as `.json`, `.csv`, or images) directly using a relative path:
+
+```javascript
+fetch('results.json')
+    .then(response => response.json())
+    .then(data => console.log("Loaded data:", data));
+```

@@ -365,7 +365,23 @@ GET			/datasets/diary/add/:id								controllers.api.DiaryDSController.add(reque
 POST		/datasets/diary/addMe/:id							controllers.api.DiaryDSController.addMe(request: Request, id: Long)
 POST		/datasets/diary/editMe/:id							controllers.api.DiaryDSController.editMe(request: Request, id: Long)
 
-# complete data "existing"
+# files data (primary routes; legacy /existing/ aliases kept below)
+GET			/datasets/files/add/:id								controllers.api.CompleteDSController.add(request: Request, id: Long)
+POST		/datasets/files/addMe/:id							controllers.api.CompleteDSController.addMe(request: Request, id: Long)
+POST		/datasets/files/editMe/:id							controllers.api.CompleteDSController.editMe(request: Request, id: Long)
+POST		/datasets/files/newFile/:id							controllers.api.CompleteDSController.newFile(request: Request, id: Long)
+POST		/datasets/files/uploadFile/:id						controllers.api.CompleteDSController.uploadFile(request: Request, id: Long)
+GET			/datasets/files/import/:id/:fileId/:filename		controllers.api.CompleteDSController.importFile(request: Request, id: Long, fileId: Long, filename: String)
+POST		/datasets/files/importFile/:id/:fileId				controllers.api.CompleteDSController.importFileMe(request: Request, id: Long, fileId: Long)
+GET			/datasets/files/importStatus/:uuid					controllers.api.CompleteDSController.importStatus(uuid: String)
+GET			/datasets/files/delete/:id/:fileId					controllers.api.CompleteDSController.delete(request: Request, id: Long, fileId: Long)
+GET			/datasets/files/download/:id/:fileId				controllers.api.CompleteDSController.downloadFile(request: Request, id: Long, fileId: Long)
+GET			/datasets/files/downloadLatest/:id/:fileName		controllers.api.CompleteDSController.downloadLatestFile(request: Request, id: Long, fileName: String)
+GET			/datasets/files/filePublic/:filename/*token			controllers.api.CompleteDSController.downloadFilePublic(filename: String, token: String)
+GET			/datasets/files/edit/:id/:fileId					controllers.api.CompleteDSController.editFile(request: Request, id: Long, fileId: Long)
+POST		/datasets/files/edit/:id/:fileId					controllers.api.CompleteDSController.saveFile(request: Request, id: Long, fileId: Long)
+
+# complete data "existing" (legacy aliases)
 GET			/datasets/existing/add/:id							controllers.api.CompleteDSController.add(request: Request, id: Long)
 POST		/datasets/existing/addMe/:id							controllers.api.CompleteDSController.addMe(request: Request, id: Long)
 POST		/datasets/existing/editMe/:id						controllers.api.CompleteDSController.editMe(request: Request, id: Long)
@@ -574,6 +590,7 @@ PUT			/api/v1/datasets/entity/:id							controllers.api.EntityDSController.updat
 DELETE		/api/v1/datasets/entity/:id							controllers.api.EntityDSController.deleteItemApi(request: Request, id: Long)
 
 POST		/api/v1/datasets/media/:id							controllers.api.MediaDSController.addItemApi(request: Request, id: Long)
+POST		/api/v1/datasets/files/:id							controllers.api.CompleteDSController.addItemApi(request: Request, id: Long)
 POST		/api/v1/datasets/existing/:id						controllers.api.CompleteDSController.addItemApi(request: Request, id: Long)
 PUT			/api/v1/datasets/media/:id/:itemId					controllers.api.MediaDSController.updateItemApi(request: Request, id: Long, itemId: Long)
 GET			/api/v1/datasets/media/:id/:filename					controllers.api.MediaDSController.getItemApi(request: Request, id: Long, filename: String)

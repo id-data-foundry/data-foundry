@@ -1767,7 +1767,7 @@ public class ChatbotController extends AbstractAsyncController {
 
 			// 2. Validate dataset type (must be COMPLETE)
 			if (ds.getDsType() != DatasetType.COMPLETE) {
-				return badRequest(Json.newObject().put("error", "Dataset is not a complete dataset"));
+				return badRequest(Json.newObject().put("error", "Dataset is not a files dataset"));
 			}
 
 			if (!ds.canAppend()) {

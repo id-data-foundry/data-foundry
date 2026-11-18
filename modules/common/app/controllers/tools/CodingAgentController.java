@@ -518,6 +518,8 @@ public class CodingAgentController extends AbstractAsyncController {
 					views.html.tools.codingagent.knowledge.entity.render().body(), Charset.defaultCharset());
 			FileUtils.writeStringToFile(new File(knowledgeDir, "DF-media-dataset.md"),
 					views.html.tools.codingagent.knowledge.media.render().body(), Charset.defaultCharset());
+			FileUtils.writeStringToFile(new File(knowledgeDir, "DF-files-dataset.md"),
+					views.html.tools.codingagent.knowledge.files.render().body(), Charset.defaultCharset());
 			FileUtils.writeStringToFile(new File(knowledgeDir, "Local-AI.md"),
 					views.html.tools.codingagent.knowledge.local_ai.render().body(), Charset.defaultCharset());
 		} catch (Exception e) {
@@ -923,6 +925,10 @@ public class CodingAgentController extends AbstractAsyncController {
 
 			ArrayNode datasetsNode = projectMetadata.putArray("datasets");
 			for (Dataset dataset : project.getDatasets()) {
+				if (dataset.isStudyManagement() || dataset.isSavedExport() || dataset.isScript()
+						|| dataset.isChatbot() || dataset.isNarrativeSurvey()) {
+					continue;
+				}
 				ObjectNode dsNode = Json.newObject();
 				dsNode.put("id", dataset.getId());
 				dsNode.put("name", dataset.getName());

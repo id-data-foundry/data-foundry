@@ -60,10 +60,29 @@ public enum DatasetType {
 	 */
 	public String toUIString() {
 		if (this.equals(COMPLETE)) {
-			return "EXISTING";
+			return "FILES";
 		} else {
 			return super.toString();
 		}
+	}
+
+	/**
+	 * Parse a dataset type string from UI/API inputs, supporting display aliases ("FILES", legacy "EXISTING") and enum
+	 * names ("COMPLETE", etc.).
+	 *
+	 * @param value raw dataset type string
+	 * @return matching DatasetType
+	 * @throws IllegalArgumentException if null or unknown
+	 */
+	public static DatasetType fromString(String value) {
+		if (value == null) {
+			throw new IllegalArgumentException("DatasetType value cannot be null");
+		}
+		String normalized = value.trim().toUpperCase();
+		if ("FILES".equals(normalized) || "EXISTING".equals(normalized)) {
+			return COMPLETE;
+		}
+		return DatasetType.valueOf(normalized);
 	}
 
 	public String toColor() {

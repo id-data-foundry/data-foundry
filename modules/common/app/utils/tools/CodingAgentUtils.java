@@ -300,10 +300,10 @@ public class CodingAgentUtils {
 
 	/**
 	 * Get the standardized string representation of a dataset type for coding agents and metadata. COMPLETE dataset
-	 * types are named as EXISTING to align with the DataFoundry UI.
+	 * types are named as FILES to align with the DataFoundry UI.
 	 *
 	 * @param type the dataset type
-	 * @return string representation of dataset type (e.g. EXISTING, IOT, ENTITY, etc.)
+	 * @return string representation of dataset type (e.g. FILES, IOT, ENTITY, etc.)
 	 */
 	public static String getDatasetType(DatasetType type) {
 		if (type == null) {
@@ -347,9 +347,9 @@ public class CodingAgentUtils {
 			routes.put("downloadCsv", "GET /datasets/download/" + datasetId);
 			break;
 		case COMPLETE:
-			routes.put("uploadFile", "POST /api/v1/datasets/existing/" + datasetId);
-			routes.put("downloadLatestFile", "GET /datasets/existing/downloadLatest/" + datasetId + "/{fileName}");
-			routes.put("downloadFile", "GET /datasets/existing/download/" + datasetId + "/{fileId}");
+			routes.put("uploadFile", "POST /api/v1/datasets/files/" + datasetId);
+			routes.put("downloadLatestFile", "GET /datasets/files/downloadLatest/" + datasetId + "/{fileName}");
+			routes.put("downloadFile", "GET /datasets/files/download/" + datasetId + "/{fileId}");
 			routes.put("web", "GET /datasets/web/" + datasetId + "/{filepath}");
 			break;
 		case ANNOTATION:
