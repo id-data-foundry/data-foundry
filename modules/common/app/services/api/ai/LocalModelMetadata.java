@@ -308,9 +308,48 @@ public class LocalModelMetadata {
 		if (resolved != null && !resolved.isEmpty()) {
 			return resolved;
 		}
+		// If vision/image-to-text placeholder is not explicitly configured in application.conf,
+		// attempt to resolve from loaded models marked with "vision" in type or tags (or legacy "🖼️")
+		if (PLACEHOLDER_VISION.equals(clean) || PLACEHOLDER_IMAGE_TO_TEXT.equals(clean)) {
+			String discoveredVision = findDiscoveredVisionModelId();
+			if (discoveredVision != null) {
+				return discoveredVision;
+			}
+		}
 		// If whitelisted but no specific model configured (e.g. unconfigured vision/image/stt/tts),
 		// do not fall back to an incompatible text model!
 		return placeholder;
+	}
+
+	private String findDiscoveredVisionModelId() {
+		if (modelmapper == null || modelmapper.isEmpty()) {
+			return null;
+		}
+		return modelmapper.values().stream()
+				.distinct()
+				.filter(m -> {
+					if (m == null || m.id() == null) {
+						return false;
+					}
+					if (m.type() != null) {
+						String lowerType = m.type().toLowerCase();
+						if (lowerType.contains("vision") || m.type().contains("🖼️")) {
+							return true;
+						}
+					}
+					if (m.tags() != null) {
+						for (String tag : m.tags()) {
+							if (tag != null && tag.equalsIgnoreCase("vision")) {
+								return true;
+							}
+						}
+					}
+					return false;
+				})
+				.sorted((a, b) -> a.id().compareTo(b.id()))
+				.map(ModelMetadata::id)
+				.findFirst()
+				.orElse(null);
 	}
 
 	/**

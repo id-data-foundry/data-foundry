@@ -65,6 +65,10 @@ public class RemoteApiRequest extends ApiRequest<String> implements ApiServiceCo
 	// the file that was posted to the action to create this request
 	private MultipartFormData<TemporaryFile> multipartFormData;
 
+	// optional numeric Person.id and prompt metadata for security audit logging
+	private long userId = -1L;
+	private String auditPrompt = "";
+
 	///////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 	public RemoteApiRequest(String type, int msTimeout, String username, String userAuthorization, long projectId) {
@@ -407,6 +411,22 @@ public class RemoteApiRequest extends ApiRequest<String> implements ApiServiceCo
 
 	public void setState(String state) {
 		this.state = state;
+	}
+
+	public long getUserId() {
+		return userId;
+	}
+
+	public void setUserId(long userId) {
+		this.userId = userId;
+	}
+
+	public String getAuditPrompt() {
+		return auditPrompt != null ? auditPrompt : "";
+	}
+
+	public void setAuditPrompt(String auditPrompt) {
+		this.auditPrompt = auditPrompt != null ? auditPrompt : "";
 	}
 
 }

@@ -631,8 +631,205 @@ public class UnmanagedAIApiControllerDocumentationTest {
 			var resUnauth = ws.apply(validDocsReq).toCompletableFuture().get();
 			assertTrue("Unauthenticated /documentation request with placeholder key must be rejected", resUnauth.left.isPresent());
 			assertEquals(401, resUnauth.left.get().status());
+
+			// 4. Browser WebSocket upgrade without HTTP Referer header, using Origin + referer query parameter
+			authenticated.set(true);
+			Http.RequestHeader browserWsReq = new Http.RequestBuilder()
+					.method("GET")
+					.uri("/v1/audio/transcriptions/stream?token=YOUR_API_KEY&referer=http%3A%2F%2Flocalhost%3A9000%2Fdocumentation%2FGuides%2FLocalAI%2Fexamples%2Fexample5.html")
+					.header("Host", "localhost:9000")
+					.header("Origin", "http://localhost:9000")
+					.build();
+			var resBrowserWs = ws.apply(browserWsReq).toCompletableFuture().get();
+			assertTrue("Browser WebSocket upgrade with Origin and referer query param under /documentation should be accepted",
+					resBrowserWs.right.isPresent());
+
+			// 5. Forged referer query param with mismatched Origin must be rejected
+			Http.RequestHeader forgedBrowserWsReq = new Http.RequestBuilder()
+					.method("GET")
+					.uri("/v1/audio/transcriptions/stream?token=YOUR_API_KEY&referer=http%3A%2F%2Flocalhost%3A9000%2Fdocumentation%2FGuides%2FLocalAI%2Fexamples%2Fexample5.html")
+					.header("Host", "localhost:9000")
+					.header("Origin", "http://evil.example")
+					.build();
+			var resForgedWs = ws.apply(forgedBrowserWsReq).toCompletableFuture().get();
+			assertTrue("Mismatched Origin on WebSocket referer query param must be rejected", resForgedWs.left.isPresent());
+			assertEquals(401, resForgedWs.left.get().status());
 		} finally {
 			sys.terminate();
+		}
+	}
+
+	@Test
+	public void testImageToImageLogsDocsUserAndSanitizedPrompt() throws Exception {
+		ch.qos.logback.classic.Logger controllerLogger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory
+				.getLogger(UnmanagedAIApiController.class);
+		ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender = new ch.qos.logback.core.read.ListAppender<>();
+		appender.start();
+		controllerLogger.addAppender(appender);
+		try {
+			// Minimal valid 1x1 PNG header bytes encoded as base64 data URL
+			byte[] pngHeader = new byte[] { (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D };
+			String b64 = java.util.Base64.getEncoder().encodeToString(pngHeader);
+			String unsafePrompt = "Place a cat inside\nthe coffee cup\r\ninjected=\"true\"";
+
+			Request docsReq = new Http.RequestBuilder()
+					.method("POST")
+					.uri("/v1/images/image-to-image")
+					.header("Host", "localhost:9000")
+					.header("Referer", "http://localhost:9000/documentation/Guides/LocalAI/examples/example17.html")
+					.bodyJson(play.libs.Json.newObject()
+							.put("image", "data:image/png;base64," + b64)
+							.put("prompt", unsafePrompt))
+					.build();
+
+			play.mvc.Result res = controller.imageToImage(docsReq).toCompletableFuture().get();
+			assertEquals(200, res.status());
+
+			TestableAiService svc = (TestableAiService) controller.aiApiService;
+			assertEquals("testuser", svc.lastRequest.getUsername());
+			assertEquals(unsafePrompt, svc.lastRequest.getAuditPrompt());
+
+			boolean foundAuditLog = appender.list.stream().anyMatch(ev -> {
+				String msg = ev.getFormattedMessage();
+				return msg.contains("ai.security.image_to_image")
+						&& msg.contains("path=/v1/images/image-to-image")
+						&& msg.contains("authType=docs_session")
+						&& msg.contains("username=testuser")
+						&& msg.contains("hasMask=false")
+						&& msg.contains("status=dispatched")
+						&& msg.contains("Place a cat inside the coffee cup  injected=\\\"true\\\"")
+						&& !msg.contains("\n")
+						&& !msg.contains("\r");
+			});
+			assertTrue("Expected sanitized security audit log entry for docs image-to-image request", foundAuditLog);
+		} finally {
+			controllerLogger.detachAppender(appender);
+		}
+	}
+
+	@Test
+	public void testImageToImageResolvesApiKeyUserIdAndProjectId() throws Exception {
+		TestableAiService apiKeySvc = new TestableAiService() {
+			@Override
+			public services.api.GenericApiService.ApiKeyDetails getApiKeyDetails(String apiKey) {
+				if ("df-valid-test-key".equals(apiKey)) {
+					return new services.api.GenericApiService.ApiKeyDetails(42L, "alice", "alice@tue.nl", 77L);
+				}
+				return null;
+			}
+		};
+		controller.aiApiService = apiKeySvc;
+
+		ch.qos.logback.classic.Logger controllerLogger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory
+				.getLogger(UnmanagedAIApiController.class);
+		ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender = new ch.qos.logback.core.read.ListAppender<>();
+		appender.start();
+		controllerLogger.addAppender(appender);
+		try {
+			byte[] jpegHeader = new byte[] { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 16, 'J', 'F', 'I', 'F', 0, 1 };
+			String b64 = java.util.Base64.getEncoder().encodeToString(jpegHeader);
+
+			Request apiReq = new Http.RequestBuilder()
+					.method("POST")
+					.uri("/v1/images/edits")
+					.header("Host", "localhost:9000")
+					.header("Authorization", "Bearer df-valid-test-key")
+					.bodyJson(play.libs.Json.newObject()
+							.put("image", "data:image/jpeg;base64," + b64)
+							.put("prompt", "Watercolor coffee cup"))
+					.build();
+
+			play.mvc.Result res = controller.imageEdit(apiReq).toCompletableFuture().get();
+			assertEquals(200, res.status());
+			assertEquals(42L, apiKeySvc.lastRequest.getUserId());
+			assertEquals("alice", apiKeySvc.lastRequest.getUsername());
+			assertEquals(77L, apiKeySvc.lastRequest.getProjectId());
+			assertEquals("Watercolor coffee cup", apiKeySvc.lastRequest.getAuditPrompt());
+
+			boolean foundAuditLog = appender.list.stream().anyMatch(ev -> {
+				String msg = ev.getFormattedMessage();
+				return msg.contains("ai.security.image_to_image")
+						&& msg.contains("path=/v1/images/edits")
+						&& msg.contains("authType=api_key")
+						&& msg.contains("userId=42")
+						&& msg.contains("username=alice")
+						&& msg.contains("email=alice@tue.nl")
+						&& msg.contains("projectId=77")
+						&& msg.contains("prompt=\"Watercolor coffee cup\"");
+			});
+			assertTrue("Expected security audit log with resolved API key userId/username/projectId", foundAuditLog);
+		} finally {
+			controllerLogger.detachAppender(appender);
+		}
+	}
+
+	@Test
+	public void testSanitizeForLogTruncatesAndStripsControlChars() {
+		assertEquals("hello world \\\"q\\\"", UnmanagedAIApiController.sanitizeForLog("hello\nworld\r\"q\""));
+		String longPrompt = "a".repeat(2500);
+		String sanitized = UnmanagedAIApiController.sanitizeForLog(longPrompt);
+		assertTrue("Truncated prompt should end with marker", sanitized.endsWith("...[truncated]"));
+		assertEquals(2000 + "...[truncated]".length(), sanitized.length());
+	}
+
+	@Test
+	public void testImageToImageUsesEmailInsteadOfPersonUserIdBio() throws Exception {
+		models.Person bob = new models.Person();
+		bob.setId(1L);
+		bob.setEmail("bob@research.org");
+		bob.setUser_id("Hey, I'm Bob, an Industrial Design student with many different interests.");
+
+		assertEquals("bob@research.org", services.api.GenericApiService.resolvePersonUsername(bob, "fallback"));
+
+		TestableAiService personLookupSvc = new TestableAiService() {
+			@Override
+			public Optional<models.Person> findPersonByEmailSafely(String email) {
+				return "bob@research.org".equals(email) ? Optional.of(bob) : Optional.empty();
+			}
+		};
+		controller.aiApiService = personLookupSvc;
+		controller.userAuth = new controllers.auth.UserAuth() {
+			@Override
+			public Optional<String> getUsername(Request request) {
+				return Optional.of("bob@research.org");
+			}
+		};
+
+		ch.qos.logback.classic.Logger controllerLogger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory
+				.getLogger(UnmanagedAIApiController.class);
+		ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender = new ch.qos.logback.core.read.ListAppender<>();
+		appender.start();
+		controllerLogger.addAppender(appender);
+		try {
+			byte[] pngHeader = new byte[] { (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D };
+			String b64 = java.util.Base64.getEncoder().encodeToString(pngHeader);
+
+			Request docsReq = new Http.RequestBuilder()
+					.method("POST")
+					.uri("/v1/images/image-to-image")
+					.header("Host", "localhost:9000")
+					.header("Referer", "http://localhost:9000/documentation/Guides/LocalAI/examples/example17.html")
+					.bodyJson(play.libs.Json.newObject()
+							.put("image", "data:image/png;base64," + b64)
+							.put("prompt", "Place a cat inside the cup"))
+					.build();
+
+			play.mvc.Result res = controller.imageToImage(docsReq).toCompletableFuture().get();
+			assertEquals(200, res.status());
+			assertEquals(1L, personLookupSvc.lastRequest.getUserId());
+			assertEquals("bob@research.org", personLookupSvc.lastRequest.getUsername());
+
+			boolean foundCleanAuditLog = appender.list.stream().anyMatch(ev -> {
+				String msg = ev.getFormattedMessage();
+				return msg.contains("ai.security.image_to_image")
+						&& msg.contains("userId=1")
+						&& msg.contains("username=bob@research.org")
+						&& msg.contains("email=bob@research.org")
+						&& !msg.contains("Industrial Design student");
+			});
+			assertTrue("Audit log must use email instead of Person.user_id bio text", foundCleanAuditLog);
+		} finally {
+			controllerLogger.detachAppender(appender);
 		}
 	}
 }

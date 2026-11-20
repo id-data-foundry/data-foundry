@@ -31,6 +31,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.typesafe.config.Config;
 
 import datasets.DatasetConnector;
+import models.Person;
 import play.Logger;
 import play.cache.SyncCacheApi;
 import play.libs.Files.TemporaryFile;
@@ -1166,20 +1167,67 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 		}
 	}
 
+	private static final int MAX_STORED_PROMPT_LENGTH = 4000;
+
+	public Optional<Person> findPersonByEmailSafely(String email) {
+		if (email == null || email.trim().isEmpty()) {
+			return Optional.empty();
+		}
+		try {
+			return Person.findByEmail(email.trim());
+		} catch (Exception | LinkageError ignored) {
+			// Ebean DB may be unavailable in isolated unit tests
+			return Optional.empty();
+		}
+	}
+
+	private static String extractAuditPrompt(RemoteApiRequest request) {
+		if (request == null) {
+			return "";
+		}
+		if (!request.getAuditPrompt().isEmpty()) {
+			return request.getAuditPrompt();
+		}
+		if (request.getParams() != null && request.getParams().has(REQUEST_PROMPT)) {
+			return request.getParams().path(REQUEST_PROMPT).asText("");
+		}
+		if (request.getMultipartFormData() != null && request.getMultipartFormData().asFormUrlEncoded() != null) {
+			String[] promptArr = request.getMultipartFormData().asFormUrlEncoded().get(REQUEST_PROMPT);
+			if (promptArr != null && promptArr.length > 0 && promptArr[0] != null) {
+				return promptArr[0];
+			}
+		}
+		return "";
+	}
+
 	public void logModelInvocation(RemoteApiRequest request, String model, String modelType, int requestedTokens,
 			boolean success, String errorMessage, long durationMs) {
 		String explicitUser = request != null ? request.getUsername() : null;
 		String apiKey = request != null ? request.getUserApiKey() : null;
-		logModelInvocation(apiKey, explicitUser, model, modelType, requestedTokens, success, errorMessage, durationMs);
+		long explicitUserId = request != null ? request.getUserId() : -1L;
+		long explicitProjectId = request != null ? request.getProjectId() : -1L;
+		String auditPrompt = ("image_edit".equals(modelType) || "i2i".equals(modelType))
+				? extractAuditPrompt(request)
+				: null;
+		logModelInvocation(apiKey, explicitUser, explicitUserId, explicitProjectId, auditPrompt, model, modelType,
+				requestedTokens, success, errorMessage, durationMs);
 	}
 
 	public void logModelInvocation(String apiKey, String model, String modelType, int requestedTokens, boolean success,
 			String errorMessage, long durationMs) {
-		logModelInvocation(apiKey, null, model, modelType, requestedTokens, success, errorMessage, durationMs);
+		logModelInvocation(apiKey, null, -1L, -1L, null, model, modelType, requestedTokens, success, errorMessage,
+				durationMs);
 	}
 
 	public void logModelInvocation(String apiKey, String explicitUsername, String model, String modelType,
 			int requestedTokens, boolean success, String errorMessage, long durationMs) {
+		logModelInvocation(apiKey, explicitUsername, -1L, -1L, null, model, modelType, requestedTokens, success,
+				errorMessage, durationMs);
+	}
+
+	private void logModelInvocation(String apiKey, String explicitUsername, long explicitUserId, long explicitProjectId,
+			String prompt, String model, String modelType, int requestedTokens, boolean success, String errorMessage,
+			long durationMs) {
 		dbLogExecutor.submit(() -> {
 			try {
 				initDatastoreIfNeeded();
@@ -1189,12 +1237,18 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 
 				String username = "SYSTEM";
 				String email = "system@df";
-				long projectId = -1L;
+				long projectId = explicitProjectId;
+				long userId = explicitUserId;
 
 				if (apiKey != null && !apiKey.isEmpty() && !apiKey.equals("SYSTEM")) {
 					ApiKeyDetails details = getApiKeyDetails(apiKey);
 					if (details != null) {
-						username = details.username();
+						if (details.userId() > 0) {
+							userId = details.userId();
+						}
+						username = (details.username() != null && !details.username().isEmpty()) ? details.username()
+								: (explicitUsername != null && !explicitUsername.trim().isEmpty() ? explicitUsername
+										: details.email());
 						email = details.email();
 						projectId = details.projectId();
 					} else if (apiKey.equals(getInternalDocumentationAPIKey())
@@ -1223,12 +1277,39 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 					}
 				}
 
+				if (userId <= 0 && username != null && !username.isEmpty() && !"SYSTEM".equalsIgnoreCase(username)
+						&& !"UNKNOWN".equalsIgnoreCase(username)) {
+					String lookupEmail = email.contains("@") ? email : username;
+					Optional<Person> personOpt = findPersonByEmailSafely(lookupEmail);
+					if (personOpt.isPresent() && personOpt.get().getId() != null) {
+						Person p = personOpt.get();
+						userId = p.getId();
+						String resolvedEmail = resolvePersonUsername(p, username);
+						if (!resolvedEmail.isEmpty()) {
+							username = resolvedEmail;
+						}
+						if (!p.getEmail().trim().isEmpty()) {
+							email = p.getEmail().trim();
+						}
+					}
+				}
+
 				ObjectNode dataNode = Json.newObject();
 				dataNode.put("success", success);
 				dataNode.put("tokens", requestedTokens);
 				dataNode.put("duration", durationMs);
 				dataNode.put("projectId", projectId);
+				if (userId > 0) {
+					dataNode.put("userId", userId);
+				}
 				dataNode.put("email", email);
+				if (prompt != null && !prompt.isEmpty()
+						&& ("image_edit".equals(modelType) || "i2i".equals(modelType))) {
+					String storedPrompt = prompt.length() > MAX_STORED_PROMPT_LENGTH
+							? prompt.substring(0, MAX_STORED_PROMPT_LENGTH)
+							: prompt;
+					dataNode.put("prompt", storedPrompt);
+				}
 				if (errorMessage != null && !errorMessage.isEmpty()) {
 					dataNode.put("error", errorMessage);
 				}

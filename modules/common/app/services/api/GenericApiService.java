@@ -107,7 +107,20 @@ abstract public class GenericApiService implements ApiServiceConstants {
 
 	protected static final Map<String, ApiKeyDetails> apiKeyCache = new java.util.concurrent.ConcurrentHashMap<>();
 
-	public record ApiKeyDetails(String username, String email, long projectId) {
+	public record ApiKeyDetails(long userId, String username, String email, long projectId) {
+		public ApiKeyDetails(String username, String email, long projectId) {
+			this(-1L, username, email, projectId);
+		}
+	}
+
+	public static String resolvePersonUsername(Person person, String fallback) {
+		if (person != null) {
+			String email = person.getEmail().trim();
+			if (!email.isEmpty()) {
+				return email;
+			}
+		}
+		return fallback != null ? fallback.trim() : "";
 	}
 
 	@Inject
@@ -298,17 +311,20 @@ abstract public class GenericApiService implements ApiServiceConstants {
 					long userId = on.path("user").asLong(-1L);
 					long projectId = on.path("project").asLong(-1L);
 					String email = on.path("email").asText("");
-					String username = "";
+					String username = email;
 					if (userId != -1L) {
 						Person p = Person.find.byId(userId);
 						if (p != null) {
-							username = p.getUser_id();
+							username = resolvePersonUsername(p, email);
+							if (email.isEmpty() && !p.getEmail().isEmpty()) {
+								email = p.getEmail().trim();
+							}
 						}
 					}
 					transaction.commit();
 
 					// 2. Cache result on success
-					ApiKeyDetails details = new ApiKeyDetails(username, email, projectId);
+					ApiKeyDetails details = new ApiKeyDetails(userId, username, email, projectId);
 					apiKeyCache.put(apiKey, details);
 					return details;
 				}

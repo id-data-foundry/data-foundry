@@ -209,4 +209,16 @@ public class LocalModelMetadataTest {
 		assertEquals("parakeet_v3", metadata.mapModelId("parakeet_v3"));
 		assertEquals(7, metadata.getModels().size());
 	}
+
+	@Test
+	public void testVisionPlaceholderAutoDiscoversVisionTypeOrTagFromLoadedModels() {
+		LocalModelMetadata metadata = new LocalModelMetadata();
+		String modelsJson = "["
+				+ "{\"id\": \"hermes-2-pro-llama-3-8b\", \"name\": \"Hermes 2\", \"type\": \"📄\", \"tags\": [\"small\"]},"
+				+ "{\"id\": \"gemma-4-e4b-it-mlx\", \"name\": \"Gemma 4 E4B\", \"type\": \"📄 + vision\", \"tags\": [\"small\", \"vision\"]}"
+				+ "]";
+		assertTrue(metadata.updateModels(modelsJson));
+		assertEquals("gemma-4-e4b-it-mlx", metadata.mapModelId("vision"));
+		assertEquals("gemma-4-e4b-it-mlx", metadata.mapModelId("image-to-text"));
+	}
 }

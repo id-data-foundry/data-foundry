@@ -26,7 +26,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import controllers.auth.UserAuth;
+import models.Person;
 import play.Environment;
+import play.Logger;
 import play.cache.SyncCacheApi;
 import play.libs.F;
 import play.libs.Files.TemporaryFile;
@@ -40,6 +42,8 @@ import play.mvc.Result;
 import play.mvc.Security.Authenticated;
 import play.mvc.WebSocket;
 import services.api.ApiServiceConstants;
+import services.api.GenericApiService;
+import services.api.GenericApiService.ApiKeyDetails;
 import services.api.ai.AiLane;
 import services.api.ai.AiLaneLimiter;
 import services.api.ai.LocalModelMetadata;
@@ -60,6 +64,9 @@ import org.apache.pekko.stream.javadsl.Source;
 import org.apache.pekko.stream.javadsl.SourceQueueWithComplete;
 
 public class UnmanagedAIApiController extends Controller implements ApiServiceConstants {
+
+	private static final Logger.ALogger logger = Logger.of(UnmanagedAIApiController.class);
+	private static final int MAX_LOG_PROMPT_LENGTH = 2000;
 
 	@Inject
 	UnmanagedAIApiService aiApiService;
@@ -112,6 +119,106 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 	public record ApiCall(String username, String apiKey) {
 	}
 
+	record AuditActor(long userId, String username, String email, long projectId, String authType) {
+	}
+
+	static String sanitizeForLog(String value) {
+		if (value == null || value.isEmpty()) {
+			return "";
+		}
+		int limit = Math.min(value.length(), MAX_LOG_PROMPT_LENGTH);
+		StringBuilder sb = new StringBuilder(limit);
+		for (int i = 0; i < limit; i++) {
+			char c = value.charAt(i);
+			if (c == '\r' || c == '\n' || c == '\t' || Character.isISOControl(c)) {
+				sb.append(' ');
+			} else if (c == '"') {
+				sb.append("\\\"");
+			} else {
+				sb.append(c);
+			}
+		}
+		if (value.length() > MAX_LOG_PROMPT_LENGTH) {
+			sb.append("...[truncated]");
+		}
+		return sb.toString();
+	}
+
+	AuditActor resolveAuditActor(Request request, ApiCall call) {
+		if (call == null) {
+			return new AuditActor(-1L, "UNKNOWN", "", -1L, "unauthorized");
+		}
+		String apiKey = call.apiKey() != null ? call.apiKey() : "";
+		String username = call.username() != null ? call.username().trim() : "";
+
+		if (aiApiService != null && apiKey.equals(aiApiService.getInternalSystemKey())) {
+			return new AuditActor(-1L, username.isEmpty() ? "SYSTEM" : username, "", -1L, "system");
+		}
+
+		if (aiApiService != null && apiKey.equals(aiApiService.getInternalDocumentationAPIKey())) {
+			String sessionUser = (userAuth != null && request != null)
+					? userAuth.getUsername(request).orElse("").trim()
+					: "";
+			if (username.isEmpty()) {
+				username = sessionUser;
+			}
+			long userId = -1L;
+			String email = username.contains("@") ? username : "";
+			if (!sessionUser.isEmpty()) {
+				Optional<Person> personOpt = aiApiService.findPersonByEmailSafely(sessionUser);
+				if (personOpt.isPresent()) {
+					Person p = personOpt.get();
+					if (p.getId() != null) {
+						userId = p.getId();
+					}
+					String resolvedEmail = GenericApiService.resolvePersonUsername(p, sessionUser);
+					if (!resolvedEmail.isEmpty()) {
+						username = resolvedEmail;
+					}
+					if (!p.getEmail().trim().isEmpty()) {
+						email = p.getEmail().trim();
+					}
+				}
+			}
+			return new AuditActor(userId, username.isEmpty() ? "UNKNOWN" : username, email, -1L, "docs_session");
+		}
+
+		if (aiApiService != null && !apiKey.isEmpty()) {
+			try {
+				ApiKeyDetails details = aiApiService.getApiKeyDetails(apiKey);
+				if (details != null) {
+					String resolvedUsername = (details.username() != null && !details.username().trim().isEmpty())
+							? details.username().trim()
+							: (!username.isEmpty() ? username
+									: (details.email() != null ? details.email() : "UNKNOWN"));
+					String email = details.email() != null ? details.email() : "";
+					return new AuditActor(details.userId(), resolvedUsername, email, details.projectId(), "api_key");
+				}
+			} catch (Exception ignored) {
+				// Datastore may be unavailable in isolated unit tests
+			}
+		}
+
+		return new AuditActor(-1L, username.isEmpty() ? "UNKNOWN" : username, "", -1L, "api_key");
+	}
+
+	private void logImageSecurityAudit(Request request, AuditActor actor, String requestId, String model,
+			boolean hasMask, String status, String prompt) {
+		logger.info(
+				"ai.security.image_to_image requestId={} path={} authType={} userId={} username={} email={} projectId={} model={} hasMask={} status={} prompt=\"{}\"",
+				requestId,
+				request != null ? request.path() : "",
+				actor.authType(),
+				actor.userId(),
+				sanitizeForLog(actor.username()),
+				sanitizeForLog(actor.email()),
+				actor.projectId(),
+				sanitizeForLog(model),
+				hasMask,
+				status,
+				sanitizeForLog(prompt));
+	}
+
 	Optional<ApiCall> authorize(Request request) {
 		String authHeader = request.header("Authorization").orElse("");
 		String authorization = "";
@@ -129,9 +236,12 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 		}
 		// 2. Require an active authenticated user session when using the internal documentation API key
 		if (apiKey.equals(aiApiService.getInternalDocumentationAPIKey())) {
-			if (userAuth == null || userAuth.getUsername(request).isEmpty() || !UserAuth.isValidRequestContext(request)) {
+			Optional<String> sessionUser = (userAuth != null) ? userAuth.getUsername(request) : Optional.empty();
+			if (sessionUser.isEmpty() || !UserAuth.isValidRequestContext(request)) {
 				return Optional.empty();
 			}
+			String username = request.header(ApiServiceConstants.X_API_USER).orElse(sessionUser.get());
+			return Optional.of(new ApiCall(username, apiKey));
 		}
 		String username = request.header(ApiServiceConstants.X_API_USER).orElse("");
 		return Optional.of(new ApiCall(username, apiKey));
@@ -545,10 +655,13 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 	private CompletionStage<Result> handleImageOperation(Request request, String task, String defaultPlaceholder) {
 		Optional<ApiCall> callOpt = authorize(request);
 		if (callOpt.isEmpty()) {
+			logImageSecurityAudit(request, new AuditActor(-1L, "UNKNOWN", "", -1L, "unauthorized"), "-", "", false,
+					"rejected_unauthorized", "");
 			return CompletableFuture
 					.completedFuture(badRequest(err("Authorization header missing or invalid", "unauthorized")));
 		}
 		ApiCall call = callOpt.get();
+		AuditActor actor = resolveAuditActor(request, call);
 
 		MultipartFormData<TemporaryFile> mpfd = request.body().asMultipartFormData();
 		String promptText = "";
@@ -556,61 +669,73 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 
 		if (mpfd != null && !mpfd.getFiles().isEmpty()) {
 			// 1. Multipart request
+			Map<String, String[]> rawFormMap = mpfd.asFormUrlEncoded();
+			String[] promptArr = rawFormMap.get("prompt");
+			if (promptArr != null && promptArr.length > 0) {
+				promptText = promptArr[0];
+			}
+			String[] modelArr = rawFormMap.get("model");
+			if (modelArr != null && modelArr.length > 0) {
+				requestedModel = modelArr[0];
+			}
+
 			FilePart<TemporaryFile> imgFile = mpfd.getFile("image");
 			if (imgFile == null && !mpfd.getFiles().isEmpty()) {
 				imgFile = mpfd.getFiles().get(0);
 			}
 			if (imgFile == null) {
+				logImageSecurityAudit(request, actor, "-", requestedModel, mpfd.getFile("mask") != null,
+						"rejected_missing_image", promptText);
 				return CompletableFuture
 						.completedFuture(badRequest(err("Missing 'image' file in multipart body.", "bad_request")));
 			}
 
 			File imageRawFile = imgFile.getRef().path().toFile();
 			if (!isValidImageFile(imageRawFile)) {
+				logImageSecurityAudit(request, actor, "-", requestedModel, mpfd.getFile("mask") != null,
+						"rejected_invalid_image", promptText);
 				return CompletableFuture.completedFuture(
 						badRequest(err("Invalid image format. Supported formats: PNG, JPEG, WEBP.", "invalid_image_format")));
 			}
 
 			FilePart<TemporaryFile> maskFile = mpfd.getFile("mask");
 			if (maskFile != null && !isValidImageFile(maskFile.getRef().path().toFile())) {
+				logImageSecurityAudit(request, actor, "-", requestedModel, true,
+						"rejected_invalid_mask", promptText);
 				return CompletableFuture.completedFuture(
 						badRequest(err("Invalid mask format. Supported formats: PNG, JPEG, WEBP.", "invalid_image_format")));
 			}
 
-			Map<String, String[]> formDataMap = new HashMap<>(mpfd.asFormUrlEncoded());
+			Map<String, String[]> formDataMap = new HashMap<>(rawFormMap);
 			clampDiffusionParameters(formDataMap);
 
-			String[] modelArr = formDataMap.get("model");
-			if (modelArr != null && modelArr.length > 0) {
-				requestedModel = modelArr[0];
-			}
-			String[] promptArr = formDataMap.get("prompt");
-			if (promptArr != null && promptArr.length > 0) {
-				promptText = promptArr[0];
-			}
-
-			String resolvedModel = aiApiService.resolveModel(requestedModel, defaultPlaceholder);
+			boolean hasMask = maskFile != null;
+			String effectivePlaceholder = hasMask ? defaultPlaceholder : LocalModelMetadata.PLACEHOLDER_IMAGE;
+			String resolvedModel = aiApiService.resolveModel(requestedModel, effectivePlaceholder);
 			formDataMap.put("model", new String[] { resolvedModel });
 
 			MultipartFormData<TemporaryFile> clampedMpfd = new SimpleMultipartFormData<>(formDataMap, mpfd.getFiles());
-			RemoteApiRequest req = new RemoteApiRequest(task, AiLane.IMAGE.timeoutMs(), call.username(),
-					call.apiKey(), -1L, Json.newObject());
-			req.setModel(resolvedModel);
-			req.setMultipartFormData(clampedMpfd);
-			final String finalPrompt = promptText;
-			return dispatchImageRequest(req, request, finalPrompt, List.of());
+			return dispatchAuditedImageRequest(request, actor, call, task, resolvedModel, hasMask, promptText,
+					Json.newObject(), clampedMpfd, List.of());
 		}
 
 		// 2. JSON request
 		JsonNode json = request.body().asJson();
 		if (json == null || !json.isObject()) {
+			logImageSecurityAudit(request, actor, "-", "", false, "rejected_invalid_body", "");
 			return CompletableFuture
 					.completedFuture(badRequest(err("Expecting JSON object or multipart/form-data body", "bad_request")));
 		}
 
 		ObjectNode requestParams = (ObjectNode) json;
+		promptText = requestParams.path("prompt").asText("");
+		requestedModel = requestParams.path("model").asText("");
+		String maskStr = requestParams.path("mask").asText("");
+		boolean hasMask = !maskStr.isEmpty();
+
 		String imageStr = requestParams.path("image").asText("");
 		if (imageStr.isEmpty()) {
+			logImageSecurityAudit(request, actor, "-", requestedModel, hasMask, "rejected_missing_image", promptText);
 			return CompletableFuture
 					.completedFuture(badRequest(err("Missing 'image' field in JSON request.", "bad_request")));
 		}
@@ -619,6 +744,8 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 		try {
 			ImageDecodeResult imgResult = decodeBase64OrUrlToTempFile(imageStr, "imgEdit_src", call);
 			if (imgResult.file == null) {
+				logImageSecurityAudit(request, actor, "-", requestedModel, hasMask, "rejected_invalid_image",
+						promptText);
 				return CompletableFuture.completedFuture(
 						status(imgResult.statusCode, err(imgResult.error, "bad_request")));
 			}
@@ -629,11 +756,12 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 			fileParts.add(new FilePart<>("image", "image.png", "image/png", tempImage,
 					tempImage.path().toFile().length()));
 
-			String maskStr = requestParams.path("mask").asText("");
-			if (!maskStr.isEmpty()) {
+			if (hasMask) {
 				ImageDecodeResult maskResult = decodeBase64OrUrlToTempFile(maskStr, "imgEdit_mask", call);
 				if (maskResult.file == null) {
 					cleanupTempFiles(tempFilesToClean);
+					logImageSecurityAudit(request, actor, "-", requestedModel, true, "rejected_invalid_mask",
+							promptText);
 					return CompletableFuture.completedFuture(
 							status(maskResult.statusCode, err(maskResult.error, "bad_request")));
 				}
@@ -652,23 +780,31 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 				}
 			});
 
-			requestedModel = requestParams.path("model").asText("");
-			promptText = requestParams.path("prompt").asText("");
-
-			String resolvedModel = aiApiService.resolveModel(requestedModel, defaultPlaceholder);
+			String effectivePlaceholder = hasMask ? defaultPlaceholder : LocalModelMetadata.PLACEHOLDER_IMAGE;
+			String resolvedModel = aiApiService.resolveModel(requestedModel, effectivePlaceholder);
 			formDataMap.put("model", new String[] { resolvedModel });
 
 			MultipartFormData<TemporaryFile> syntheticMpfd = new SimpleMultipartFormData<>(formDataMap, fileParts);
-			RemoteApiRequest req = new RemoteApiRequest(task, AiLane.IMAGE.timeoutMs(), call.username(),
-					call.apiKey(), -1L, requestParams);
-			req.setModel(resolvedModel);
-			req.setMultipartFormData(syntheticMpfd);
-			final String finalPrompt = promptText;
-			return dispatchImageRequest(req, request, finalPrompt, tempFilesToClean);
+			return dispatchAuditedImageRequest(request, actor, call, task, resolvedModel, hasMask, promptText,
+					requestParams, syntheticMpfd, tempFilesToClean);
 		} catch (Exception e) {
 			cleanupTempFiles(tempFilesToClean);
+			logImageSecurityAudit(request, actor, "-", requestedModel, hasMask, "rejected_exception", promptText);
 			return CompletableFuture.completedFuture(badRequest(err(e.getMessage(), "bad_request")));
 		}
+	}
+
+	private CompletionStage<Result> dispatchAuditedImageRequest(Request request, AuditActor actor, ApiCall call,
+			String task, String resolvedModel, boolean hasMask, String promptText, ObjectNode requestParams,
+			MultipartFormData<TemporaryFile> mpfd, List<TemporaryFile> tempFilesToClean) {
+		RemoteApiRequest req = new RemoteApiRequest(task, AiLane.IMAGE.timeoutMs(), actor.username(),
+				call.apiKey(), actor.projectId(), requestParams);
+		req.setUserId(actor.userId());
+		req.setAuditPrompt(promptText);
+		req.setModel(resolvedModel);
+		req.setMultipartFormData(mpfd);
+		logImageSecurityAudit(request, actor, req.getId(), resolvedModel, hasMask, "dispatched", promptText);
+		return dispatchImageRequest(req, request, promptText, tempFilesToClean);
 	}
 
 	private ImageDecodeResult decodeBase64OrUrlToTempFile(String str, String prefix, ApiCall call) {
@@ -989,7 +1125,23 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 	String checkDocumentationAPIKey(RequestHeader request, String authorization) {
 		String referrer = request.header(REFERER).orElse("");
 		if (referrer.isEmpty()) {
-			return authorization;
+			// Browser WebSocket upgrade requests do not send an HTTP Referer header (only Origin);
+			// fall back to the 'referer' query parameter when verified against the Origin header.
+			String queryRef = request.getQueryString("referer");
+			String origin = request.header("Origin").orElse("");
+			if (queryRef != null && !queryRef.isEmpty() && !origin.isEmpty()) {
+				try {
+					URL originUrl = new URL(origin);
+					URL qRefUrl = new URL(queryRef);
+					if (originUrl.getHost().equalsIgnoreCase(qRefUrl.getHost())) {
+						referrer = queryRef;
+					}
+				} catch (MalformedURLException ignored) {
+				}
+			}
+			if (referrer.isEmpty()) {
+				return authorization;
+			}
 		}
 
 		// Require authenticated user session to use internal documentation key
