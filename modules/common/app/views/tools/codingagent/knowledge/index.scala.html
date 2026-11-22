@@ -15,6 +15,16 @@ The agent will retrieve:
 
 This information is essential for configuring the API calls described in the guides below.
 
+### Important: Calling APIs from Hosted Web Pages
+When a prototype is hosted on Data Foundry via `sites.data-foundry.net/<host>/<token>/`, root-relative paths like `/api/v1/...` hit the proxy rather than Data Foundry. Resolve the base URL first:
+```javascript
+const _hostSeg = location.pathname.split('/').filter(Boolean)[0];
+const dfBase = (location.hostname === 'sites.data-foundry.net' && _hostSeg && /^[a-zA-Z0-9.-]+$/.test(_hostSeg))
+  ? 'https://' + _hostSeg
+  : '';
+```
+Use `${dfBase}/api/v1/...` in `fetch()` calls. Note that legacy `user.js` and `researcher.js` APIs are retired; use Dataset `api_token` endpoints (for dataset writes) or the Participant API (`/api/v1/participation.js`) for study participants.
+
 ---
 
 ## 1. IoT Datasets: Your Data Log

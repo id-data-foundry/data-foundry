@@ -5,6 +5,8 @@ Think of a Files dataset (`FILES`) as a **file repository and static web host** 
 
 **Important**: For programmatic uploads to a Files dataset, you must send your `api_token` in the **headers** of your request, and the file payload must be sent as `multipart/form-data` using the field name `files`.
 
+> **Security Warning**: Every file in a web-accessible Files dataset (including `config.json` or `.js` files) can be read by anyone with the web link. **Never embed a write-capable `api_token` inside a public web-hosted dataset** if visitors should not overwrite files. Instead, keep the public viewer read-only and place any `api_token`-enabled editor in a separate **private** Files dataset (with Web Access disabled) that uploads to the public dataset ID.
+
 ---
 
 ## Available Actions
@@ -24,7 +26,11 @@ Use `FormData` to construct a multipart request with the `files` field and an op
 ```javascript
 const datasetId = 104;
 const apiToken = 'df-xxxxxxxxxxxxxxxxxxxx';
-const url = `/api/v1/datasets/files/${datasetId}`;
+const _hostSeg = location.pathname.split('/').filter(Boolean)[0];
+const dfBase = (location.hostname === 'sites.data-foundry.net' && _hostSeg && /^[a-zA-Z0-9.-]+$/.test(_hostSeg))
+  ? 'https://' + _hostSeg
+  : '';
+const url = `${dfBase}/api/v1/datasets/files/${datasetId}`;
 
 // Gather a File or Blob (e.g., from an <input type="file"> or generated JSON/text)
 const fileInput = document.querySelector('#file-input');
@@ -58,7 +64,11 @@ You can also create a `Blob` or `File` in memory and upload it directly:
 ```javascript
 const datasetId = 104;
 const apiToken = 'df-xxxxxxxxxxxxxxxxxxxx';
-const url = `/api/v1/datasets/files/${datasetId}`;
+const _hostSeg = location.pathname.split('/').filter(Boolean)[0];
+const dfBase = (location.hostname === 'sites.data-foundry.net' && _hostSeg && /^[a-zA-Z0-9.-]+$/.test(_hostSeg))
+  ? 'https://' + _hostSeg
+  : '';
+const url = `${dfBase}/api/v1/datasets/files/${datasetId}`;
 
 const payload = { timestamp: Date.now(), score: 42 };
 const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -82,7 +92,7 @@ fetch(url, {
 When your HTML prototype is hosted inside a Files dataset, it can fetch sibling files (such as `.json`, `.csv`, or images) directly using a relative path:
 
 ```javascript
-fetch('results.json')
+fetch('results.json', { cache: 'no-store' })
     .then(response => response.json())
     .then(data => console.log("Loaded data:", data));
 ```
