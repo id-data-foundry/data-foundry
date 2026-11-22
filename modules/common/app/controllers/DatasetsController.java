@@ -1381,6 +1381,20 @@ public class DatasetsController extends AbstractAsyncController {
 		}
 	}
 
+	private Optional<String> resolveWebEntryPoint(Dataset ds, CompleteDS cpds) {
+		String entryPointFile = ds.configuration(Dataset.WEB_ACCESS_ENTRY, "");
+		if (!entryPointFile.isEmpty()) {
+			return Optional.of(entryPointFile);
+		}
+		if (cpds.getFile("index.html").isPresent()) {
+			return Optional.of("index.html");
+		}
+		if (cpds.getFile("index.md").isPresent()) {
+			return Optional.of("index.md");
+		}
+		return Optional.empty();
+	}
+
 	private Result renderSandboxedShell(Request request, Dataset ds, String filename, File file, String baseHref) {
 		String lowerFilename = filename.toLowerCase();
 		String content = "";
@@ -1508,15 +1522,7 @@ public class DatasetsController extends AbstractAsyncController {
 			// Determine target file: if empty, resolve configured or default entry point
 			String targetFile = filePath != null ? filePath : "";
 			if (targetFile.equals("")) {
-				String entryPointFile = ds.configuration(Dataset.WEB_ACCESS_ENTRY, "");
-				if (entryPointFile.isEmpty()) {
-					if (cpds.getFile("index.html").isPresent()) {
-						entryPointFile = "index.html";
-					} else if (cpds.getFile("index.md").isPresent()) {
-						entryPointFile = "index.md";
-					}
-				}
-				targetFile = entryPointFile;
+				targetFile = resolveWebEntryPoint(ds, cpds).orElse("");
 			}
 
 			if (targetFile.isEmpty()) {
@@ -1728,23 +1734,10 @@ public class DatasetsController extends AbstractAsyncController {
 
 			// treatment of index or missing filename
 			if (filepath == null || filepath.equals("")) {
-
-				// first check whether we have a configured entry point
-				String entryPointFile = ds.configuration(Dataset.WEB_ACCESS_ENTRY, "");
-				if (!entryPointFile.isEmpty()) {
-					return redirect(routes.DatasetsController.webToken(webTokenStr, entryPointFile));
-				}
-
-				// if there is no entry point, we try default entry points: index.html
-				Optional<File> htmlIndexFile = cpds.getFile("index.html");
-				if (htmlIndexFile.isPresent()) {
-					return redirect(routes.DatasetsController.webToken(webTokenStr, "index.html"));
-				}
-
-				// if there is no entry point, we try default entry points: index.md
-				Optional<File> mdIndexFile = cpds.getFile("index.md");
-				if (mdIndexFile.isPresent()) {
-					return redirect(routes.DatasetsController.webToken(webTokenStr, "index.md"));
+				Optional<String> entryPoint = resolveWebEntryPoint(ds, cpds);
+				if (entryPoint.isPresent()) {
+					String viewParam = "tab".equalsIgnoreCase(request.getQueryString("view")) ? "?view=tab" : "";
+					return redirect(routes.DatasetsController.webToken(webTokenStr, entryPoint.get()).url() + viewParam);
 				}
 
 				// no index files present
@@ -1905,23 +1898,10 @@ public class DatasetsController extends AbstractAsyncController {
 
 			// treatment of index or missing filename
 			if (filepath == null || filepath.equals("")) {
-
-				// first check whether we have a configured entry point
-				String entryPointFile = ds.configuration(Dataset.WEB_ACCESS_ENTRY, "");
-				if (!entryPointFile.isEmpty()) {
-					return redirect(routes.DatasetsController.webViewer(viewerTokenStr, entryPointFile));
-				}
-
-				// if there is no entry point, we try default entry points: index.html
-				Optional<File> htmlIndexFile = cpds.getFile("index.html");
-				if (htmlIndexFile.isPresent()) {
-					return redirect(routes.DatasetsController.webViewer(viewerTokenStr, "index.html"));
-				}
-
-				// if there is no entry point, we try default entry points: index.md
-				Optional<File> mdIndexFile = cpds.getFile("index.md");
-				if (mdIndexFile.isPresent()) {
-					return redirect(routes.DatasetsController.webViewer(viewerTokenStr, "index.md"));
+				Optional<String> entryPoint = resolveWebEntryPoint(ds, cpds);
+				if (entryPoint.isPresent()) {
+					String viewParam = "tab".equalsIgnoreCase(request.getQueryString("view")) ? "?view=tab" : "";
+					return redirect(routes.DatasetsController.webViewer(viewerTokenStr, entryPoint.get()).url() + viewParam);
 				}
 
 				// no index files present

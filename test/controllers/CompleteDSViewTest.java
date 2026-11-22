@@ -704,4 +704,65 @@ public class CompleteDSViewTest extends WithApplication {
 		String body = contentAsString(editResult);
 		assertTrue("Must check event.source against iframe contentWindow in onMessage", body.contains("event.source !== frame.contentWindow"));
 	}
+
+	@Test
+	public void testRootWebTokenAndViewerPreserveViewTabAndRedirectToProxy() throws Exception {
+		File htmlFile = File.createTempFile("index", ".html");
+		Files.write(htmlFile.toPath(), "<!DOCTYPE html><html><head><title>Entry</title></head><body>Hi</body></html>".getBytes(StandardCharsets.UTF_8));
+		completeDS.storeFile(htmlFile, "index.html");
+		completeDS.addRecord("index.html", "Entry", new Date());
+		htmlFile.delete();
+
+		String webToken = tokenResolverUtil.getDatasetToken(dataset.getId());
+		dataset.getConfiguration().put(Dataset.WEB_ACCESS_TOKEN, webToken);
+		dataset.update();
+
+		// 1. Root /web/<token>/ without view=tab redirects to /web/<token>/index.html
+		Http.Request rootNoTabReq = createAuthenticatedRequest(GET, "/web/" + webToken + "/", null);
+		Result rootNoTabRes = datasetsController.webToken(rootNoTabReq, webToken, "").toCompletableFuture().get();
+		assertEquals(SEE_OTHER, rootNoTabRes.status());
+		assertEquals("/web/" + webToken + "/index.html", rootNoTabRes.redirectLocation().orElse(""));
+
+		// 2. Root /web/<token>/?view=tab preserves ?view=tab on entry-point redirect
+		Http.Request rootTabReq = createAuthenticatedRequest(GET, "/web/" + webToken + "/?view=tab", null);
+		Result rootTabRes = datasetsController.webToken(rootTabReq, webToken, "").toCompletableFuture().get();
+		assertEquals(SEE_OTHER, rootTabRes.status());
+		assertEquals("/web/" + webToken + "/index.html?view=tab", rootTabRes.redirectLocation().orElse(""));
+
+		// 3. Root /web/view/<viewerToken>/?view=tab preserves ?view=tab on entry-point redirect
+		String viewerToken = tokenResolverUtil.createViewerToken(dataset.getId(),
+				System.currentTimeMillis() + TokenResolverUtil.VIEWER_TOKEN_VALIDITY_MS);
+		Http.Request viewerRootTabReq = createAuthenticatedRequest(GET, "/web/view/" + viewerToken + "/?view=tab", null);
+		Result viewerRootTabRes = datasetsController.webViewer(viewerRootTabReq, viewerToken, "").toCompletableFuture().get();
+		assertEquals(SEE_OTHER, viewerRootTabRes.status());
+		assertEquals("/web/view/" + viewerToken + "/index.html?view=tab", viewerRootTabRes.redirectLocation().orElse(""));
+
+		// 4. Following the preserved ?view=tab redirect when df.web_proxy is active redirects to sites.data-foundry.net
+		java.util.HashMap<String, Object> proxyMap = new java.util.HashMap<>();
+		proxyMap.put("df.web_proxy", "https://sites.data-foundry.net");
+		utils.conf.ConfigurationUtils.setGlobalConfig(com.typesafe.config.ConfigFactory.parseMap(proxyMap));
+		try {
+			Http.Request followTokenReq = new Http.RequestBuilder()
+					.method(GET)
+					.uri(rootTabRes.redirectLocation().get())
+					.header("Host", "datafoundry.tue.nl")
+					.build();
+			Result followTokenRes = datasetsController.webToken(followTokenReq, webToken, "index.html").toCompletableFuture().get();
+			assertEquals(SEE_OTHER, followTokenRes.status());
+			assertEquals("https://sites.data-foundry.net/datafoundry.tue.nl/" + webToken + "/index.html",
+					followTokenRes.redirectLocation().orElse(""));
+
+			Http.Request followViewerReq = new Http.RequestBuilder()
+					.method(GET)
+					.uri(viewerRootTabRes.redirectLocation().get())
+					.header("Host", "datafoundry.tue.nl")
+					.build();
+			Result followViewerRes = datasetsController.webViewer(followViewerReq, viewerToken, "index.html").toCompletableFuture().get();
+			assertEquals(SEE_OTHER, followViewerRes.status());
+			assertEquals("https://sites.data-foundry.net/datafoundry.tue.nl/" + viewerToken + "/index.html",
+					followViewerRes.redirectLocation().orElse(""));
+		} finally {
+			utils.conf.ConfigurationUtils.setGlobalConfig(null);
+		}
+	}
 }
