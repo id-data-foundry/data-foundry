@@ -1,14 +1,18 @@
 package controllers.api.js;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static play.mvc.Http.Status.FORBIDDEN;
-import static play.mvc.Http.Status.OK;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static play.mvc.Http.Status.GONE;
+import static play.test.Helpers.GET;
 import static play.test.Helpers.POST;
+import static play.test.Helpers.contentAsString;
+import static play.test.Helpers.route;
 
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.Before;
@@ -23,6 +27,7 @@ import models.Dataset;
 import models.DatasetType;
 import models.Person;
 import models.Project;
+import models.ds.EntityDS;
 import models.sr.Participant;
 import play.Application;
 import play.inject.guice.GuiceApplicationBuilder;
@@ -35,6 +40,7 @@ import utils.auth.TokenResolverUtil;
 public class UserApiControllerSecurityTest extends WithApplication {
 
 	private UserApiController userApiController;
+	private ResearcherApiController researcherApiController;
 	private DatasetConnector datasetConnector;
 	private TokenResolverUtil tokenResolver;
 	private SessionStore sessionStore;
@@ -69,6 +75,7 @@ public class UserApiControllerSecurityTest extends WithApplication {
 	@Before
 	public void setUp() throws Exception {
 		userApiController = app.injector().instanceOf(UserApiController.class);
+		researcherApiController = app.injector().instanceOf(ResearcherApiController.class);
 		datasetConnector = app.injector().instanceOf(DatasetConnector.class);
 		tokenResolver = app.injector().instanceOf(TokenResolverUtil.class);
 		sessionStore = app.injector().instanceOf(SessionStore.class);
@@ -77,17 +84,14 @@ public class UserApiControllerSecurityTest extends WithApplication {
 		participantUser = createPerson("participant");
 		strangerUser = createPerson("stranger");
 
-		// Create public project
 		publicProject = Project.create("Public Security Project " + UUID.randomUUID(), ownerUser, "Public Description", false, false);
 		publicProject.setPublicProject(true);
 		publicProject.save();
 
-		// Add participantUser as enrolled participant in the project
 		Participant p = Participant.createInstance("Enrolled", "Participant", participantUser.getEmail(), publicProject);
 		publicProject.getParticipants().add(p);
 		publicProject.update();
 
-		// Create EntityDS in project
 		entityDataset = datasetConnector.create("User Profile DS", DatasetType.ENTITY, publicProject, "Entity DS", "Target", "true");
 		entityDataset.save();
 	}
@@ -113,53 +117,63 @@ public class UserApiControllerSecurityTest extends WithApplication {
 	}
 
 	@Test
-	public void testDF62_StrangerBlockedFromWritingProfileOnPublicProject() {
-		// DF-62: An authenticated stranger must not be able to write records to a public project's entity dataset
+	public void testRetiredUserApiReturns410GoneAndNeverMutatesProfileOrLeaksTokens() {
+		String ownerToken = tokenResolver.getParticipationToken(publicProject.getId(), ownerUser.getId());
 		String strangerToken = tokenResolver.getParticipationToken(publicProject.getId(), strangerUser.getId());
+		String ownerStableEntityId = tokenResolver.getStableParticipationToken(publicProject.getId(), ownerUser.getId());
+
+		// 1. /api/v1/:id/user.js returns 410 Gone with console.error guidance, no-store caching, and nosniff
+		Result jsRes = route(app, new Http.RequestBuilder().method(GET).uri("/api/v1/" + publicProject.getId() + "/user.js"));
+		assertEquals(GONE, jsRes.status());
+		assertEquals("no-store, private", jsRes.header("Cache-Control").orElse(""));
+		assertEquals("nosniff", jsRes.header("X-Content-Type-Options").orElse(""));
+		assertTrue(contentAsString(jsRes).contains("console.error"));
+		assertFalse(contentAsString(jsRes).contains(ownerToken));
+
+		// 2. Profile write returns 410 Gone for both stranger and owner and writes nothing to EntityDS
 		Map<String, String> form = new HashMap<>();
 		form.put("key", "secret_preference");
 		form.put("value", "malicious_override");
 
-		Http.Request request = createAuthenticatedPostRequest(
-				"/api/v1/" + publicProject.getId() + "/user/profile/" + strangerToken,
-				strangerUser,
-				form);
+		Result strangerSetRes = userApiController.setItem(
+				createAuthenticatedPostRequest("/api/v1/" + publicProject.getId() + "/user/profile/" + strangerToken, strangerUser, form),
+				publicProject.getId(), strangerToken);
+		assertEquals(GONE, strangerSetRes.status());
 
-		Result result = userApiController.setItem(request, publicProject.getId(), strangerToken);
-		assertEquals("Stranger must be forbidden from writing profile on public project", FORBIDDEN, result.status());
+		Result ownerSetRes = userApiController.setItem(
+				createAuthenticatedPostRequest("/api/v1/" + publicProject.getId() + "/user/profile/" + ownerToken, ownerUser, form),
+				publicProject.getId(), ownerToken);
+		assertEquals(GONE, ownerSetRes.status());
+
+		EntityDS entityDS = (EntityDS) datasetConnector.getDatasetDS(entityDataset);
+		assertTrue(entityDS.getItem(ownerStableEntityId, Optional.empty()).isEmpty());
+
+		// 3. File upload returns 410 Gone
+		Result uploadRes = userApiController.uploadFile(
+				createAuthenticatedPostRequest("/api/v1/" + publicProject.getId() + "/user/upload/" + ownerToken, ownerUser, Collections.emptyMap()),
+				publicProject.getId(), ownerToken);
+		assertEquals(GONE, uploadRes.status());
+		assertEquals("no-store, private", uploadRes.header("Cache-Control").orElse(""));
 	}
 
 	@Test
-	public void testDF62_EnrolledParticipantAllowedToWriteProfile() {
-		// Enrolled participant must be allowed to write their own profile
-		String participantToken = tokenResolver.getParticipationToken(publicProject.getId(), participantUser.getId());
-		Map<String, String> form = new HashMap<>();
-		form.put("key", "theme");
-		form.put("value", "dark");
+	public void testRetiredResearcherApiReturns410GoneAcrossAllRoutes() throws Exception {
+		Result jsRes = route(app, new Http.RequestBuilder().method(GET).uri("/api/v1/researcher.js"));
+		assertEquals(GONE, jsRes.status());
+		assertEquals("no-store, private", jsRes.header("Cache-Control").orElse(""));
+		assertEquals("nosniff", jsRes.header("X-Content-Type-Options").orElse(""));
+		assertTrue(contentAsString(jsRes).contains("console.error"));
 
-		Http.Request request = createAuthenticatedPostRequest(
-				"/api/v1/" + publicProject.getId() + "/user/profile/" + participantToken,
-				participantUser,
-				form);
+		Result csvRes = researcherApiController.getDataCSV(
+				new Http.RequestBuilder().method(GET).uri("/api/v1/researcher/getData/" + entityDataset.getId() + ".csv").build(),
+				entityDataset.getId(), "", -1L, -1L, -1L).toCompletableFuture().get();
+		assertEquals(GONE, csvRes.status());
+		assertEquals("no-store, private", csvRes.header("Cache-Control").orElse(""));
 
-		Result result = userApiController.setItem(request, publicProject.getId(), participantToken);
-		assertEquals("Enrolled participant should be permitted to set item", OK, result.status());
-	}
-
-	@Test
-	public void testDF62_ProjectOwnerAllowedToWriteProfile() {
-		// Project owner must be allowed to write profile
-		String ownerToken = tokenResolver.getParticipationToken(publicProject.getId(), ownerUser.getId());
-		Map<String, String> form = new HashMap<>();
-		form.put("key", "status");
-		form.put("value", "active");
-
-		Http.Request request = createAuthenticatedPostRequest(
-				"/api/v1/" + publicProject.getId() + "/user/profile/" + ownerToken,
-				ownerUser,
-				form);
-
-		Result result = userApiController.setItem(request, publicProject.getId(), ownerToken);
-		assertEquals("Project owner should be permitted to set item", OK, result.status());
+		Result jsonRes = researcherApiController.getDataJson(
+				new Http.RequestBuilder().method(GET).uri("/api/v1/researcher/getData/" + entityDataset.getId() + ".json").build(),
+				entityDataset.getId(), "", -1L, -1L, -1L).toCompletableFuture().get();
+		assertEquals(GONE, jsonRes.status());
+		assertEquals("no-store, private", jsonRes.header("Cache-Control").orElse(""));
 	}
 }
