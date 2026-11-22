@@ -8,6 +8,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.inject.Inject;
 
 import controllers.DatasetsController;
@@ -44,11 +45,18 @@ import utils.validators.FileTypeUtils;
 
 public class ParticipationApiController extends AbstractApiController {
 
+	public static final String PARTICIPANT_TOKEN_HEADER = "X-Participant-Token";
+	private static final java.util.regex.Pattern SAFE_HOST_PATTERN = java.util.regex.Pattern
+			.compile("^[a-zA-Z0-9.-]+(:[0-9]{1,5})?$");
+
 	final DatasetsController datasetsController;
 	final TokenResolverUtil tokenResolverUtil;
 	final DatasetConnector datasetConnector;
 
 	private static final Logger.ALogger logger = Logger.of(ParticipantApiController.class);
+
+	private record AuthorizedParticipant(Participant participant, String token, boolean fromCookie) {
+	}
 
 	@Inject
 	public ParticipationApiController(DatasetsController datasetsController, FormFactory formFactory,
@@ -60,147 +68,240 @@ public class ParticipationApiController extends AbstractApiController {
 		this.datasetConnector = datasetConnector;
 	}
 
-	public CompletionStage<Result> jsAPI(Request request) {
+	private Optional<AuthorizedParticipant> resolveAuthorizedParticipant(Request request, String explicitToken) {
+		boolean fromCookie = false;
+		String token = explicitToken != null ? explicitToken.trim() : "";
+		if (token.isEmpty() && request != null) {
+			token = request.header(PARTICIPANT_TOKEN_HEADER).orElse("").trim();
+		}
+		if (token.isEmpty() && request != null) {
+			String authHeader = request.header("Authorization").orElse("").trim();
+			if (authHeader.regionMatches(true, 0, "Bearer ", 0, 7)) {
+				token = authHeader.substring(7).trim();
+			}
+		}
+		if (token.isEmpty() && request != null) {
+			if (!controllers.auth.UserAuth.isValidRequestContext(request)) {
+				return Optional.empty();
+			}
+			token = session(request, ParticipantAuth.PARTICIPANT_ID);
+			fromCookie = true;
+		}
+		if (token == null || token.isEmpty()) {
+			return Optional.empty();
+		}
 
-		// high-load possibility, wrap in CompletableFuture
+		long participantId = tokenResolverUtil.getParticipantIdFromParticipationToken(token);
+		if (participantId <= 0) {
+			return Optional.empty();
+		}
+
+		Participant participant = Participant.find.byId(participantId);
+		if (participant == null || participant.getProject() == null || participant.declined()) {
+			return Optional.empty();
+		}
+
+		long projectId = tokenResolverUtil.getProjectIdFromParticipationToken(token);
+		if (projectId != participant.getProject().getId()) {
+			return Optional.empty();
+		}
+
+		if (!tokenResolverUtil.isValidParticipationToken(token, participant)) {
+			return Optional.empty();
+		}
+
+		return Optional.of(new AuthorizedParticipant(participant, token, fromCookie));
+	}
+
+	private String resolveServerBaseUrl(Request request) {
+		if (request != null) {
+			String host = request.host();
+			if (host != null) {
+				String trimmedHost = host.trim();
+				if (!trimmedHost.isEmpty() && SAFE_HOST_PATTERN.matcher(trimmedHost).matches()) {
+					boolean isHttps = request.secure()
+							|| "https".equalsIgnoreCase(request.header("X-Forwarded-Proto").orElse(""));
+					return (isHttps ? "https://" : "http://") + trimmedHost;
+				}
+			}
+		}
+		com.typesafe.config.Config cfg = utils.conf.ConfigurationUtils.getGlobalConfig();
+		if (cfg != null && cfg.hasPath(utils.conf.ConfigurationUtils.DF_BASEURL)) {
+			String base = cfg.getString(utils.conf.ConfigurationUtils.DF_BASEURL);
+			if (base != null && !base.trim().isEmpty()) {
+				return base.trim().replaceAll("/+$", "");
+			}
+		}
+		return "";
+	}
+
+	private List<Device> ensureParticipantWebDevice(Request request, Participant participant) {
+		List<Device> devices = participant.getClusterDevices();
+		if (!devices.isEmpty()) {
+			return devices;
+		}
+
+		final String deviceName;
+		final String location;
+		Dataset wds = participant.getProject().getParticipantStudyDataset();
+		if (wds.getId() < 0) {
+			deviceName = participant.getName() + " PSP";
+			location = "";
+		} else {
+			deviceName = participant.getName() + " PSP " + wds.getName();
+			location = controllers.routes.DatasetsController.web(wds.getId(), "").absoluteURL(request, true);
+		}
+
+		Device device = new Device();
+		device.create();
+		device.setName(deviceName);
+		device.setCategory("web");
+		device.setSubtype("");
+		device.setIpAddress("");
+		device.setLocation(location);
+		device.setConfiguration("");
+		device.setProject(participant.getProject());
+		device.setPublicParameter1(participant.getPublicParameter1());
+		device.setPublicParameter2(participant.getPublicParameter2());
+		device.setPublicParameter3(participant.getPublicParameter3());
+		device.save();
+		devices.add(device);
+
+		Cluster cluster = new Cluster(participant.getName() + "-" + deviceName);
+		cluster.create();
+		participant.getProject().getClusters().add(cluster);
+		participant.getProject().update();
+
+		cluster.add(participant);
+		cluster.add(device);
+		return devices;
+	}
+
+	private String renderParticipantJs(Participant participant, String token, boolean fromCookie, long projectId,
+			Request request) {
+		String serverBaseUrl = resolveServerBaseUrl(request);
+		String embeddedToken = (!fromCookie && token != null) ? token : "";
+		return views.html.elements.api.participantJSAPI
+				.render(participant, embeddedToken, serverBaseUrl, fromCookie, projectId, request)
+				.toString()
+				.replace("</script>", "");
+	}
+
+	public CompletionStage<Result> jsAPI(Request request, String token) {
 		return CompletableFuture.supplyAsync(() -> {
-
-			// only resolve the participant from session token
-			String invite_token = session(request, ParticipantAuth.PARTICIPANT_ID);
-
-			// check participant id from invite_id
-			long participant_id = tokenResolverUtil.getParticipantIdFromParticipationToken(invite_token);
-			if (participant_id <= 0) {
-				return ok(views.html.elements.api.participantJSAPI.render(null, request)).as(TEXT_JAVASCRIPT);
+			Optional<AuthorizedParticipant> authOpt = resolveAuthorizedParticipant(request, token);
+			if (authOpt.isEmpty()) {
+				return ok(renderParticipantJs(null, "", false, -1L, request))
+						.as(TEXT_JAVASCRIPT)
+						.withHeader("Cache-Control", "no-store, private");
 			}
 
-			// check participant object
-			Participant participant = Participant.find.byId(participant_id);
-			if (participant == null) {
-				return ok(views.html.elements.api.participantJSAPI.render(null, request)).as(TEXT_JAVASCRIPT);
-			}
-
-			// check participant in the correct project
-			long project_id = tokenResolverUtil.getProjectIdFromParticipationToken(invite_token);
-			if (project_id != participant.getProject().getId()) {
-				return ok(views.html.elements.api.participantJSAPI.render(null, request)).as(TEXT_JAVASCRIPT);
-			}
-
-			final String deviceName;
-			final String location;
-			Dataset wds = participant.getProject().getParticipantStudyDataset();
-			if (wds.getId() < 0) {
-				// this case should not happen actually, because the PSD needs to be available to log an entry
-				deviceName = participant.getName() + " PSP";
-				location = "";
-			} else {
-				deviceName = participant.getName() + " PSP " + wds.getName();
-				location = controllers.routes.DatasetsController.web(wds.getId(), "").absoluteURL(request, true);
-			}
-
-			// check devices, if empty, create new device and cluster
-			List<Device> devices = participant.getClusterDevices();
-			if (devices.isEmpty()) {
-				// add new device and cluster it around the participant
-				Device device = new Device();
-				device.create();
-				device.setName(deviceName);
-				device.setCategory("web");
-				device.setSubtype("");
-				device.setIpAddress("");
-				device.setLocation(location);
-				device.setConfiguration("");
-				device.setProject(participant.getProject());
-				device.setPublicParameter1(participant.getPublicParameter1());
-				device.setPublicParameter2(participant.getPublicParameter2());
-				device.setPublicParameter3(participant.getPublicParameter3());
-				device.save();
-				devices.add(device);
-
-				Cluster cluster = new Cluster(participant.getName() + "-" + deviceName);
-				cluster.create();
-				participant.getProject().getClusters().add(cluster);
-				participant.getProject().update();
-
-				// wrap cluster around device and participant
-				cluster.add(participant);
-				cluster.add(device);
-			}
-
-			String output = views.html.elements.api.participantJSAPI.render(participant, request).toString()
-					.replace("</script>", "");
-			return ok(output).as(TEXT_JAVASCRIPT);
+			AuthorizedParticipant auth = authOpt.get();
+			ensureParticipantWebDevice(request, auth.participant());
+			return ok(renderParticipantJs(auth.participant(), auth.token(), auth.fromCookie(), -1L, request))
+					.as(TEXT_JAVASCRIPT)
+					.withHeader("Cache-Control", "no-store, private");
 		}, dbExecutor());
 	}
 
-	public CompletionStage<Result> anonymousJSAPI(Request request, long projectId) {
-
-		// high-load possibility, wrap in CompletableFuture
+	public CompletionStage<Result> anonymousJSAPI(Request request, long projectId, String token) {
 		return CompletableFuture.supplyAsync(() -> {
-
-			// check if a participant is already given in the session
-			String invite_token = session(request, ParticipantAuth.PARTICIPANT_ID);
-
-			// check participant id from invite_id
-			long participant_id = tokenResolverUtil.getParticipantIdFromParticipationToken(invite_token);
-			if (participant_id > 0) {
-				// check participant object
-				Participant participant = Participant.find.byId(participant_id);
-				if (participant != null) {
-					// check participant in the correct project
-					long participantProjectId = tokenResolverUtil.getProjectIdFromParticipationToken(invite_token);
-					if (participantProjectId == projectId) {
-						return redirect(controllers.api.js.routes.ParticipationApiController.jsAPI());
-					}
-				}
+			Optional<AuthorizedParticipant> existing = resolveAuthorizedParticipant(request, token);
+			if (existing.isPresent()
+					&& existing.get().participant().getProject().getId().equals(projectId)) {
+				AuthorizedParticipant auth = existing.get();
+				ensureParticipantWebDevice(request, auth.participant());
+				return ok(renderParticipantJs(auth.participant(), auth.token(), auth.fromCookie(), projectId, request))
+						.as(TEXT_JAVASCRIPT)
+						.withHeader("Cache-Control", "no-store, private");
 			}
 
-			// find project and check if the project is open for anonymous participant sign-up
 			Project project = Project.find.byId(projectId);
 			if (project != null && project.isSignupOpen()) {
-				// participant is not available --> create new anonymous participant
 				Participant part = Participant.createInstance("-", "-",
 						"Anonymous_sign-up_" + System.currentTimeMillis(), project);
 
-				// add to project
 				project.getParticipants().add(part);
 				project.update();
+				part.refresh();
 
-				String participantId = tokenResolverUtil.getParticipationToken(project.getId(), part.getId());
-				return redirect(controllers.api.js.routes.ParticipationApiController.jsAPI()).withNewSession()
-						.addingToSession(request, ParticipantAuth.PARTICIPANT_ID, participantId);
-			} else {
-				// no participant found, and project not available or auto sign-up not granted
-				return redirect(controllers.api.js.routes.ParticipationApiController.jsAPI());
+				String participantToken = tokenResolverUtil.getParticipationToken(part);
+				ensureParticipantWebDevice(request, part);
+
+				Result res = ok(renderParticipantJs(part, participantToken, false, projectId, request))
+						.as(TEXT_JAVASCRIPT)
+						.withHeader("Cache-Control", "no-store, private");
+				if (request != null && request.session().data().isEmpty()
+						&& controllers.auth.UserAuth.isValidRequestContext(request)) {
+					res = res.addingToSession(request, ParticipantAuth.PARTICIPANT_ID, participantToken);
+				}
+				return res;
 			}
+
+			return ok(renderParticipantJs(null, "", false, projectId, request))
+					.as(TEXT_JAVASCRIPT)
+					.withHeader("Cache-Control", "no-store, private");
 		}, dbExecutor());
 	}
 
-	public CompletionStage<Result> diaryEntry(Request request) {
-
-		// high-load possibility, wrap in CompletableFuture
+	public CompletionStage<Result> sessionInfo(Request request) {
 		return CompletableFuture.supplyAsync(() -> {
+			Optional<AuthorizedParticipant> authOpt = resolveAuthorizedParticipant(request, null);
+			if (authOpt.isEmpty()) {
+				return notFound(Json.newObject().put("error", "Invalid token"))
+						.as("application/json")
+						.withHeader("Cache-Control", "no-store, private");
+			}
 
-			// only resolve the participant from session token
-			String invite_token = session(request, ParticipantAuth.PARTICIPANT_ID);
+			Participant participant = authOpt.get().participant();
+			ensureParticipantWebDevice(request, participant);
+			Project project = participant.getProject();
 
-			// check participant id from invite_id
-			long participant_id = tokenResolverUtil.getParticipantIdFromParticipationToken(invite_token);
-			if (participant_id <= 0) {
+			ObjectNode res = Json.newObject();
+			res.put("id", participant.getId());
+			res.put("projectId", project.getId());
+			res.put("canAddDiaryEntry", project.getDiaryDataset().getId() > -1);
+			res.put("canLogData", project.getIoTDataset().getId() > -1);
+			res.put("canUploadImage", project.getMediaDataset().getId() > -1);
+			return ok(res).as("application/json").withHeader("Cache-Control", "no-store, private");
+		}, dbExecutor());
+	}
+
+	private Dataset resolveEntityDataset(Participant participant, String idStr) {
+		long id = DataUtils.parseLong(idStr, -1L);
+		if (id == -1L) {
+			return participant.getProject().getEntityDataset();
+		}
+		return participant.getProject().getDatasets().stream()
+				.filter(d -> d.getId() == id && d.getDsType() == DatasetType.ENTITY)
+				.findFirst()
+				.orElse(Dataset.EMPTY_DATASET);
+	}
+
+	private Cluster resolveParticipantCluster(Participant participant) {
+		Optional<Cluster> clusterOpt = participant.getCluster();
+		if (clusterOpt.isPresent()) {
+			return clusterOpt.get();
+		}
+		Cluster cluster = new Cluster(participant.getSlug());
+		cluster.setId(-1L);
+		cluster.getParticipants().add(participant);
+		for (Device d : participant.getClusterDevices()) {
+			cluster.getDevices().add(d);
+		}
+		for (Wearable w : participant.getClusterWearables()) {
+			cluster.getWearables().add(w);
+		}
+		return cluster;
+	}
+
+	public CompletionStage<Result> diaryEntry(Request request) {
+		return CompletableFuture.supplyAsync(() -> {
+			Optional<AuthorizedParticipant> authOpt = resolveAuthorizedParticipant(request, null);
+			if (authOpt.isEmpty()) {
 				return notFound("Invalid token");
 			}
-
-			// check participant object
-			Participant participant = Participant.find.byId(participant_id);
-			if (participant == null) {
-				return notFound("Participant not found");
-			}
-
-			// check participant in the correct project
-			long project_id = tokenResolverUtil.getProjectIdFromParticipationToken(invite_token);
-			if (project_id != participant.getProject().getId()) {
-				return notFound("Project not found");
-			}
+			Participant participant = authOpt.get().participant();
 
 			Dataset ds = participant.getProject().getDiaryDataset();
 			if (ds == Dataset.EMPTY_DATASET) {
@@ -226,79 +327,20 @@ public class ParticipationApiController extends AbstractApiController {
 	}
 
 	public CompletionStage<Result> logEntry(Request request) {
-
-		// high-load possibility, wrap in CompletableFuture
 		return CompletableFuture.supplyAsync(() -> {
-
-			// only resolve the participant from session token
-			String invite_token = session(request, ParticipantAuth.PARTICIPANT_ID);
-
-			// check participant id from invite_id
-			long participant_id = tokenResolverUtil.getParticipantIdFromParticipationToken(invite_token);
-			if (participant_id <= 0) {
+			Optional<AuthorizedParticipant> authOpt = resolveAuthorizedParticipant(request, null);
+			if (authOpt.isEmpty()) {
 				return notFound("Invalid token");
 			}
+			Participant participant = authOpt.get().participant();
 
-			// check participant object
-			Participant participant = Participant.find.byId(participant_id);
-			if (participant == null) {
-				return notFound("Participant not found");
-			}
-
-			// check participant in the correct project
-			long project_id = tokenResolverUtil.getProjectIdFromParticipationToken(invite_token);
-			if (project_id != participant.getProject().getId()) {
-				return notFound("Project not found");
-			}
-
-			// get the request payload / data
 			JsonNode jn = request.body().asJson();
 			if (jn == null) {
 				return notFound("Data invalid");
 			}
 
-			final String deviceName;
-			final String location;
-			Dataset wds = participant.getProject().getParticipantStudyDataset();
-			if (wds.getId() < 0) {
-				// this case should not happen actually, because the PSD needs to be available to log an entry
-				deviceName = participant.getName() + " PSP";
-				location = "";
-			} else {
-				deviceName = participant.getName() + " PSP " + wds.getName();
-				location = controllers.routes.DatasetsController.web(wds.getId(), "").absoluteURL(request, true);
-			}
+			List<Device> devices = ensureParticipantWebDevice(request, participant);
 
-			// check devices, if empty, create new device and cluster
-			List<Device> devices = participant.getClusterDevices();
-			if (devices.isEmpty()) {
-				// add new device and cluster it around the participant
-				Device device = new Device();
-				device.create();
-				device.setName(deviceName);
-				device.setCategory("web");
-				device.setSubtype("");
-				device.setIpAddress("");
-				device.setLocation(location);
-				device.setConfiguration("");
-				device.setProject(participant.getProject());
-				device.setPublicParameter1(participant.getPublicParameter1());
-				device.setPublicParameter2(participant.getPublicParameter2());
-				device.setPublicParameter3(participant.getPublicParameter3());
-				device.save();
-				devices.add(device);
-
-				Cluster cluster = new Cluster(participant.getName() + "-" + deviceName);
-				cluster.create();
-				participant.getProject().getClusters().add(cluster);
-				participant.getProject().update();
-
-				// wrap cluster around device and participant
-				cluster.add(participant);
-				cluster.add(device);
-			}
-
-			// log item
 			Dataset ds = participant.getProject().getIoTDataset();
 			if (ds == Dataset.EMPTY_DATASET) {
 				return notFound("Dataset not found");
@@ -318,33 +360,14 @@ public class ParticipationApiController extends AbstractApiController {
 	}
 
 	public CompletionStage<Result> uploadImage(Request request) {
-
-		// high-load possibility, wrap in CompletableFuture
 		return CompletableFuture.supplyAsync(() -> {
-
-			// check invite_token
-			String invite_token = session(request, ParticipantAuth.PARTICIPANT_ID);
-
-			// check invite_token again
-			if (invite_token == null || invite_token.length() == 0) {
+			Optional<AuthorizedParticipant> authOpt = resolveAuthorizedParticipant(request, null);
+			if (authOpt.isEmpty()) {
 				return notFound("Invalid token");
 			}
-
-			// check participant id from invite_id
-			long participant_id = tokenResolverUtil.getParticipantIdFromParticipationToken(invite_token);
-			if (participant_id < 0) {
-				return notFound("Invalid token");
-			}
-
-			// check participant
-			Participant participant = Participant.find.byId(participant_id);
-			if (participant == null) {
-				return notFound("Participant not found");
-			}
-
+			Participant participant = authOpt.get().participant();
 			Project project = participant.getProject();
 
-			// retrieve and check dataset
 			final Dataset ds = project.getMediaDataset();
 			if (ds == null || !ds.canAppend() || !ds.isOpenParticipation() || ds.getDsType() != DatasetType.MEDIA) {
 				return notFound("Dataset not found or misconfigured");
@@ -363,23 +386,18 @@ public class ParticipationApiController extends AbstractApiController {
 					for (int i = 0; i < fileParts.size(); i++) {
 						FilePart<TemporaryFile> filePart = fileParts.get(i);
 
-						// filename-based quick check
 						String tempFileName = filePart.getFilename();
 						if (!FileTypeUtils.looksLikeImageFile(tempFileName)) {
 							continue;
 						}
 
-						// content-based validation
 						if (!FileTypeUtils.validateAndLog(filePart, FileTypeUtils.FileCategory.IMAGE)) {
 							continue;
 						}
 
 						Date now = new Date();
-
-						// ensure that filename is unique on disk
 						String fileName = participant.getId() + "_" + now.getTime() + "_upload.png";
 
-						// store file, add record
 						TemporaryFile file = filePart.getRef();
 						Optional<String> storeFile = cpds.storeFile(file.path().toFile(), fileName);
 						if (storeFile.isPresent()) {
@@ -406,49 +424,18 @@ public class ParticipationApiController extends AbstractApiController {
 	}
 
 	public CompletionStage<Result> getItem(Request request, String idStr) {
-
-		// high-load possibility, wrap in CompletableFuture
 		return CompletableFuture.supplyAsync(() -> {
-
-			// only resolve the participant from session token
-			String invite_token = session(request, ParticipantAuth.PARTICIPANT_ID);
-
-			// check participant id from invite_id
-			long participant_id = tokenResolverUtil.getParticipantIdFromParticipationToken(invite_token);
-			if (participant_id <= 0) {
+			Optional<AuthorizedParticipant> authOpt = resolveAuthorizedParticipant(request, null);
+			if (authOpt.isEmpty()) {
 				return notFound("Invalid token");
 			}
+			Participant participant = authOpt.get().participant();
 
-			// check participant object
-			Participant participant = Participant.find.byId(participant_id);
-			if (participant == null) {
-				return notFound("Participant not found");
-			}
-
-			// check participant in the correct project
-			long project_id = tokenResolverUtil.getProjectIdFromParticipationToken(invite_token);
-			if (project_id != participant.getProject().getId()) {
-				return notFound("Project not found");
-			}
-
-			// find the entity dataset
-			Dataset ds = Dataset.EMPTY_DATASET;
-			long id = DataUtils.parseLong(idStr, -1L);
-			if (id == -1L) {
-				ds = participant.getProject().getEntityDataset();
-			} else {
-				Optional<Dataset> dsOpt = participant.getProject().getDatasets().stream().filter(d -> d.getId() == id)
-						.findFirst();
-				if (dsOpt.isPresent()) {
-					ds = dsOpt.get();
-				}
-			}
-
+			Dataset ds = resolveEntityDataset(participant, idStr);
 			if (ds == Dataset.EMPTY_DATASET) {
 				return notFound("Dataset not found");
 			}
 
-			// retrieve element
 			EntityDS entityDS = (EntityDS) datasetConnector.getDatasetDS(ds);
 			return ok(entityDS.getItem(participant.getRefId(), Optional.empty()).orElse(Json.newObject()))
 					.as("application/json");
@@ -456,52 +443,20 @@ public class ParticipationApiController extends AbstractApiController {
 	}
 
 	public CompletionStage<Result> setItem(Request request, String idStr) {
-
-		// high-load possibility, wrap in CompletableFuture
 		return CompletableFuture.supplyAsync(() -> {
-
-			// only resolve the participant from session token
-			String invite_token = session(request, ParticipantAuth.PARTICIPANT_ID);
-
-			// check participant id from invite_id
-			long participant_id = tokenResolverUtil.getParticipantIdFromParticipationToken(invite_token);
-			if (participant_id <= 0) {
+			Optional<AuthorizedParticipant> authOpt = resolveAuthorizedParticipant(request, null);
+			if (authOpt.isEmpty()) {
 				return notFound("Invalid token");
 			}
+			Participant participant = authOpt.get().participant();
 
-			// check participant object
-			Participant participant = Participant.find.byId(participant_id);
-			if (participant == null) {
-				return notFound("Participant not found");
-			}
-
-			// check participant in the correct project
-			long project_id = tokenResolverUtil.getProjectIdFromParticipationToken(invite_token);
-			if (project_id != participant.getProject().getId()) {
-				return notFound("Project not found");
-			}
-
-			// get the request payload / data
 			JsonNode jn = request.body().asJson();
 
-			// find the entity dataset
-			Dataset ds = Dataset.EMPTY_DATASET;
-			long id = DataUtils.parseLong(idStr, -1L);
-			if (id == -1L) {
-				ds = participant.getProject().getEntityDataset();
-			} else {
-				Optional<Dataset> dsOpt = participant.getProject().getDatasets().stream().filter(d -> d.getId() == id)
-						.findFirst();
-				if (dsOpt.isPresent()) {
-					ds = dsOpt.get();
-				}
-			}
-
+			Dataset ds = resolveEntityDataset(participant, idStr);
 			if (ds == Dataset.EMPTY_DATASET) {
 				return notFound("Dataset not found");
 			}
 
-			// set element
 			EntityDS entityDS = (EntityDS) datasetConnector.getDatasetDS(ds);
 			return ok(entityDS.updateItem(participant.getRefId(), Optional.empty(), jn).orElse(Json.newObject()))
 					.as("application/json");
@@ -509,29 +464,12 @@ public class ParticipationApiController extends AbstractApiController {
 	}
 
 	public CompletionStage<Result> getDataCSV(Request request, long id, long limit, long start, long end) {
-
-		// only resolve the participant from session token
-		String invite_token = session(request, ParticipantAuth.PARTICIPANT_ID);
-
-		// check participant id from invite_id
-		long participant_id = tokenResolverUtil.getParticipantIdFromParticipationToken(invite_token);
-		if (participant_id <= 0) {
+		Optional<AuthorizedParticipant> authOpt = resolveAuthorizedParticipant(request, null);
+		if (authOpt.isEmpty()) {
 			return CompletableFuture.completedFuture(notFound("Invalid token"));
 		}
+		Participant participant = authOpt.get().participant();
 
-		// check participant object
-		Participant participant = Participant.find.byId(participant_id);
-		if (participant == null) {
-			return CompletableFuture.completedFuture(notFound("Participant not found"));
-		}
-
-		// check participant in the correct project
-		long project_id = tokenResolverUtil.getProjectIdFromParticipationToken(invite_token);
-		if (project_id != participant.getProject().getId()) {
-			return CompletableFuture.completedFuture(notFound("Project not found"));
-		}
-
-		// check dataset and dataset type
 		Dataset ds = Dataset.find.byId(id);
 		if (ds == null || ds.getProject() == null
 				|| !ds.getProject().getId().equals(participant.getProject().getId())) {
@@ -543,54 +481,20 @@ public class ParticipationApiController extends AbstractApiController {
 			return CompletableFuture.completedFuture(forbidden("Dataset cannot be exported by participants."));
 		}
 
-		// configure filtering
-		final Cluster cluster;
-		Optional<Cluster> clusterOpt = participant.getCluster();
-		if (clusterOpt.isPresent()) {
-			cluster = clusterOpt.get();
-		} else {
-			cluster = new Cluster(participant.getSlug());
-			cluster.setId(-1l);
-			cluster.getParticipants().add(participant);
-			for (Device d : participant.getClusterDevices()) {
-				cluster.getDevices().add(d);
-			}
-			for (Wearable w : participant.getClusterWearables()) {
-				cluster.getWearables().add(w);
-			}
-		}
+		Cluster cluster = resolveParticipantCluster(participant);
 		DatasetUtils.fillClusterSlots(cluster);
 
 		return datasetsController.downloadInternal(request, id, ds, cluster, limit, start, end);
 	}
 
 	public CompletionStage<Result> getDataJson(Request request, long id, long limit, long start, long end) {
-
-		// high-load possibility, wrap in CompletableFuture
 		return CompletableFuture.supplyAsync(() -> {
-
-			// only resolve the participant from session token
-			String invite_token = session(request, ParticipantAuth.PARTICIPANT_ID);
-
-			// check participant id from invite_id
-			long participant_id = tokenResolverUtil.getParticipantIdFromParticipationToken(invite_token);
-			if (participant_id <= 0) {
+			Optional<AuthorizedParticipant> authOpt = resolveAuthorizedParticipant(request, null);
+			if (authOpt.isEmpty()) {
 				return notFound("Invalid token");
 			}
+			Participant participant = authOpt.get().participant();
 
-			// check participant object
-			Participant participant = Participant.find.byId(participant_id);
-			if (participant == null) {
-				return notFound("Participant not found");
-			}
-
-			// check participant in the correct project
-			long project_id = tokenResolverUtil.getProjectIdFromParticipationToken(invite_token);
-			if (project_id != participant.getProject().getId()) {
-				return notFound("Project not found");
-			}
-
-			// check dataset and dataset type
 			Dataset ds = Dataset.find.byId(id);
 			if (ds == null || ds.getProject() == null
 					|| !ds.getProject().getId().equals(participant.getProject().getId())) {
@@ -602,22 +506,7 @@ public class ParticipationApiController extends AbstractApiController {
 				return forbidden("Dataset cannot be exported by participants.");
 			}
 
-			// configure filtering
-			final Cluster cluster;
-			Optional<Cluster> clusterOpt = participant.getCluster();
-			if (clusterOpt.isPresent()) {
-				cluster = clusterOpt.get();
-			} else {
-				cluster = new Cluster(participant.getSlug());
-				cluster.setId(-1l);
-				cluster.getParticipants().add(participant);
-				for (Device d : participant.getClusterDevices()) {
-					cluster.getDevices().add(d);
-				}
-				for (Wearable w : participant.getClusterWearables()) {
-					cluster.getWearables().add(w);
-				}
-			}
+			Cluster cluster = resolveParticipantCluster(participant);
 			DatasetUtils.fillClusterSlots(cluster);
 
 			return ok(datasetConnector.getDatasetDS(ds).retrieveProjected(cluster, limit, start, end));

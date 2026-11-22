@@ -320,4 +320,168 @@ public class ParticipationApiControllerSecurityTest extends WithApplication {
 		assertEquals("Forged participation token with static _participation key must resolve to -1L",
 				Long.valueOf(-1L), tokenResolver.getParticipantIdFromParticipationToken(forgedStaticKey));
 	}
+
+	@Test
+	public void testStatelessHeaderAuthWorksWithoutSessionCookieFromOpaqueAndProxyOrigins() {
+		// 1. GET profile from Origin: null with X-Participant-Token (no session cookie)
+		Http.RequestBuilder getReq = new Http.RequestBuilder()
+				.method(GET)
+				.uri("/api/v1/participation/getProfile")
+				.header("Origin", "null")
+				.header(ParticipationApiController.PARTICIPANT_TOKEN_HEADER, tokenA);
+
+		Result getRes = route(app, getReq);
+		assertEquals(OK, getRes.status());
+		assertTrue(contentAsString(getRes).contains("secret_for_participant_a"));
+
+		// 2. POST profile from sites.data-foundry.net with X-Participant-Token (no session cookie)
+		Http.RequestBuilder postReq = new Http.RequestBuilder()
+				.method("POST")
+				.uri("/api/v1/participation/setProfile")
+				.header("Origin", "https://sites.data-foundry.net")
+				.header(ParticipationApiController.PARTICIPANT_TOKEN_HEADER, tokenA)
+				.bodyJson(Json.newObject().put("user_data", "updated_from_proxy"));
+
+		Result postRes = route(app, postReq);
+		assertEquals(OK, postRes.status());
+		assertTrue(contentAsString(postRes).contains("updated_from_proxy"));
+
+		// 3. GET timeseries data with X-Participant-Token from Origin: null
+		Http.RequestBuilder dataReq = new Http.RequestBuilder()
+				.method(GET)
+				.uri("/api/v1/participation/getData/" + timeseriesDs.getId() + ".json")
+				.header("Origin", "null")
+				.header(ParticipationApiController.PARTICIPANT_TOKEN_HEADER, tokenB);
+
+		Result dataRes = route(app, dataReq);
+		assertEquals(OK, dataRes.status());
+		assertTrue(contentAsString(dataRes).contains("secret_reading_from_device_b"));
+	}
+
+	@Test
+	public void testAnonymousJSAPIRendersTokenAndAbsoluteBaseUrlDirectlyWithoutRedirect() {
+		project.setSignupOpen(true);
+		project.update();
+
+		Http.RequestBuilder anonReq = new Http.RequestBuilder()
+				.method(GET)
+				.uri("/api/v1/" + project.getId() + "/anonymousParticipation.js")
+				.header("Host", "datafoundry.example.org")
+				.header("X-Forwarded-Proto", "https")
+				.header("Origin", "null");
+
+		Result anonRes = route(app, anonReq);
+		assertEquals("anonymousParticipation.js must return 200 directly without cookie-dependent redirect", OK, anonRes.status());
+
+		String js = contentAsString(anonRes);
+		assertTrue("JS must embed absolute server base URL", js.contains("https://datafoundry.example.org"));
+		assertTrue("JS must send X-Participant-Token header", js.contains("X-Participant-Token"));
+		assertFalse("Anonymous participant id must not be -1", js.contains("id: -1"));
+
+		// Extract minted token from generated JS and verify /api/v1/participation/session accepts it
+		java.util.regex.Matcher m = java.util.regex.Pattern.compile("_dfToken\\s*=\\s*\"([^\"]+)\"").matcher(js);
+		assertTrue("Generated JS must embed non-empty _dfToken", m.find() && !m.group(1).isEmpty());
+		String mintedToken = m.group(1);
+
+		Http.RequestBuilder sessionReq = new Http.RequestBuilder()
+				.method(GET)
+				.uri("/api/v1/participation/session")
+				.header("Origin", "null")
+				.header(ParticipationApiController.PARTICIPANT_TOKEN_HEADER, mintedToken);
+
+		Result sessionRes = route(app, sessionReq);
+		assertEquals(OK, sessionRes.status());
+		JsonNode sessionJson = Json.parse(contentAsString(sessionRes));
+		assertEquals(project.getId().longValue(), sessionJson.get("projectId").asLong());
+		assertTrue(sessionJson.get("id").asLong() > 0);
+	}
+
+	@Test
+	public void testQueryTokenJSAPIAndInvalidHeaderTokenRejected() throws Exception {
+		Http.RequestBuilder jsReq = new Http.RequestBuilder()
+				.method(GET)
+				.uri("/api/v1/participation.js?token=" + java.net.URLEncoder.encode(tokenA, java.nio.charset.StandardCharsets.UTF_8))
+				.header("Host", "datafoundry.example.org")
+				.header("X-Forwarded-Proto", "https");
+
+		Result jsRes = route(app, jsReq);
+		assertEquals(OK, jsRes.status());
+		String js = contentAsString(jsRes);
+		assertTrue("Expected participant id in JS, got: " + js, js.contains("id: " + participantA.getId()));
+		assertTrue(js.contains("https://datafoundry.example.org"));
+
+		long wrongCreation = participantA.getCreation().getTime() - 5000L;
+		String forgedWrongTs = tokenResolver.base64Encode(
+				utils.auth.SymEncryption.getTokenWithThirdId(project.getId(), participantA.getId(), wrongCreation, "test-project-token-secret-123456_participation"));
+
+		Http.RequestBuilder badReq = new Http.RequestBuilder()
+				.method(GET)
+				.uri("/api/v1/participation/getProfile")
+				.header(ParticipationApiController.PARTICIPANT_TOKEN_HEADER, forgedWrongTs);
+
+		Result badRes = route(app, badReq);
+		assertEquals("Forged header token must be rejected", NOT_FOUND, badRes.status());
+	}
+
+	@Test
+	public void testCookieFallbackDoesNotEchoTokenAndEnforcesRequestContext() {
+		// 1. Legitimate same-origin cookie request to participation.js must NOT echo the httpOnly session token into JS
+		Http.RequestBuilder cookieJsReq = new Http.RequestBuilder()
+				.method(GET)
+				.uri("/api/v1/participation.js")
+				.session(ParticipantAuth.PARTICIPANT_ID, tokenA);
+
+		Result cookieJsRes = route(app, cookieJsReq);
+		assertEquals(OK, cookieJsRes.status());
+		assertEquals("no-store, private", cookieJsRes.header("Cache-Control").orElse(""));
+		String js = contentAsString(cookieJsRes);
+		assertTrue("Participant ID should be populated for same-origin cookie session", js.contains("id: " + participantA.getId()));
+		assertTrue("Cookie auth flag should be true", js.contains("_cookieAuth = true"));
+		assertFalse("httpOnly session token must never be echoed into JS on cookie auth", js.contains(tokenA));
+
+		// 2. Cookie request from Origin: null or /web/ Referer without X-Participant-Token must be rejected
+		Http.RequestBuilder sandboxedCookieReq = new Http.RequestBuilder()
+				.method(GET)
+				.uri("/api/v1/participation/getProfile")
+				.header("Origin", "null")
+				.session(ParticipantAuth.PARTICIPANT_ID, tokenA);
+
+		Result sandboxedCookieRes = route(app, sandboxedCookieReq);
+		assertEquals("Cookie auth from Origin: null must be rejected", NOT_FOUND, sandboxedCookieRes.status());
+	}
+
+	@Test
+	public void testDeclinedParticipantNonEntityDatasetAndInvalidHostHeaderRejected() {
+		// 1. Non-ENTITY dataset ID passed to getProfile/:id must return 404 (not ClassCastException)
+		Http.RequestBuilder nonEntityReq = new Http.RequestBuilder()
+				.method(GET)
+				.uri("/api/v1/participation/getProfile/" + timeseriesDs.getId())
+				.header(ParticipationApiController.PARTICIPANT_TOKEN_HEADER, tokenA);
+
+		Result nonEntityRes = route(app, nonEntityReq);
+		assertEquals("Non-ENTITY dataset ID must return 404", NOT_FOUND, nonEntityRes.status());
+
+		// 2. Malformed Host header must not be reflected into _dfBase
+		Http.RequestBuilder badHostReq = new Http.RequestBuilder()
+				.method(GET)
+				.uri("/api/v1/participation.js")
+				.header("Host", "evil.example.org/injected#@")
+				.header(ParticipationApiController.PARTICIPANT_TOKEN_HEADER, tokenA);
+
+		Result badHostRes = route(app, badHostReq);
+		assertEquals(OK, badHostRes.status());
+		assertFalse("Malformed Host header must not be reflected", contentAsString(badHostRes).contains("evil.example.org"));
+
+		// 3. Declined participant must be rejected even with valid participation token
+		participantA.setStatus(models.sr.ParticipationStatus.DECLINE);
+		participantA.update();
+
+		Http.RequestBuilder declinedReq = new Http.RequestBuilder()
+				.method(GET)
+				.uri("/api/v1/participation/getProfile")
+				.header(ParticipationApiController.PARTICIPANT_TOKEN_HEADER, tokenA);
+
+		Result declinedRes = route(app, declinedReq);
+		assertEquals("Declined participant must be rejected", NOT_FOUND, declinedRes.status());
+	}
 }

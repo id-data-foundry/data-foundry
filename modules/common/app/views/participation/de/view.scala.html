@@ -56,7 +56,7 @@
                         Die Studie startet auf einer separaten Seite:
                     </p>
                     <p>
-                        <a href="@controllers.routes.DatasetsController.webToken(participantStudyDataset.getEffectiveWebToken(),"")"
+                        <a href="@controllers.routes.DatasetsController.webToken(participantStudyDataset.getEffectiveWebToken(),"")#df_participant=@helper.urlEncode(invite_token)"
                             class="btn" 
                             target="_blank" rel="noopener">
                             Öffnen
@@ -166,7 +166,7 @@
         }
         @if(participantDashboardDataset.getId() > -1) {
         <div id="participantDashboardPage" class="col s12">
-            <iframe src="@controllers.routes.DatasetsController.web(participantDashboardDataset.getId(),"")" style="width: 100%; height: 80vh; border: 0; margin-top: 1em;"></iframe>
+            <iframe src="@controllers.routes.DatasetsController.web(participantDashboardDataset.getId(),"")#df_participant=@helper.urlEncode(invite_token)" style="width: 100%; height: 80vh; border: 0; margin-top: 1em;"></iframe>
         </div>
         }
         <div id="settings" class="col s12">

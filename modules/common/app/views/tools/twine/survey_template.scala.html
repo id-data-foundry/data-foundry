@@ -71,9 +71,23 @@ Passages are linked by using double [ ] brackets around a title of another passa
 
 
 :: StoryScript [script]
-let el = document.createElement('script')
-el.src = "/api/v1/@projectId/anonymousParticipation.js"
-el.type = "text/javascript"
+let _dfBase = '';
+if (typeof location !== 'undefined' && location.hostname === 'sites.data-foundry.net') {
+  let _hostSeg = location.pathname.split('/').filter(Boolean)[0];
+  if (_hostSeg && /^[a-zA-Z0-9.-]+$/.test(_hostSeg)) _dfBase = 'https://' + _hostSeg;
+}
+let _hashTokenMatch = (typeof location !== 'undefined' && location.hash) ? location.hash.match(/(?:^#|&)df_participant=([^&]+)/) : null;
+let _storageKey = 'df_anon_token_@projectId';
+let _storedToken = '';
+try { _storedToken = localStorage.getItem(_storageKey) || ''; } catch (e) {}
+
+let el = document.createElement('script');
+if (_hashTokenMatch && _hashTokenMatch[1]) {
+  el.src = _dfBase + "/api/v1/participation.js";
+} else {
+  el.src = _dfBase + "/api/v1/@projectId/anonymousParticipation.js" + (_storedToken ? ("?token=" + encodeURIComponent(_storedToken)) : "");
+}
+el.type = "text/javascript";
 document.head.appendChild(el);
 (function checkDF() {
   if(window.DF === undefined) {

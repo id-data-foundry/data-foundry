@@ -1,182 +1,211 @@
-@(participant : sr.Participant)(implicit request: Http.Request)
+@(participant : sr.Participant, participantToken : String = "", serverBaseUrl : String = "", cookieAuth : Boolean = false, projectId : Long = -1L)(implicit request: Http.Request)
 
-@if(participant == null) {
-var DF = {
-	participant: {
-		id: -1,
-		canAddDiaryEntry: false,
-		diaryEntry: function() {
-			console.error('[error] no participant logged in')
-		},
-		setProfile: function() {
-			console.error('[error] no participant logged in')
-		},
-		getProfile: function() {
-			console.error('[error] no participant logged in')
-		},
-		getDataCSV: function() {
-			console.error('[error] no participant logged in')
-		},
-		getDataJson: function() {
-			console.error('[error] no participant logged in')
-		}
-	},
-	device : {
-		canLogData: false,
-		logData: function() {
-			console.error('[error] no participant logged in')
-		},
-		canUploadImage: false,
-		uploadImage: function() {
-			console.error('[error] no participant logged in')
+(function() {
+	var _dfBase = "@JavaScript(serverBaseUrl)";
+	var _dfToken = "@JavaScript(participantToken)";
+	var _cookieAuth = @if(cookieAuth){true}else{false};
+	var _projectId = @projectId;
+	var _serverResolved = @if(participant != null){true}else{false};
+	var _readyCallbacks = [];
+	var _isReady = _serverResolved;
+
+	if (_dfToken && _projectId > 0) {
+		try { localStorage.setItem('df_anon_token_' + _projectId, _dfToken); } catch (e) {}
+	}
+
+	if (!_dfToken && typeof location !== 'undefined' && location.hash) {
+		var m = location.hash.match(/(?:^#|&)df_participant=([^&]+)/);
+		if (m && m[1]) {
+			try {
+				_dfToken = decodeURIComponent(m[1]);
+			} catch (e) {
+				_dfToken = m[1];
+			}
 		}
 	}
-};
-} else {
-@Html(helper.javascriptRouter("jsRoutes")(
-      api.js.routes.javascript.ParticipationApiController.getDataCSV,
-      api.js.routes.javascript.ParticipationApiController.getDataJson
-).toString().replace("</script>", "").replace("<script  type=\"text/javascript\">", ""))
 
-var DF = {
-	participant: {
-		id: @participant.getId(),
-		@if(participant.getProject().getDiaryDataset().getId() > -1) {
-		// adding a diary entry is possible, use diaryEntry(...)
-		canAddDiaryEntry: true,
-		} else {
-		// adding a diary entry is not possible, using diaryEntry will produce an error message
-		canAddDiaryEntry: false,			
+	function _authHeaders(extra) {
+		var h = {};
+		if (_dfToken) {
+			h['X-Participant-Token'] = _dfToken;
 		}
-		diaryEntry: function(title, text) {
-			@if(participant.getProject().getDiaryDataset().getId() > -1) {
-			fetch('/@JavaScript(api.js.routes.ParticipationApiController.diaryEntry().relativeTo("/"))', {
-				method: 'POST',
-				headers: {
-					'Content-Type': 'application/json'
-				},
-				body: JSON.stringify({
-			    		title: title,
-			    		text: text
-			    	})
-			})
-			} else {
-			console.error('[error] no diary dataset available and active in project')
-			}
-		},
-		setProfile: function(data, id) {
-			@if(participant.getProject().getEntityDataset().getId() > -1) {
-			let urlID = id ? ('/' + id) : '';
-			fetch('/@JavaScript(api.js.routes.ParticipationApiController.setItem("").relativeTo("/"))' + urlID, {
-				method: 'POST',
-				body: JSON.stringify(data),
-				headers: {
-					'Content-Type': 'application/json'
-				}
-			})
-			} else {
-			console.error('[error] no entity dataset available and active in project')
-			}
-		},
-		getProfile: function(fn, id) {
-			@if(participant.getProject().getEntityDataset().getId() > -1) {
-			let urlID = id ? ('/' + id) : '';
-			fetch('/@JavaScript(api.js.routes.ParticipationApiController.getItem("").relativeTo("/"))' + urlID, {
-				method: 'GET',
-				headers: {
-					'Content-Type': 'application/json'
-				}
-			}).then(response => {
-				if(response.ok) {
-					return response.json()
-				} else {
-					throw new Error(`HTTP error! status: ${response.status}`)
-				}
-			}).then(data => fn(data))
-			} else {
-			console.error('[error] no entity dataset available and active in project')
-			}
-		},
-		getDataCSV: function(id, start, end, fn) {
-			if(typeof start === 'function') {
-				fn = start;
-				start = -1;
-			}
-			if(typeof end === 'function') {
-				fn = end;
-				end = -1;
-			}
+		if (extra) {
+			Object.keys(extra).forEach(function(k) { h[k] = extra[k]; });
+		}
+		return h;
+	}
 
-			let r = jsRoutes.controllers.api.js.ParticipationApiController.getDataCSV(id, start, end);
-			fetch(r.url).then(response => {
-				if(response.ok) {
-					return response.text()
-				} else {
-					throw new Error(`HTTP error! status: ${response.status}`)
-				}
-			}).then(data => fn(data))
-		},
-		getDataJson: function(id, start, end, fn) {
-			if(typeof start === 'function') {
-				fn = start;
-				start = -1;
-			}
-			if(typeof end === 'function') {
-				fn = end;
-				end = -1;
-			}
+	function _requireToken() {
+		if (!_dfToken && !_cookieAuth) {
+			console.error('[error] no participant logged in');
+			return false;
+		}
+		return true;
+	}
 
-			let r = jsRoutes.controllers.api.js.ParticipationApiController.getDataJson(id, start, end);
-			fetch(r.url).then(response => {
-				if(response.ok) {
-					return response.json()
-				} else {
-					throw new Error(`HTTP error! status: ${response.status}`)
-				}
-			}).then(data => fn(data))
-		}
-	},
-	device : {
-		@if(participant.getProject().getIoTDataset().getId() > -1) {
-		// logging data is possible, just use logData(...)
-		canLogData: true,
-		logData: function(data, activity) {
-			fetch('/@JavaScript(api.js.routes.ParticipationApiController.logEntry().relativeTo("/"))', {
-				method: 'POST',
-				headers: {
-					'Content-Type': 'application/json'
-				},
-				body: JSON.stringify({
-			    		activity: activity !== undefined ? activity : '',
-			    		data: JSON.stringify(data)
-			    	})
-			})
-		},
-		} else {
-		// logging data is not possible, using logData will produce an error message
-		canLogData: false,
-		logData: function(data, activity) {
-			console.error('[error] no IoT dataset available or active (check API token) in project')
-		},
-		}
-		@if(participant.getProject().getMediaDataset().getId() > -1) {
-		// uploading images is possible, just use uploadImage(...)
-		canUploadImage: true,
-		uploadImage: function(imageData) {
-			const formData = new FormData();
-			formData.append('participant_upload.png', imageData);
-			fetch('/@JavaScript(api.js.routes.ParticipationApiController.uploadImage().relativeTo("/"))', {
-				method: 'POST',
-				body: formData
-			})
-		}
-		} else {
-		// uploading images is not possible, using uploadImage will produce an error message
-		canUploadImage: false,
-		uploadImage: function() {
-			console.error('[error] no Media dataset available or active (check API token) in project')
-		}
+	function _flushReady() {
+		_isReady = true;
+		while (_readyCallbacks.length) {
+			var cb = _readyCallbacks.shift();
+			try { cb(window.DF); } catch (e) { console.error(e); }
 		}
 	}
-};
-}
+
+	window.DF = {
+		ready: function(cb) {
+			if (typeof cb !== 'function') return;
+			if (_isReady) {
+				cb(window.DF);
+			} else {
+				_readyCallbacks.push(cb);
+			}
+		},
+		participant: {
+			id: @if(participant != null){@participant.getId()}else{-1},
+			canAddDiaryEntry: @if(participant != null && participant.getProject().getDiaryDataset().getId() > -1){true}else{false},
+			diaryEntry: function(title, text) {
+				if (!_requireToken()) return;
+				@if(participant != null && participant.getProject().getDiaryDataset().getId() <= -1) {
+				console.error('[error] no diary dataset available and active in project');
+				return;
+				}
+				return fetch(_dfBase + '/@JavaScript(api.js.routes.ParticipationApiController.diaryEntry().relativeTo("/"))', {
+					method: 'POST',
+					headers: _authHeaders({ 'Content-Type': 'application/json' }),
+					body: JSON.stringify({
+						title: title,
+						text: text
+					})
+				});
+			},
+			setProfile: function(data, id) {
+				if (!_requireToken()) return;
+				@if(participant != null && participant.getProject().getEntityDataset().getId() <= -1) {
+				if (!id) {
+					console.error('[error] no entity dataset available and active in project');
+					return;
+				}
+				}
+				let urlID = id ? ('/' + id) : '';
+				return fetch(_dfBase + '/@JavaScript(api.js.routes.ParticipationApiController.setItem("").relativeTo("/"))' + urlID, {
+					method: 'POST',
+					body: JSON.stringify(data),
+					headers: _authHeaders({ 'Content-Type': 'application/json' })
+				});
+			},
+			getProfile: function(fn, id) {
+				if (!_requireToken()) return;
+				@if(participant != null && participant.getProject().getEntityDataset().getId() <= -1) {
+				if (!id) {
+					console.error('[error] no entity dataset available and active in project');
+					return;
+				}
+				}
+				let urlID = id ? ('/' + id) : '';
+				return fetch(_dfBase + '/@JavaScript(api.js.routes.ParticipationApiController.getItem("").relativeTo("/"))' + urlID, {
+					method: 'GET',
+					headers: _authHeaders({ 'Content-Type': 'application/json' })
+				}).then(response => {
+					if (response.ok) {
+						return response.json();
+					} else {
+						throw new Error(`HTTP error! status: ${response.status}`);
+					}
+				}).then(data => fn(data));
+			},
+			getDataCSV: function(id, start, end, fn) {
+				if (!_requireToken()) return;
+				if (typeof start === 'function') {
+					fn = start;
+					start = -1;
+				}
+				if (typeof end === 'function') {
+					fn = end;
+					end = -1;
+				}
+				let url = _dfBase + '/api/v1/participation/getData/' + encodeURIComponent(id) + '.csv?start=' + encodeURIComponent(start) + '&end=' + encodeURIComponent(end);
+				return fetch(url, {
+					headers: _authHeaders()
+				}).then(response => {
+					if (response.ok) {
+						return response.text();
+					} else {
+						throw new Error(`HTTP error! status: ${response.status}`);
+					}
+				}).then(data => fn(data));
+			},
+			getDataJson: function(id, start, end, fn) {
+				if (!_requireToken()) return;
+				if (typeof start === 'function') {
+					fn = start;
+					start = -1;
+				}
+				if (typeof end === 'function') {
+					fn = end;
+					end = -1;
+				}
+				let url = _dfBase + '/api/v1/participation/getData/' + encodeURIComponent(id) + '.json?start=' + encodeURIComponent(start) + '&end=' + encodeURIComponent(end);
+				return fetch(url, {
+					headers: _authHeaders()
+				}).then(response => {
+					if (response.ok) {
+						return response.json();
+					} else {
+						throw new Error(`HTTP error! status: ${response.status}`);
+					}
+				}).then(data => fn(data));
+			}
+		},
+		device: {
+			canLogData: @if(participant != null && participant.getProject().getIoTDataset().getId() > -1){true}else{false},
+			logData: function(data, activity) {
+				if (!_requireToken()) return;
+				@if(participant != null && participant.getProject().getIoTDataset().getId() <= -1) {
+				console.error('[error] no IoT dataset available or active (check API token) in project');
+				return;
+				}
+				return fetch(_dfBase + '/@JavaScript(api.js.routes.ParticipationApiController.logEntry().relativeTo("/"))', {
+					method: 'POST',
+					headers: _authHeaders({ 'Content-Type': 'application/json' }),
+					body: JSON.stringify({
+						activity: activity !== undefined ? activity : '',
+						data: JSON.stringify(data)
+					})
+				});
+			},
+			canUploadImage: @if(participant != null && participant.getProject().getMediaDataset().getId() > -1){true}else{false},
+			uploadImage: function(imageData) {
+				if (!_requireToken()) return;
+				@if(participant != null && participant.getProject().getMediaDataset().getId() <= -1) {
+				console.error('[error] no Media dataset available or active (check API token) in project');
+				return;
+				}
+				const formData = new FormData();
+				formData.append('participant_upload.png', imageData);
+				return fetch(_dfBase + '/@JavaScript(api.js.routes.ParticipationApiController.uploadImage().relativeTo("/"))', {
+					method: 'POST',
+					headers: _authHeaders(),
+					body: formData
+				});
+			}
+		}
+	};
+
+	if (!_serverResolved && _dfToken) {
+		fetch(_dfBase + '/@JavaScript(api.js.routes.ParticipationApiController.sessionInfo().relativeTo("/"))', {
+			headers: _authHeaders()
+		}).then(function(res) {
+			if (!res.ok) throw new Error('Invalid participant token');
+			return res.json();
+		}).then(function(info) {
+			window.DF.participant.id = info.id;
+			window.DF.participant.canAddDiaryEntry = !!info.canAddDiaryEntry;
+			window.DF.device.canLogData = !!info.canLogData;
+			window.DF.device.canUploadImage = !!info.canUploadImage;
+			_flushReady();
+		}).catch(function(err) {
+			console.error('[error] participant token validation failed:', err.message);
+			_flushReady();
+		});
+	}
+})();
