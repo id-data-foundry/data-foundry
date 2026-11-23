@@ -33,8 +33,7 @@ public class MediaProcessingServiceTest extends WithApplication {
 
 	@Test
 	public void testTimeoutConstants() {
-		assertTrue(MediaProcessingService.PROCESS_TIMEOUT_MINUTES > 0);
-		assertTrue(MediaProcessingService.FFMPEG_TIMEOUT_MINUTES > 0);
+		assertTrue(MediaProcessingService.EXPIRATION_TIMEOUT_SECS > 0);
 		assertTrue(MediaProcessingService.ESPEAK_TIMEOUT_SECONDS > 0);
 	}
 
@@ -54,14 +53,28 @@ public class MediaProcessingServiceTest extends WithApplication {
 	}
 
 	@Test
-	public void testImageProcessingDrainsStdoutConcurrentlyAndCleansUpTempFile() throws Exception {
+	public void testUnsupportedImageCleansUpTempFileAndReleasesPermit() throws Exception {
 		File tempImg = File.createTempFile("ocr_test_", ".png");
 		java.nio.file.Files.writeString(tempImg.toPath(), "dummy image bytes");
 
 		CompletionStage<String> stage = mediaProcessingService.scheduleMediaToTextProcess(tempImg, "en", "image/png",
 				"testUser", "token_ocr_test");
 		String result = stage.toCompletableFuture().get(10, TimeUnit.SECONDS);
-		assertTrue(result != null && !result.isEmpty());
+		assertTrue(result != null && result.startsWith("[ERROR]"));
+		assertTrue(!tempImg.exists());
+		assertEquals(0, mediaProcessingService.getEnqueuedJobs());
+	}
+
+	@Test
+	public void testUnsupportedAudioCleansUpTempFileAndReleasesPermit() throws Exception {
+		File tempAudio = File.createTempFile("stt_test_", ".wav");
+		java.nio.file.Files.writeString(tempAudio.toPath(), "dummy audio bytes");
+
+		CompletionStage<String> stage = mediaProcessingService.scheduleMediaToTextProcess(tempAudio, "en", "audio/wav",
+				"testUser", "token_stt_test");
+		String result = stage.toCompletableFuture().get(10, TimeUnit.SECONDS);
+		assertTrue(result != null && result.startsWith("[ERROR]"));
+		assertTrue(!tempAudio.exists());
 		assertEquals(0, mediaProcessingService.getEnqueuedJobs());
 	}
 }
