@@ -832,4 +832,43 @@ public class UnmanagedAIApiControllerDocumentationTest {
 			controllerLogger.detachAppender(appender);
 		}
 	}
+
+	@Test
+	public void testModelsPageRendersLlmTableWithPlaceholderPillsAndExcludesSidecars() {
+		com.typesafe.config.Config config = ConfigFactory.parseMap(java.util.Map.of(
+				"df.processing.ai.models.default", "hermes-2-pro-llama-3-8b",
+				"df.processing.ai.models.coding", "qwen/qwen3.6-35b-a3b",
+				"df.processing.ai.models.translate", "apertus-8b",
+				"df.processing.ai.models.vision", "gemma-4-e4b-it-mlx"
+		));
+		TestableAiService testAi = new TestableAiService(config);
+		testAi.getLocalModelMetadata().updateModels("["
+				+ "{\"id\": \"hermes-2-pro-llama-3-8b\", \"name\": \"Hermes 2\", \"type\": \"text\", \"tags\": [\"small\", \"tool\"], \"comment\": \"Default chat model\", \"link\": \"https://huggingface.co/NousResearch/Hermes-2-Pro-Llama-3-8B\"},"
+				+ "{\"id\": \"qwen3.6-35b-a3b\", \"name\": \"Qwen3.6 35b\", \"type\": \"text + vision\", \"tags\": [\"large\", \"vision\", \"coding\"], \"alias\": [\"qwen/qwen3.6-35b-a3b\"], \"description\": null, \"comment\": null, \"link\": \"https://...\"},"
+				+ "{\"id\": \"apertus-8b-instruct-2509\", \"name\": \"Apertus 8b\", \"type\": \"text\", \"tags\": [\"medium\", \"multilingual\"], \"alias\": [\"apertus-8b\"]},"
+				+ "{\"id\": \"gemma-4-e4b-it-mlx\", \"name\": \"Gemma 4 E4B\", \"type\": \"text + vision\", \"tags\": [\"small\", \"vision\"], \"description\": \"Multimodal model\"},"
+				+ "{\"id\": \"Flux-schnell\", \"name\": \"FLUX.1 Schnell\", \"type\": \"image\"},"
+				+ "{\"id\": \"parakeet_v3\", \"name\": \"parakeet_v3\"}"
+				+ "]");
+		controller.aiApiService = testAi;
+
+		Request req = new Http.RequestBuilder().method("GET").uri("/tools/models").build();
+		play.mvc.Result res = controller.modelsPage(req);
+		assertEquals(200, res.status());
+		String html = play.test.Helpers.contentAsString(res);
+		assertTrue(html.contains("hermes-2-pro-llama-3-8b"));
+		assertTrue(html.contains("qwen3.6-35b-a3b"));
+		assertTrue(html.contains("apertus-8b-instruct-2509"));
+		assertTrue(html.contains("gemma-4-e4b-it-mlx"));
+		assertFalse("Image generation sidecar model should be excluded from /tools/models", html.contains("Flux-schnell"));
+		assertFalse("STT sidecar model should be excluded from /tools/models", html.contains("parakeet_v3"));
+		assertTrue(html.contains("<th>Links</th>"));
+		assertFalse(html.contains("<th>Link</th>"));
+		assertFalse(html.contains("<th>Example</th>"));
+		assertTrue(html.contains("example4.html"));
+		assertTrue(html.contains("example8.html"));
+		assertTrue(html.contains("example15.html"));
+		assertTrue(html.contains("Default chat model"));
+		assertFalse("Placeholder link https://... should not be rendered as a model card link", html.contains("href=\"https://...\""));
+	}
 }

@@ -1112,7 +1112,12 @@ public class UnmanagedAIApiController extends Controller implements ApiServiceCo
 
 	@Authenticated(UserAuth.class)
 	public Result modelsPage(Request request) {
-		return ok(views.html.tools.ai.index.render(aiApiService.getModels()));
+		List<LocalModelMetadata.ModelMetadata> llmModels = aiApiService.getModels().stream()
+				.filter(LocalModelMetadata::isLlmDisplayModel)
+				.collect(java.util.stream.Collectors.toList());
+		Map<String, List<String>> placeholdersByModel = aiApiService.getLocalModelMetadata()
+				.getPlaceholdersByModelId();
+		return ok(views.html.tools.ai.index.render(llmModels, placeholdersByModel));
 	}
 
 	@Authenticated(UserAuth.class)

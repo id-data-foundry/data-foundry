@@ -1,34 +1,336 @@
-@(models: List[services.api.ai.LocalModelMetadata.ModelMetadata])
+@(models: List[services.api.ai.LocalModelMetadata.ModelMetadata], placeholdersByModel: java.util.Map[String, java.util.List[String]] = java.util.Map.of())
+@import java.util.List
+@import java.util.Locale
+@import scala.jdk.CollectionConverters._
+
+@placeholderColorClass(placeholder: String) = @{
+	placeholder.toLowerCase(Locale.ROOT) match {
+		case "default"   => "teal darken-1 white-text"
+		case "chat"      => "cyan darken-2 white-text"
+		case "text"      => "blue darken-1 white-text"
+		case "coding"    => "indigo darken-1 white-text"
+		case "vision"    => "purple darken-1 white-text"
+		case "translate" => "green darken-1 white-text"
+		case _           => "blue-grey darken-1 white-text"
+	}
+}
+
+@exampleLinkFor(model: services.api.ai.LocalModelMetadata.ModelMetadata, placeholders: List[String]) = @{
+	val lowerId = Option(model.id()).getOrElse("").toLowerCase(Locale.ROOT)
+	val lowerType = Option(model.`type`()).getOrElse("").toLowerCase(Locale.ROOT)
+	val lowerTags = Option(model.tags()).map(_.asScala.filter(_ != null).map(_.toLowerCase(Locale.ROOT)).toSet).getOrElse(scala.collection.immutable.Set.empty[String])
+	val phSet = placeholders.asScala.map(_.toLowerCase(Locale.ROOT)).toSet
+	if (phSet.contains("vision")) {
+		("/documentation/Guides/LocalAI/examples/example4.html", "Vision example")
+	} else if (phSet.contains("translate") || lowerId.contains("apertus")) {
+		("/documentation/Guides/LocalAI/examples/example8.html", "Translation example")
+	} else if (phSet.contains("coding")) {
+		("/documentation/Guides/LocalAI/examples/example15.html", "Tool calls example")
+	} else if (lowerType.contains("vision") || lowerTags.contains("vision")) {
+		("/documentation/Guides/LocalAI/examples/example4.html", "Vision example")
+	} else if (lowerTags.contains("coding") || lowerTags.contains("tool") || lowerTags.contains("tool calling")) {
+		("/documentation/Guides/LocalAI/examples/example15.html", "Tool calls example")
+	} else {
+		("/documentation/Guides/LocalAI/examples/example10.html", "Model explorer")
+	}
+}
+
 @main("AI Models", "documentation") {
+	<style type="text/css">
+		.models-toolbar {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			justify-content: space-between;
+			gap: 0.75rem;
+			margin-bottom: 1rem;
+		}
+		.models-filter-group {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 0.4rem;
+		}
+		.model-filter-btn {
+			text-transform: none;
+		}
+		.model-pill {
+			display: inline-block;
+			padding: 2px 9px;
+			margin: 2px 4px 2px 0;
+			border-radius: 12px;
+			font-size: 0.78rem;
+			font-weight: 500;
+			line-height: 1.5;
+			white-space: nowrap;
+		}
+		.model-pill-tag {
+			background-color: #eceff1;
+			color: #37474f;
+		}
+		.model-pill-type {
+			background-color: #e0f2f1;
+			color: #004d40;
+		}
+		.model-id-code {
+			display: inline-block;
+			padding: 2px 6px;
+			border-radius: 4px;
+			background: #f5f5f5;
+			font-size: 0.85rem;
+			word-break: break-all;
+		}
+		.copy-model-btn {
+			padding: 0 6px;
+			height: 24px;
+			line-height: 24px;
+			font-size: 0.75rem;
+			text-transform: none;
+			color: #00796b;
+		}
+		.models-table th {
+			white-space: nowrap;
+			font-size: 0.9rem;
+		}
+		.models-table td {
+			vertical-align: top;
+			font-size: 0.9rem;
+		}
+		.models-table td.col-model { min-width: 210px; }
+		.models-table td.col-tags { min-width: 190px; }
+		.models-table td.col-desc { min-width: 260px; max-width: 440px; }
+		.models-table td.col-comment { min-width: 200px; max-width: 320px; }
+		.models-table td.col-links { white-space: nowrap; }
+	</style>
+
 	<nav class="">
 		<div class="row">
 			<div class="col s12">
 				<a id="homeBtn" href="@routes.ProjectsController.index()" class="breadcrumb">Home</a>
+				<a href="@routes.HomeController.tools()" class="breadcrumb">Data tools</a>
 				<a href="#!" class="breadcrumb">AI Models</a>
 			</div>
 		</div>
 	</nav>
 
-	<div class="row">
+	<div class="row" style="margin-bottom: 0.5rem;">
 		<div class="col s12">
 			<h3>Local AI Models</h3>
+			<p class="grey-text text-darken-1">
+				Browse the locally hosted language and vision models. Colored placeholder pills (such as
+				<code>default</code>, <code>chat</code>, <code>text</code>, <code>coding</code>,
+				<code>vision</code>, and <code>translate</code>) can be used in place of specific model IDs in API requests and examples.
+			</p>
+		</div>
+	</div>
+
+	@if(models == null || models.isEmpty()) {
+		<div class="row">
+			<div class="col s12">
+				<div class="card-panel amber lighten-5">
+					<strong>No AI models are currently loaded.</strong>
+					<p style="margin-bottom: 0;">Verify that the Local AI backend is online and reachable by Data Foundry.</p>
+				</div>
+			</div>
+		</div>
+	} else {
+		<div class="row" style="margin-bottom: 0;">
+			<div class="col s12">
+				<div class="models-toolbar">
+					<div class="models-filter-group" id="modelFilterButtons">
+						<button type="button" class="btn-small waves-effect waves-light model-filter-btn" data-filter="all">All</button>
+						<button type="button" class="btn-small btn-outline waves-effect model-filter-btn" data-filter="text">Text</button>
+						<button type="button" class="btn-small btn-outline waves-effect model-filter-btn" data-filter="vision">Vision</button>
+						<button type="button" class="btn-small btn-outline waves-effect model-filter-btn" data-filter="tool">Tool Calling</button>
+						<button type="button" class="btn-small btn-outline waves-effect model-filter-btn" data-filter="coding">Coding</button>
+						<button type="button" class="btn-small btn-outline waves-effect model-filter-btn" data-filter="reasoning">Reasoning</button>
+						<button type="button" class="btn-small btn-outline waves-effect model-filter-btn" data-filter="multilingual">Multilingual</button>
+					</div>
+					<div style="display: flex; align-items: center; gap: 0.75rem;">
+						<input id="modelSearchInput" type="search" placeholder="Filter by ID, tag, alias..." style="margin: 0; height: 2.2rem; width: 230px;" />
+						<span id="modelsCountLabel" class="grey-text text-darken-1" style="font-size: 0.85rem; white-space: nowrap;">
+							Showing @models.size() of @models.size()
+						</span>
+					</div>
+				</div>
+			</div>
 		</div>
 
-		@for(model <- models) {
-		<div class="col s12" style="margin: 1rem 0;">
-			id: <code>@model.id()</code>
-			<br>
-			name: @model.name()
-			<br>
-			link: <a href="@model.link()" target="_blank">website</a>
-			<br>
-			@if(!model.description().equals("<description>")) {
-			<details>
-				<summary>Description</summary>
-				@model.description()
-			</details>
-			}
+		<div class="row">
+			<div class="col s12">
+				<div style="overflow-x: auto;">
+					<table class="highlight models-table" id="modelsTable">
+						<thead>
+							<tr>
+								<th>Model ID</th>
+								<th>Tags</th>
+								<th>Description</th>
+								<th>Comment</th>
+								<th>Links</th>
+							</tr>
+						</thead>
+						<tbody>
+							@for(model <- models) {
+								@defining(Option(placeholdersByModel).flatMap(m => Option(m.get(model.id()))).getOrElse(List.of())) { placeholders =>
+								@defining(Option(model.tags()).getOrElse(List.of())) { tags =>
+								@defining(Option(model.alias()).getOrElse(List.of())) { aliases =>
+								@defining(Option(model.`type`()).getOrElse("")) { modelType =>
+								@defining((
+									modelType.toLowerCase(Locale.ROOT) + " " +
+									tags.asScala.filter(_ != null).map(_.toLowerCase(Locale.ROOT)).mkString(" ") + " " +
+									placeholders.asScala.map(_.toLowerCase(Locale.ROOT)).mkString(" ")
+								).trim()) { capabilityTokens =>
+								@defining((
+									Option(model.id()).getOrElse("") + " " +
+									Option(model.name()).getOrElse("") + " " +
+									capabilityTokens + " " +
+									aliases.asScala.filter(_ != null).mkString(" ") + " " +
+									Option(model.comment()).getOrElse("") + " " +
+									Option(model.description()).getOrElse("")
+								).toLowerCase(Locale.ROOT)) { searchText =>
+								@defining(exampleLinkFor(model, placeholders)) { exampleTarget =>
+									<tr class="model-row" data-capabilities="@capabilityTokens" data-search="@searchText">
+										<td class="col-model">
+											<div><strong>@Option(model.name()).getOrElse(model.id())</strong></div>
+											<div style="margin-top: 4px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+												<code class="model-id-code">@model.id()</code>
+												<button type="button" class="btn-flat copy-model-btn" data-model-id="@model.id()" title="Copy model ID">Copy</button>
+											</div>
+											@if(!aliases.isEmpty()) {
+												<details style="margin-top: 4px;">
+													<summary class="grey-text" style="font-size: 0.78rem; cursor: pointer;">@aliases.size() aliases</summary>
+													<div style="margin-top: 4px; display: flex; flex-wrap: wrap; gap: 3px;">
+														@for(al <- aliases) {
+															<code class="model-id-code" style="font-size: 0.74rem;">@al</code>
+														}
+													</div>
+												</details>
+											}
+										</td>
+										<td class="col-tags">
+											@for(ph <- placeholders) {
+												<span class="model-pill @placeholderColorClass(ph)" title="Generic placeholder: @ph">@ph</span>
+											}
+											@if(!modelType.isEmpty()) {
+												<span class="model-pill model-pill-type">@modelType</span>
+											}
+											@for(tag <- tags) {
+												@if(tag != null && !tag.trim().isEmpty() && !placeholders.contains(tag.trim().toLowerCase(Locale.ROOT))) {
+													<span class="model-pill model-pill-tag">@tag</span>
+												}
+											}
+										</td>
+										<td class="col-desc">
+											@if(model.description() != null && !model.description().trim().isEmpty() && !"<description>".equals(model.description().trim())) {
+												<span>@model.description()</span>
+											} else {
+												<span class="grey-text">—</span>
+											}
+										</td>
+										<td class="col-comment">
+											@if(model.comment() != null && !model.comment().trim().isEmpty() && !"<comment>".equals(model.comment().trim())) {
+												<span>@model.comment()</span>
+											} else {
+												<span class="grey-text">—</span>
+											}
+										</td>
+										<td class="col-links">
+											@if(model.link() != null && model.link().startsWith("http") && !"https://...".equals(model.link().trim())) {
+												<a href="@model.link()" target="_blank" rel="noopener noreferrer">Model card</a>
+											} else {
+												<span class="grey-text">—</span>
+											}
+											<br>
+											<a href="@exampleTarget._1" target="_blank" rel="noopener">@exampleTarget._2</a>
+										</td>
+									</tr>
+								}
+								}
+								}
+								}
+								}
+								}
+								}
+							}
+						</tbody>
+					</table>
+				</div>
+				<div id="modelsNoMatches" class="card-panel grey lighten-4" style="display: none; margin-top: 1rem;">
+					No models match the active filter.
+				</div>
+			</div>
 		</div>
-		}
-	</div>
+
+		<script type="text/javascript">
+			(function () {
+				var activeFilter = "all";
+				var totalCount = @models.size();
+				var filterBtns = document.querySelectorAll(".model-filter-btn");
+				var searchInput = document.getElementById("modelSearchInput");
+				var rows = document.querySelectorAll("#modelsTable tbody tr.model-row");
+				var countLabel = document.getElementById("modelsCountLabel");
+				var noMatches = document.getElementById("modelsNoMatches");
+
+				function matchesFilter(capabilities, filter) {
+					if (filter === "all") return true;
+					if (filter === "tool") {
+						return capabilities.indexOf("tool") !== -1;
+					}
+					return capabilities.indexOf(filter) !== -1;
+				}
+
+				function applyFilters() {
+					var query = (searchInput ? searchInput.value : "").trim().toLowerCase();
+					var visible = 0;
+					rows.forEach(function (row) {
+						var caps = row.getAttribute("data-capabilities") || "";
+						var hay = row.getAttribute("data-search") || "";
+						var okFilter = matchesFilter(caps, activeFilter);
+						var okQuery = !query || hay.indexOf(query) !== -1;
+						var show = okFilter && okQuery;
+						row.style.display = show ? "" : "none";
+						if (show) visible++;
+					});
+					if (countLabel) {
+						countLabel.textContent = "Showing " + visible + " of " + totalCount;
+					}
+					if (noMatches) {
+						noMatches.style.display = visible === 0 ? "block" : "none";
+					}
+				}
+
+				filterBtns.forEach(function (btn) {
+					btn.addEventListener("click", function () {
+						activeFilter = btn.getAttribute("data-filter") || "all";
+						filterBtns.forEach(function (b) {
+							b.classList.add("btn-outline");
+							b.classList.remove("waves-light");
+						});
+						btn.classList.remove("btn-outline");
+						btn.classList.add("waves-light");
+						applyFilters();
+					});
+				});
+
+				if (searchInput) {
+					searchInput.addEventListener("input", applyFilters);
+				}
+
+				document.querySelectorAll(".copy-model-btn").forEach(function (btn) {
+					btn.addEventListener("click", function () {
+						var modelId = btn.getAttribute("data-model-id") || "";
+						if (!modelId) return;
+						if (navigator.clipboard && navigator.clipboard.writeText) {
+							navigator.clipboard.writeText(modelId).then(function () {
+								if (window.M && M.toast) {
+									var span = document.createElement("span");
+									span.textContent = "Copied: " + modelId;
+									M.toast({ html: span });
+								}
+							});
+						}
+					});
+				});
+			})();
+		</script>
+	}
 }

@@ -221,4 +221,37 @@ public class LocalModelMetadataTest {
 		assertEquals("gemma-4-e4b-it-mlx", metadata.mapModelId("vision"));
 		assertEquals("gemma-4-e4b-it-mlx", metadata.mapModelId("image-to-text"));
 	}
+
+	@Test
+	public void testLlmDisplayModelFilteringAndPlaceholdersByModelId() {
+		com.typesafe.config.Config config = com.typesafe.config.ConfigFactory.parseMap(java.util.Map.of(
+				"df.processing.ai.models.default", "hermes-2-pro-llama-3-8b",
+				"df.processing.ai.models.coding", "qwen/qwen3.6-35b-a3b",
+				"df.processing.ai.models.translate", "apertus-8b",
+				"df.processing.ai.models.vision", "gemma-4-e4b-it-mlx"
+		));
+		LocalModelMetadata metadata = new LocalModelMetadata(config);
+		String modelsJson = "["
+				+ "{\"id\": \"hermes-2-pro-llama-3-8b\", \"name\": \"Hermes 2\", \"type\": \"text\", \"tags\": [\"small\", \"tool\"]},"
+				+ "{\"id\": \"qwen3.6-35b-a3b\", \"name\": \"Qwen3.6 35b A3b\", \"type\": \"text + vision\", \"tags\": [\"large\", \"vision\", \"coding\"], \"alias\": [\"qwen/qwen3.6-35b-a3b\"]},"
+				+ "{\"id\": \"apertus-8b-instruct-2509\", \"name\": \"Apertus 8b\", \"type\": \"text\", \"tags\": [\"medium\", \"multilingual\"], \"alias\": [\"apertus-8b\"]},"
+				+ "{\"id\": \"gemma-4-e4b-it-mlx\", \"name\": \"Gemma 4 E4B\", \"type\": \"text + vision\", \"tags\": [\"small\", \"vision\"]},"
+				+ "{\"id\": \"Flux-schnell\", \"name\": \"FLUX.1 Schnell\", \"type\": \"image\", \"tags\": [\"text-to-image\"]},"
+				+ "{\"id\": \"parakeet_v3\", \"name\": \"parakeet_v3\"}"
+				+ "]";
+		assertTrue(metadata.updateModels(modelsJson));
+
+		List<ModelMetadata> llmModels = metadata.getModels().stream()
+				.filter(LocalModelMetadata::isLlmDisplayModel)
+				.toList();
+		assertEquals(4, llmModels.size());
+		org.junit.Assert.assertFalse(llmModels.stream().anyMatch(m -> "Flux-schnell".equals(m.id())));
+		org.junit.Assert.assertFalse(llmModels.stream().anyMatch(m -> "parakeet_v3".equals(m.id())));
+
+		java.util.Map<String, List<String>> placeholders = metadata.getPlaceholdersByModelId();
+		assertEquals(List.of("default", "chat", "text"), placeholders.get("hermes-2-pro-llama-3-8b"));
+		assertEquals(List.of("coding"), placeholders.get("qwen3.6-35b-a3b"));
+		assertEquals(List.of("translate"), placeholders.get("apertus-8b-instruct-2509"));
+		assertEquals(List.of("vision"), placeholders.get("gemma-4-e4b-it-mlx"));
+	}
 }

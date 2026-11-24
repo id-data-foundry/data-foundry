@@ -88,6 +88,15 @@ public class LocalModelMetadata {
 			PLACEHOLDER_ROBOT
 	);
 
+	public static final List<String> LLM_DISPLAY_PLACEHOLDERS = List.of(
+			PLACEHOLDER_DEFAULT,
+			PLACEHOLDER_CHAT,
+			PLACEHOLDER_TEXT,
+			PLACEHOLDER_CODING,
+			PLACEHOLDER_VISION,
+			PLACEHOLDER_TRANSLATE
+	);
+
 	private final Config configuration;
 	private final Map<String, String> configuredPlaceholders = new ConcurrentHashMap<>();
 	private Map<String, ModelMetadata> modelmapper = new ConcurrentHashMap<>();
@@ -409,6 +418,67 @@ public class LocalModelMetadata {
 	public List<Tuple<String, String>> getModelNames() {
 		return modelmapper.values().stream().distinct().map(e -> new Tuple<>(e.id(), e.name() + " " + e.type()))
 				.sorted((a, b) -> a._2.compareToIgnoreCase(b._2)).collect(Collectors.toList());
+	}
+
+	/**
+	 * Determine whether a model entry represents a text or vision LLM suitable for the /tools/models overview
+	 * (excluding dedicated image-generation and STT/TTS sidecar models).
+	 */
+	public static boolean isLlmDisplayModel(ModelMetadata model) {
+		if (model == null || model.id() == null || model.id().trim().isEmpty()) {
+			return false;
+		}
+		String lowerId = model.id().trim().toLowerCase();
+		String lowerType = model.type() != null ? model.type().trim().toLowerCase() : "";
+		if (!lowerType.isEmpty()) {
+			if (lowerType.equals("image") || lowerType.equals("stt") || lowerType.equals("tts")
+					|| lowerType.equals("audio")) {
+				return false;
+			}
+			if ((lowerType.contains("audio") || lowerType.contains("speech")) && !lowerType.contains("text")) {
+				return false;
+			}
+		}
+		if (model.tags() != null) {
+			boolean hasAudioOrImageGenTag = false;
+			boolean hasLlmTag = false;
+			for (String tag : model.tags()) {
+				if (tag == null) {
+					continue;
+				}
+				String lt = tag.trim().toLowerCase();
+				if (lt.equals("stt") || lt.equals("tts") || lt.equals("text-to-image")
+						|| lt.equals("image-to-image") || lt.equals("inpainting")) {
+					hasAudioOrImageGenTag = true;
+				} else if (lt.equals("text") || lt.equals("chat") || lt.equals("coding")
+						|| lt.equals("reasoning") || lt.equals("vision")) {
+					hasLlmTag = true;
+				}
+			}
+			if (hasAudioOrImageGenTag && !hasLlmTag && !lowerType.contains("text")) {
+				return false;
+			}
+		}
+		if (lowerType.isEmpty() && (lowerId.startsWith("parakeet") || lowerId.startsWith("whisper")
+				|| lowerId.equals("cohere-transcribe") || lowerId.equals("kokoro") || lowerId.equals("robot"))) {
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Compute which generic LLM placeholders (default, chat, text, coding, vision, translate) currently resolve
+	 * to each canonical model ID.
+	 */
+	public Map<String, List<String>> getPlaceholdersByModelId() {
+		Map<String, List<String>> result = new java.util.LinkedHashMap<>();
+		for (String placeholder : LLM_DISPLAY_PLACEHOLDERS) {
+			String resolvedId = mapModelId(placeholder);
+			if (resolvedId != null && !resolvedId.isEmpty() && !placeholder.equalsIgnoreCase(resolvedId)) {
+				result.computeIfAbsent(resolvedId, k -> new java.util.ArrayList<>()).add(placeholder);
+			}
+		}
+		return result;
 	}
 
 	/**
