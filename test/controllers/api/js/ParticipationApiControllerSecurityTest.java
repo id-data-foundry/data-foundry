@@ -470,7 +470,9 @@ public class ParticipationApiControllerSecurityTest extends WithApplication {
 
 		Result badHostRes = route(app, badHostReq);
 		assertEquals(OK, badHostRes.status());
-		assertFalse("Malformed Host header must not be reflected", contentAsString(badHostRes).contains("evil.example.org"));
+		String badHostJs = contentAsString(badHostRes);
+		assertFalse("Malformed Host header must not be reflected", badHostJs.contains("evil.example.org"));
+		assertTrue("Must encode profile id with encodeURIComponent", badHostJs.contains("encodeURIComponent(id)"));
 
 		// 3. Declined participant must be rejected even with valid participation token
 		participantA.setStatus(models.sr.ParticipationStatus.DECLINE);

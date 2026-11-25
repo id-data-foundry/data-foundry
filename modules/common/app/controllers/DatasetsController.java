@@ -1384,7 +1384,10 @@ public class DatasetsController extends AbstractAsyncController {
 	private Optional<String> resolveWebEntryPoint(Dataset ds, CompleteDS cpds) {
 		String entryPointFile = ds.configuration(Dataset.WEB_ACCESS_ENTRY, "");
 		if (!entryPointFile.isEmpty()) {
-			return Optional.of(entryPointFile);
+			String safeEntry = extractSafeFileName(entryPointFile);
+			if (safeEntry != null && !safeEntry.isEmpty() && cpds.getFile(safeEntry).isPresent()) {
+				return Optional.of(safeEntry);
+			}
 		}
 		if (cpds.getFile("index.html").isPresent()) {
 			return Optional.of("index.html");
@@ -1708,7 +1711,8 @@ public class DatasetsController extends AbstractAsyncController {
 				String effectiveWebToken = ds.getEffectiveWebToken();
 				boolean tokenMatches = !effectiveWebToken.isEmpty()
 						&& (tokenResolverUtil.isTokenMatch(rawToken, effectiveWebToken)
-								|| tokenResolverUtil.isTokenMatch(decodedToken, effectiveWebToken));
+								|| tokenResolverUtil.isTokenMatch(decodedToken, effectiveWebToken)
+								|| tokenResolverUtil.isTokenMatch(webTokenStr, effectiveWebToken));
 				if (!tokenMatches) {
 					logger.warn("[webToken 404] Token mismatch for dataset {}", id);
 					return notFound();
@@ -2014,8 +2018,16 @@ public class DatasetsController extends AbstractAsyncController {
 
 		// we set the entry point here:
 		// entrypoint -1 means no or default entry point
-		String selectedEntryPoint = filename.get().toString();
-		ds.getConfiguration().put(Dataset.WEB_ACCESS_ENTRY, selectedEntryPoint.equals("-1") ? "" : selectedEntryPoint);
+		String selectedEntryPoint = filename.get().toString().trim();
+		if (selectedEntryPoint.equals("-1") || selectedEntryPoint.isEmpty()) {
+			ds.getConfiguration().put(Dataset.WEB_ACCESS_ENTRY, "");
+		} else {
+			String safeEntry = extractSafeFileName(selectedEntryPoint);
+			if (safeEntry == null || safeEntry.isEmpty()) {
+				return badRequest("Invalid entry point filename.");
+			}
+			ds.getConfiguration().put(Dataset.WEB_ACCESS_ENTRY, safeEntry);
+		}
 		ds.update();
 
 		return noContent();

@@ -9,10 +9,6 @@
 	var _readyCallbacks = [];
 	var _isReady = _serverResolved;
 
-	if (_dfToken && _projectId > 0) {
-		try { localStorage.setItem('df_anon_token_' + _projectId, _dfToken); } catch (e) {}
-	}
-
 	if (!_dfToken && typeof location !== 'undefined' && location.hash) {
 		var m = location.hash.match(/(?:^#|&)df_participant=([^&]+)/);
 		if (m && m[1]) {
@@ -22,6 +18,10 @@
 				_dfToken = m[1];
 			}
 		}
+	}
+
+	if (_dfToken && _projectId > 0) {
+		try { localStorage.setItem('df_anon_token_' + _projectId, _dfToken); } catch (e) {}
 	}
 
 	function _authHeaders(extra) {
@@ -86,7 +86,7 @@
 					return;
 				}
 				}
-				let urlID = id ? ('/' + id) : '';
+				let urlID = id ? ('/' + encodeURIComponent(id)) : '';
 				return fetch(_dfBase + '/@JavaScript(api.js.routes.ParticipationApiController.setItem("").relativeTo("/"))' + urlID, {
 					method: 'POST',
 					body: JSON.stringify(data),
@@ -101,7 +101,7 @@
 					return;
 				}
 				}
-				let urlID = id ? ('/' + id) : '';
+				let urlID = id ? ('/' + encodeURIComponent(id)) : '';
 				return fetch(_dfBase + '/@JavaScript(api.js.routes.ParticipationApiController.getItem("").relativeTo("/"))' + urlID, {
 					method: 'GET',
 					headers: _authHeaders({ 'Content-Type': 'application/json' })

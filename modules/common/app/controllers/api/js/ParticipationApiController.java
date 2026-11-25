@@ -113,26 +113,62 @@ public class ParticipationApiController extends AbstractApiController {
 		return Optional.of(new AuthorizedParticipant(participant, token, fromCookie));
 	}
 
+	private static boolean isLocalhostUrl(String url) {
+		try {
+			java.net.URI uri = java.net.URI.create(url);
+			String h = uri.getHost();
+			return h == null || "localhost".equalsIgnoreCase(h) || "127.0.0.1".equals(h);
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
+	private static boolean isWebProxyHost(String hostHeader) {
+		String proxyBase = utils.conf.ConfigurationUtils.getWebProxyBaseUrl();
+		if (proxyBase == null || proxyBase.isEmpty()) {
+			return false;
+		}
+		try {
+			java.net.URI uri = java.net.URI.create(proxyBase);
+			String proxyHost = uri.getHost();
+			if (proxyHost == null || proxyHost.isEmpty()) {
+				return false;
+			}
+			String hostOnly = hostHeader.replaceFirst(":\\d+$", "");
+			return proxyHost.equalsIgnoreCase(hostOnly);
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
 	private String resolveServerBaseUrl(Request request) {
+		String configuredBase = "";
+		com.typesafe.config.Config cfg = utils.conf.ConfigurationUtils.getGlobalConfig();
+		if (cfg != null && cfg.hasPath(utils.conf.ConfigurationUtils.DF_BASEURL)) {
+			String base = cfg.getString(utils.conf.ConfigurationUtils.DF_BASEURL);
+			if (base != null && !base.trim().isEmpty()) {
+				configuredBase = base.trim().replaceAll("/+$", "");
+			}
+		}
+
+		if (!configuredBase.isEmpty() && !isLocalhostUrl(configuredBase)) {
+			return configuredBase;
+		}
+
 		if (request != null) {
 			String host = request.host();
 			if (host != null) {
 				String trimmedHost = host.trim();
-				if (!trimmedHost.isEmpty() && SAFE_HOST_PATTERN.matcher(trimmedHost).matches()) {
+				if (!trimmedHost.isEmpty()
+						&& SAFE_HOST_PATTERN.matcher(trimmedHost).matches()
+						&& !isWebProxyHost(trimmedHost)) {
 					boolean isHttps = request.secure()
 							|| "https".equalsIgnoreCase(request.header("X-Forwarded-Proto").orElse(""));
 					return (isHttps ? "https://" : "http://") + trimmedHost;
 				}
 			}
 		}
-		com.typesafe.config.Config cfg = utils.conf.ConfigurationUtils.getGlobalConfig();
-		if (cfg != null && cfg.hasPath(utils.conf.ConfigurationUtils.DF_BASEURL)) {
-			String base = cfg.getString(utils.conf.ConfigurationUtils.DF_BASEURL);
-			if (base != null && !base.trim().isEmpty()) {
-				return base.trim().replaceAll("/+$", "");
-			}
-		}
-		return "";
+		return configuredBase;
 	}
 
 	private List<Device> ensureParticipantWebDevice(Request request, Participant participant) {
