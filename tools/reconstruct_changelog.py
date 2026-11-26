@@ -45,7 +45,7 @@ def parse_commit_bullets(raw_body):
     first_line = lines[0].strip() if lines else ""
     
     # Conventional commit check
-    m_conv = re.match(r"^(feat|feature|fix|perf|refactor|chore|test|docs|style)(\([^\)]+\))?:\s*(.*)", first_line, re.I)
+    m_conv = re.match(r"^(feat|feature|fix|perf|refactor|chore|ci|build|test|docs|style)(\([^\)]+\))?:\s*(.*)", first_line, re.I)
     if m_conv:
         bullets = [first_line]
         for line in lines[1:]:
@@ -103,7 +103,7 @@ def classify_bullet(text, commit_hash, repo_type, include_hash_link=True):
                     cat = "Performance"
                     clean_text = m.group(2)
                 else:
-                    m = re.match(r"^(refactor|chore|build|test|docs|style)(\([^\)]+\))?:\s*(.*)", s, re.I)
+                    m = re.match(r"^(refactor|chore|ci|build|test|docs|style)(\([^\)]+\))?:\s*(.*)", s, re.I)
                     if m:
                         cat = "Changed"
                         clean_text = m.group(3)
@@ -192,8 +192,9 @@ def build_changelog():
     
     # 1. Modern Releases in DataFoundry submodule
     df_release_specs = [
-        ("v0.9.39", "2026-11-18", "f4fa9c5..HEAD", "github"),
-        ("v0.9.38", "2026-11-06", "v0.9.37..f4fa9c5", "github"),
+        ("v0.9.40", "2026-11-26", "v0.9.39..HEAD", "github"),
+        ("v0.9.39", "2026-11-18", "v0.9.38..v0.9.39", "github"),
+        ("v0.9.38", "2026-11-06", "v0.9.37..v0.9.38", "github"),
         ("v0.9.37", "2026-11-02", "v0.9.36..v0.9.37", "github"),
         ("v0.9.36", "2026-10-28", "v0.9.35..v0.9.36", "github"),
         ("v0.9.35", "2026-10-12", "v0.9.34..v0.9.35", "github"),
@@ -305,8 +306,9 @@ def build_changelog():
 
     # Links Section at the bottom
     out.append("---\n\n")
-    out.append(f"[v0.9.39]: {GITHUB_BASE}/compare/f4fa9c5...development\n")
-    out.append(f"[v0.9.38]: {GITHUB_BASE}/compare/v0.9.37...f4fa9c5\n")
+    out.append(f"[v0.9.40]: {GITHUB_BASE}/compare/v0.9.39...development\n")
+    out.append(f"[v0.9.39]: {GITHUB_BASE}/compare/v0.9.38...v0.9.39\n")
+    out.append(f"[v0.9.38]: {GITHUB_BASE}/compare/v0.9.37...v0.9.38\n")
     out.append(f"[v0.9.37]: {GITHUB_BASE}/compare/v0.9.36...v0.9.37\n")
     out.append(f"[v0.9.36]: {GITHUB_BASE}/compare/v0.9.35...v0.9.36\n")
     out.append(f"[v0.9.35]: {GITHUB_BASE}/compare/v0.9.34...v0.9.35\n")

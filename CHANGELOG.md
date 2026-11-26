@@ -5,6 +5,43 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v0.9.40] - 2026-11-26
+### Security
+- Harden participation JS base URL resolution and align dataset web entry points ([80134b4](https://github.com/id-data-foundry/data-foundry/commit/80134b4fddb4018b380d143b2f86f7ff981713f2))
+- Resolve AuditActor (userId, username/email, projectId) and sanitize prompts in UnmanagedAIApiController and UnmanagedAIApiService ([5ecce60](https://github.com/id-data-foundry/data-foundry/commit/5ecce60afd18f4f6bf5bd6b7b459776a9ccc3f92))
+- Expand CSP directives in reference.conf and sync local-ai.js ([5ecce60](https://github.com/id-data-foundry/data-foundry/commit/5ecce60afd18f4f6bf5bd6b7b459776a9ccc3f92))
+
+### Added
+- Link footer version number to GitHub changelog ([a1bc520](https://github.com/id-data-foundry/data-foundry/commit/a1bc520d8fdd2b127b11ddb1bbdfdfe46df87d76))
+- Upgrade /tools/models table view with placeholder pills ([18baa5a](https://github.com/id-data-foundry/data-foundry/commit/18baa5a46cb02ba4f9919f1440a28f0520716953))
+- Add unit tests in CompleteDSViewTest covering root ?view=tab preservation and proxy redirection ([8459d78](https://github.com/id-data-foundry/data-foundry/commit/8459d7818e720debd42373928509a29cddde6068))
+- Add AI security audit logging, vision model auto-discovery, and local-ai.js updates ([5ecce60](https://github.com/id-data-foundry/data-foundry/commit/5ecce60afd18f4f6bf5bd6b7b459776a9ccc3f92))
+- Add vision/image-to-text model auto-discovery in LocalModelMetadata when placeholders are not explicitly configured ([5ecce60](https://github.com/id-data-foundry/data-foundry/commit/5ecce60afd18f4f6bf5bd6b7b459776a9ccc3f92))
+- Add unit tests in UnmanagedAIApiControllerDocumentationTest and LocalModelMetadataTest ([5ecce60](https://github.com/id-data-foundry/data-foundry/commit/5ecce60afd18f4f6bf5bd6b7b459776a9ccc3f92))
+- Rename Existing Dataset display name to Files Dataset (FILES) with /files/ routes ([131fe8d](https://github.com/id-data-foundry/data-foundry/commit/131fe8d7ec46061f6e37ce647d04a140aaa72961))
+
+### Changed
+- Publish GitHub releases for SemVer tags ([fd980ab](https://github.com/id-data-foundry/data-foundry/commit/fd980abe5d50089069a27a501889ef9c518693b8))
+- Update documentation submodule pointer ([6f5d6e5](https://github.com/id-data-foundry/data-foundry/commit/6f5d6e50a4453bb2c003123496d6883e88b89600))
+- Remove institution content, legacy stt scripts, and media python fallback ([48110e4](https://github.com/id-data-foundry/data-foundry/commit/48110e40c49b2d10216b0d22c2f7b62ea2f1e565))
+- Extract resolveWebEntryPoint helper in DatasetsController to share WEB_ACCESS_ENTRY, index.html, and index.md lookup across web, webToken, and webViewer ([8459d78](https://github.com/id-data-foundry/data-foundry/commit/8459d7818e720debd42373928509a29cddde6068))
+- Preserve ?view=tab when redirecting empty-path /web/<token>/ and /web/view/<token>/ requests to the resolved entry point so df.web_proxy upgrades trigger for root tab URLs ([8459d78](https://github.com/id-data-foundry/data-foundry/commit/8459d7818e720debd42373928509a29cddde6068))
+- Update documentation submodule pointer ([7ebb747](https://github.com/id-data-foundry/data-foundry/commit/7ebb7471ccfac0f4d72c6dfc431a17b8c9120486))
+- Update hosted API base URL and Files dataset token safety knowledge ([bf61c13](https://github.com/id-data-foundry/data-foundry/commit/bf61c137a2a11e393b5f3f5bbd048ec57f574f63))
+- Retire session-based user.js and researcher.js with 410 Gone handlers ([6037054](https://github.com/id-data-foundry/data-foundry/commit/6037054d3bb83eb209decb83d72f9c788e870c59))
+- Update documentation submodule pointer ([37bb7d6](https://github.com/id-data-foundry/data-foundry/commit/37bb7d6f44b0bf754465bb075ff7db40f5c8fda3))
+- Update documentation submodule pointer ([2196368](https://github.com/id-data-foundry/data-foundry/commit/21963687e3c1ead6d0ec94116a46d34e64e18a07))
+
+### Removed
+- Remove TU/e-specific files from dist/content (keep .gitkeep) and dist/id/graduation_timeline_2022-F2.pdf ([48110e4](https://github.com/id-data-foundry/data-foundry/commit/48110e40c49b2d10216b0d22c2f7b62ea2f1e565))
+- Remove dead Python STT scripts under dist/processing/stt ([48110e4](https://github.com/id-data-foundry/data-foundry/commit/48110e40c49b2d10216b0d22c2f7b62ea2f1e565))
+- Remove legacy Python/ffmpeg fallback from MediaProcessingService and update MediaProcessingServiceTest ([48110e4](https://github.com/id-data-foundry/data-foundry/commit/48110e40c49b2d10216b0d22c2f7b62ea2f1e565))
+
+### Fixed
+- Preserve view=tab on root webToken and webViewer redirects ([8459d78](https://github.com/id-data-foundry/data-foundry/commit/8459d7818e720debd42373928509a29cddde6068))
+- Support stateless X-Participant-Token auth for sandboxed and proxied pages ([d0500cf](https://github.com/id-data-foundry/data-foundry/commit/d0500cfdacfc9acc70aca9c5ca6a2f3a82dbf943))
+- Sync stopLive final flush timeout update ([6121e58](https://github.com/id-data-foundry/data-foundry/commit/6121e5884352632d212483ad1b8298835795d33d))
+
 ## [v0.9.39] - 2026-11-18
 ### Security
 - Sync documentation submodule pointer and local-ai XSS fix ([c95483b](https://github.com/id-data-foundry/data-foundry/commit/c95483be499f9c03a87f6c0396104b255c655b65))
@@ -1725,8 +1762,9 @@ Fixed: Improved text used in HostingTour ([42c6e02](https://gitlab.tue.nl/id-dep
 
 ---
 
-[v0.9.39]: https://github.com/id-data-foundry/data-foundry/compare/f4fa9c5...development
-[v0.9.38]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.37...f4fa9c5
+[v0.9.40]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.39...development
+[v0.9.39]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.38...v0.9.39
+[v0.9.38]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.37...v0.9.38
 [v0.9.37]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.36...v0.9.37
 [v0.9.36]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.35...v0.9.36
 [v0.9.35]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.34...v0.9.35
