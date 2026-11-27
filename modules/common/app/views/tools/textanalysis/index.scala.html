@@ -1,0 +1,1701 @@
+@(baseUrl: String, apiKey: String, csrfToken: String, textModel: String, models: java.util.List[services.api.ai.LocalModelMetadata.ModelMetadata] = java.util.List.of())
+
+@main("Text Analysis", "tools") {
+	<script src="@routes.Assets.versioned("javascripts/local-ai/latest/local-ai.js")" type="text/javascript"></script>
+
+	<style type="text/css">
+		#text-analysis-app {
+			border: 1px solid #ddd;
+			border-radius: 6px;
+			background: #fff;
+			display: flex;
+			flex-direction: column;
+			margin-bottom: 2rem;
+			box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+		}
+		#text-analysis-app .ta-toolbar {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 0.6rem;
+			align-items: center;
+			padding: 0.75rem 1rem;
+			border-bottom: 1px solid #ddd;
+			background: #f8f9fa;
+			border-radius: 6px 6px 0 0;
+		}
+		#text-analysis-app .ta-mode-group {
+			display: inline-flex;
+			border: 1px solid #bbb;
+			border-radius: 4px;
+			overflow: hidden;
+			background: #fff;
+		}
+		#text-analysis-app .ta-mode-btn {
+			border: none;
+			background: transparent;
+			padding: 0 0.75rem;
+			height: 30px;
+			line-height: 30px;
+			font-size: 0.85rem;
+			font-weight: 500;
+			color: #444;
+			cursor: pointer;
+			transition: background 0.15s, color 0.15s;
+		}
+		#text-analysis-app .ta-mode-btn + .ta-mode-btn {
+			border-left: 1px solid #bbb;
+		}
+		#text-analysis-app .ta-mode-btn.active {
+			background: #26a69a;
+			color: #fff;
+		}
+		#text-analysis-app .ta-file-label {
+			display: inline-flex;
+			align-items: center;
+			cursor: pointer;
+			margin: 0;
+		}
+		#text-analysis-app #file {
+			display: none;
+		}
+		#text-analysis-app .ta-select {
+			height: 32.4px;
+			line-height: 32.4px;
+			padding: 0 0.5rem;
+			border: 1px solid #ccc;
+			border-radius: 2px;
+			font-size: 0.85rem;
+			width: auto;
+			background: #fff;
+		}
+		#text-analysis-app .ta-preview-toggle {
+			display: inline-flex;
+			align-items: center;
+			font-size: 0.85rem;
+			color: #333;
+			cursor: pointer;
+			user-select: none;
+			padding: 0 0.55rem;
+			height: 32.4px;
+			border: 1px solid #ccc;
+			border-radius: 2px;
+			background: #fff;
+			margin: 0;
+		}
+		#text-analysis-app .ta-preview-toggle span {
+			padding-left: 24px !important;
+			height: 20px !important;
+			line-height: 20px !important;
+			font-size: 0.85rem !important;
+			color: #333;
+		}
+		#text-analysis-app #status {
+			color: #666;
+			font-size: 0.88rem;
+			margin-left: auto;
+			white-space: nowrap;
+		}
+		#text-analysis-app .ta-paste-drawer {
+			padding: 0.75rem 1rem;
+			border-bottom: 1px solid #ddd;
+			background: #fcfcfc;
+		}
+		#text-analysis-app .ta-paste-drawer textarea {
+			width: 100%;
+			min-height: 130px;
+			font-family: monospace;
+			font-size: 0.85rem;
+			padding: 0.5rem;
+			border: 1px solid #ccc;
+			border-radius: 4px;
+			background: #fff;
+			resize: vertical;
+		}
+		#text-analysis-app .ta-panes {
+			display: grid;
+			grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+			min-height: 480px;
+			max-height: 72vh;
+			overflow: hidden;
+		}
+		@@media (max-width: 800px) {
+			#text-analysis-app .ta-panes {
+				grid-template-columns: minmax(0, 1fr);
+				max-height: none;
+			}
+		}
+		#text-analysis-app #transcript,
+		#text-analysis-app #themes {
+			min-width: 0;
+			min-height: 0;
+			max-height: 72vh;
+			overflow-y: auto;
+			overflow-x: hidden;
+			overflow-wrap: anywhere;
+			word-break: break-word;
+			padding: 1rem 1.25rem;
+			font: 15px/1.55 system-ui, -apple-system, sans-serif;
+			color: #222;
+		}
+		#text-analysis-app #themes {
+			background: #fafafa;
+			border-left: 1px solid #ddd;
+		}
+		#text-analysis-app .hint {
+			color: #777;
+			font-size: 0.92rem;
+		}
+		#text-analysis-app .seg {
+			margin: 0 0 0.6rem;
+			padding: 0.2rem 0.4rem;
+			border-radius: 4px;
+			transition: background 0.3s;
+			overflow-wrap: anywhere;
+			word-break: break-word;
+		}
+		#text-analysis-app .seg b {
+			margin-right: 0.4rem;
+		}
+		#text-analysis-app .seg b.anon-speaker {
+			background: #e0f2f1;
+			color: #004d40;
+			padding: 0 0.3rem;
+			border-radius: 3px;
+			font-family: monospace;
+			font-size: 0.9em;
+		}
+		#text-analysis-app .seg .n {
+			color: #aaa;
+			font-size: 0.75em;
+			margin-right: 0.4rem;
+		}
+		#text-analysis-app .seg.flash {
+			background: #eee;
+		}
+		#text-analysis-app .dots {
+			float: right;
+		}
+		#text-analysis-app .dots i {
+			display: inline-block;
+			width: 0.6rem;
+			height: 0.6rem;
+			border-radius: 50%;
+			margin-left: 3px;
+			background: var(--c);
+		}
+
+		/* Highlights: pending = dashed underline, accepted = solid, declined = faint dotted underline. */
+		#text-analysis-app mark {
+			color: inherit;
+			cursor: pointer;
+			transition: opacity 0.15s;
+			padding: 1px 2px;
+			border-radius: 2px;
+		}
+		#text-analysis-app mark.pending {
+			text-decoration: underline dashed #0007;
+			text-underline-offset: 4px;
+		}
+		#text-analysis-app mark.declined {
+			background: none !important;
+			text-decoration: underline dotted #bbb;
+			text-underline-offset: 4px;
+		}
+		#text-analysis-app mark.sel {
+			outline: 2px solid #222;
+			outline-offset: 1px;
+		}
+		#text-analysis-app mark .rep-badge {
+			font-size: 0.75em;
+			font-family: monospace;
+			background: rgba(0, 0, 0, 0.72);
+			color: #fff;
+			padding: 0 4px;
+			margin-left: 3px;
+			border-radius: 3px;
+			vertical-align: baseline;
+		}
+		#text-analysis-app mark.anon-preview-pill {
+			font-family: monospace;
+			font-size: 0.9em;
+			font-weight: 600;
+			padding: 1px 5px;
+			border-radius: 3px;
+			text-decoration: none;
+		}
+		#text-analysis-app #transcript.focus mark:not(.on) {
+			opacity: 0.15;
+		}
+
+		#pop {
+			position: fixed;
+			z-index: 1000;
+			background: #fff;
+			border: 1px solid #ddd;
+			border-radius: 6px;
+			box-shadow: 0 4px 16px #0002;
+			padding: 0.5rem;
+			font: 0.85rem/1.4 system-ui, -apple-system, sans-serif;
+			color: #222;
+			max-width: 430px;
+			min-width: 270px;
+		}
+		#pop[hidden] {
+			display: none !important;
+		}
+		#pop .pop-card {
+			padding: 0.25rem 0.2rem;
+		}
+		#pop .pop-card + .pop-card {
+			border-top: 1px solid #eee;
+			margin-top: 0.35rem;
+			padding-top: 0.45rem;
+		}
+		#pop .row-item {
+			display: flex;
+			align-items: center;
+			gap: 0.4rem;
+		}
+		#pop .row-item span.row-title {
+			flex: 1;
+			margin-right: 0.4rem;
+			font-weight: 600;
+		}
+		#pop .row-item i {
+			width: 0.7rem;
+			height: 0.7rem;
+			border-radius: 50%;
+			background: var(--c);
+			display: inline-block;
+			flex-shrink: 0;
+		}
+		#pop button.act-btn {
+			width: 1.9rem;
+			height: 1.7rem;
+			line-height: 1;
+			border: 1px solid #ccc;
+			background: #fff;
+			border-radius: 4px;
+			cursor: pointer;
+			padding: 0;
+			color: #222;
+			flex-shrink: 0;
+		}
+		#pop button.act-btn.accepted.sel {
+			background: #16a34a;
+			border-color: #16a34a;
+			color: #fff;
+		}
+		#pop button.act-btn.declined.sel {
+			background: #dc2626;
+			border-color: #dc2626;
+			color: #fff;
+		}
+		#pop .anon-meta {
+			margin-top: 0.3rem;
+			padding-left: 1.1rem;
+			font-size: 0.78rem;
+			color: #555;
+		}
+		#pop .anon-rep-row {
+			display: flex;
+			align-items: center;
+			gap: 0.35rem;
+			margin-top: 0.25rem;
+		}
+		#pop .anon-rep-input {
+			flex: 1;
+			height: 1.65rem !important;
+			line-height: 1.65rem !important;
+			font-size: 0.8rem !important;
+			font-family: monospace;
+			padding: 0 0.4rem !important;
+			margin: 0 !important;
+			border: 1px solid #ccc !important;
+			border-radius: 3px !important;
+			background: #fafafa !important;
+			box-sizing: border-box !important;
+		}
+		#pop .anon-chip-btn {
+			border: 1px solid #ccc;
+			background: #f5f5f5;
+			border-radius: 3px;
+			font-size: 0.73rem;
+			padding: 2px 6px;
+			cursor: pointer;
+			color: #333;
+			white-space: nowrap;
+		}
+		#pop .anon-chip-btn:hover {
+			background: #e8e8e8;
+		}
+		#pop .hint {
+			color: #999;
+			font-size: 0.72rem;
+			padding: 0.3rem 0.2rem 0;
+			border-top: 1px solid #eee;
+			margin-top: 0.35rem;
+		}
+
+		#text-analysis-app .theme {
+			border-left: 6px solid var(--c);
+			background: #fff;
+			padding: 0.6rem 0.8rem;
+			margin-bottom: 0.8rem;
+			border-radius: 4px;
+			cursor: pointer;
+			box-shadow: 0 1px 2px #0001;
+		}
+		#text-analysis-app .theme h3 {
+			margin: 0 0 0.25rem;
+			font-size: 0.98rem;
+			line-height: 1.3;
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			gap: 0.4rem;
+		}
+		#text-analysis-app .theme h3 small {
+			color: #888;
+			font-weight: normal;
+			font-size: 0.8rem;
+			white-space: nowrap;
+		}
+		#text-analysis-app .theme p {
+			margin: 0;
+			color: #555;
+			font-size: 0.86rem;
+		}
+		#text-analysis-app .theme .card-actions {
+			display: flex;
+			gap: 0.35rem;
+			margin-top: 0.45rem;
+		}
+		#text-analysis-app .theme .card-actions button {
+			border: 1px solid #ccc;
+			background: #f8f9fa;
+			border-radius: 3px;
+			font-size: 0.74rem;
+			padding: 2px 7px;
+			cursor: pointer;
+			color: #333;
+		}
+		#text-analysis-app .theme .card-actions button:hover {
+			background: #eaecef;
+		}
+		#text-analysis-app .theme.empty {
+			opacity: 0.45;
+		}
+	</style>
+
+	<nav class="">
+		<div class="row">
+			<div class="col s12">
+				<a id="homeBtn" href="@routes.ProjectsController.index()" class="breadcrumb">Home</a>
+				<a href="@routes.HomeController.tools()" class="breadcrumb">Data tools</a>
+				<a href="#!" class="breadcrumb">Text Analysis</a>
+			</div>
+		</div>
+	</nav>
+
+	<div class="row" style="margin-bottom: 0.75rem;">
+		<div class="col s12">
+			<h3>Text Analysis</h3>
+			<p id="mode-description">
+				Extract recurring themes and supporting verbatim evidence from conversation or interview transcripts, generate grounded summaries linked to source quotes, or switch to <strong>Anonymization</strong> mode to deep-clean personally identifiable information (PII) and quasi-identifiers.
+				The local AI model proposes highlights; you remain in control by reviewing and accepting or declining each item.
+			</p>
+			<p style="font-size: 0.9rem; color: #555;">
+				<strong>Tip:</strong> Load a transcript file (<code>.txt</code>, <code>.md</code>, <code>.srt</code>), paste text directly, or import a saved review (<code>.json</code>).
+				Keyboard shortcuts: <code>n</code> (next pending highlight), <code>a</code> (accept), <code>d</code> (decline), and <code>Esc</code> (close popover).
+			</p>
+		</div>
+	</div>
+
+	<div class="row">
+		<div class="col s12">
+			<div id="text-analysis-app">
+				<div class="ta-toolbar">
+					<div class="ta-mode-group" role="group" aria-label="Analysis mode">
+						<button type="button" class="ta-mode-btn active" data-mode="thematic" id="mode-btn-thematic">Theme Extraction</button>
+						<button type="button" class="ta-mode-btn" data-mode="summarization" id="mode-btn-summarization">Summarization</button>
+						<button type="button" class="ta-mode-btn" data-mode="anonymization" id="mode-btn-anonymization">Anonymization</button>
+					</div>
+
+					<label class="btn-small waves-effect waves-light ta-file-label" for="file" title="Transcript (.txt, .md, .srt) or saved review (.json)">
+						Load file
+					</label>
+					<input type="file" id="file" accept=".txt,.md,.srt,.json">
+					<button type="button" id="toggle-paste" class="btn-small btn-flat waves-effect" style="border: 1px solid #ccc;">Paste text</button>
+
+					<select id="model-select" class="browser-default ta-select" title="AI Model">
+						@if(models == null || models.isEmpty()) {
+							<option value="@textModel" selected>@textModel</option>
+						} else {
+							@for(m <- models) {
+								<option value="@m.id()" @if(m.id().equalsIgnoreCase(textModel)) {selected}>@Option(m.name()).filter(_.nonEmpty).getOrElse(m.id()) (@m.id())</option>
+							}
+							@if(!models.stream().anyMatch(m => m.id().equalsIgnoreCase(textModel))) {
+								<option value="@textModel" selected>@textModel</option>
+							}
+						}
+					</select>
+
+					<select id="summary-type-select" class="browser-default ta-select" title="Summarization focus" style="display: none;">
+						<option value="general" selected>Summary: General Summary</option>
+						<option value="takeaways">Summary: Key Take-aways</option>
+						<option value="tensions">Summary: Tension Points &amp; Conflicts</option>
+						<option value="unclear">Summary: Unclear &amp; Open Aspects</option>
+						<option value="actions">Summary: Action Items &amp; Decisions</option>
+					</select>
+
+					<select id="anon-style-select" class="browser-default ta-select" title="Replacement strategy for accepted PII" style="display: none;">
+						<option value="generalized" selected>Style: Pseudonyms &amp; Generalization</option>
+						<option value="strict">Style: Strict Category Tags</option>
+					</select>
+
+					<button type="button" id="run" class="btn-small waves-effect waves-light" disabled>Analyse</button>
+					<button type="button" id="next" class="btn-small btn-flat waves-effect" style="border: 1px solid #ccc;" disabled title="Next pending highlight (n)">Next pending</button>
+
+					<label id="preview-toggle-wrap" class="ta-preview-toggle" style="display: none;" title="Preview transcript with accepted redactions applied">
+						<input type="checkbox" id="preview-anon" class="filled-in">
+						<span>Preview anonymized</span>
+					</label>
+
+					<button type="button" id="export-anon" class="btn-small waves-effect waves-light" style="display: none;" disabled title="Download sanitized transcript (.txt) with all accepted PII replaced">Export anonymized (.txt)</button>
+					<button type="button" id="export" class="btn-small btn-flat waves-effect" style="border: 1px solid #ccc;" disabled>Export review (.json)</button>
+					<span id="status"></span>
+				</div>
+
+				<div id="paste-drawer" class="ta-paste-drawer" style="display: none;">
+					<textarea id="paste-input" placeholder="Paste transcript here (one utterance per line, e.g. Alice: Hello..., or SRT / timestamped output from Media Transcription)..."></textarea>
+					<div style="margin-top: 0.5rem; display: flex; gap: 0.5rem;">
+						<button type="button" id="load-paste" class="btn-small waves-effect waves-light">Load pasted text</button>
+						<button type="button" id="close-paste" class="btn-small btn-flat waves-effect">Cancel</button>
+					</div>
+				</div>
+
+				<div class="ta-panes">
+					<section id="transcript">
+						<p class="hint">Load a transcript file (<code>.txt</code>, <code>.md</code>, <code>.srt</code>), paste text, or load a saved review (<code>.json</code>) to begin.</p>
+					</section>
+					<aside id="themes">
+						<p class="hint">Proposed themes will appear here after running the analysis.</p>
+					</aside>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="row">
+		<div class="col s12" style="margin-top: 1em; font-size: 0.9em;">
+			<b>Method &amp; Privacy Disclaimer</b>
+			<p>
+				<strong>Theme Extraction &amp; Summarization:</strong> Grounded in reflexive thematic analysis (Braun &amp; Clarke) and evidence-linked synthesis—the local AI model speeds up familiarisation, summarization, and first-pass coding, while your judgement remains the analysis.<br>
+				<strong>Anonymization:</strong> Combines deterministic pattern detection (ZIP/postal codes, BSN/SSN, phones, emails, IDs) with LLM semantic detection of names, locations, professions/employers, and indirect quasi-identifiers (Text Anonymization Benchmark principles). Always review the transcript carefully before sharing or publishing.<br>
+				All text is processed exclusively on Data Foundry servers without leaving the environment (GDPR-compliant).
+			</p>
+		</div>
+	</div>
+
+	<script type="text/javascript">
+		document.addEventListener('DOMContentLoaded', () => {
+			const SERVER = '@baseUrl';
+			const API_KEY = '@apiKey';
+			const DEFAULT_MODEL = '@textModel';
+			const COLORS = ['#fde68a', '#bfdbfe', '#bbf7d0', '#fecaca', '#ddd6fe', '#fed7aa', '#a5f3fc', '#fbcfe8', '#d9f99d', '#e5e7eb'];
+
+			// 5 Deep-Clean Anonymization Categories
+			const ANON_CATEGORIES = [
+				{
+					key: 'names',
+					name: 'Names & Personal Handles',
+					description: 'First/last names, nicknames, initials, usernames, emails, and phone numbers.',
+					strictTag: '[NAME]',
+				},
+				{
+					key: 'codes',
+					name: 'ZIP Codes, SSNs & IDs',
+					description: 'Postal/ZIP codes, BSN/SSN numbers, student/employee/patient IDs, IBANs, and URLs.',
+					strictTag: '[ID/CODE]',
+				},
+				{
+					key: 'locations',
+					name: 'Locations & Facilities',
+					description: 'Street addresses, cities, neighborhoods, specific hospitals, schools, or buildings.',
+					strictTag: '[LOCATION]',
+				},
+				{
+					key: 'professions',
+					name: 'Professions, Roles & Employers',
+					description: 'Specific job titles, specialist roles, departments, companies, or institutions.',
+					strictTag: '[PROFESSION]',
+				},
+				{
+					key: 'context',
+					name: 'Identifiable Context (Quasi-IDs)',
+					description: 'Unique biographical events, rare conditions, specific project names, or dates/timelines.',
+					strictTag: '[REDACTED CONTEXT]',
+				},
+			];
+			const ANON_CAT_INDEX = Object.fromEntries(ANON_CATEGORIES.map((c, idx) => [c.key, idx]));
+
+			const $ = (s) => document.querySelector(s);
+			const getSelectedModel = () => ($('#model-select') && $('#model-select').value) ? $('#model-select').value : DEFAULT_MODEL;
+			const getAnonStyle = () => ($('#anon-style-select') && $('#anon-style-select').value) ? $('#anon-style-select').value : 'generalized';
+			const getSummaryType = () => ($('#summary-type-select') && $('#summary-type-select').value) ? $('#summary-type-select').value : 'general';
+
+			let currentMode = 'thematic'; // 'thematic' | 'summarization' | 'anonymization'
+			let previewAnonymized = false;
+			let segments = []; // [{id, speaker, text}]
+
+			// Separate per-mode state so switching modes preserves review work on the same transcript
+			const modeState = {
+				thematic: { groups: [], ev: [] },
+				summarization: { groups: [], ev: [], summaryType: 'general' },
+				anonymization: { groups: [], ev: [] },
+			};
+
+			let groups = []; // active mode's groups: [{name, description, key?}]
+			let ev = [];     // active mode's flat evidence/spans: [{id, theme, segment, quote, start, end, matched, status, tag?, generalization?, replacement?, reason?, source?}]
+			let anchor = null;
+
+			// ---------- JSON Schemas & Prompts ----------
+			const obj = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+
+			const THEMATIC_SCHEMA = obj({
+				themes: {
+					type: 'array',
+					items: obj({
+						name: { type: 'string' },
+						description: { type: 'string' },
+						evidence: { type: 'array', items: obj({ segment: { type: 'integer' }, quote: { type: 'string' } }) },
+					}),
+				},
+			});
+
+			const THEMATIC_SYSTEM = `You are a qualitative researcher doing reflexive thematic analysis (Braun & Clarke).
+Read the numbered transcript and identify 3-8 themes: patterns of shared meaning, not just topics.
+For each theme give a short name, a 1-2 sentence description, and evidence.
+Evidence items point to a segment number [n] and give a SHORT quote copied verbatim from that segment.
+A segment may support several themes. Reply with JSON only.`;
+
+			const SUMMARY_PROMPTS = {
+				general: 'Provide a concise general summary of the main points and progression of the transcript (3-7 points). For each summary point, give a short heading in "name", a 1-2 sentence summary statement in "description", and supporting verbatim quotes in "evidence".',
+				takeaways: 'Extract 3-7 key take-aways, core insights, and conclusions from the transcript. For each take-away, give a short heading in "name", a 1-2 sentence take-away statement in "description", and supporting verbatim quotes in "evidence".',
+				tensions: 'Identify 3-7 tension points, conflicts, disagreements, friction, or competing trade-offs in the transcript. For each tension point, give a short heading in "name", a 1-2 sentence explanation of the tension in "description", and supporting verbatim quotes in "evidence".',
+				unclear: 'Identify 3-7 unclear aspects, ambiguities, open questions, or areas needing follow-up in the transcript. For each item, give a short heading in "name", a 1-2 sentence description of what is unclear or unresolved in "description", and supporting verbatim quotes in "evidence".',
+				actions: 'Extract 3-7 concrete action items, decisions, or proposed next steps from the transcript. For each item, give a short action/decision heading in "name", a 1-2 sentence summary in "description", and supporting verbatim quotes in "evidence".',
+			};
+
+			const ANON_SCHEMA = obj({
+				items: {
+					type: 'array',
+					items: obj({
+						segment: { type: 'integer' },
+						quote: { type: 'string' },
+						category: { type: 'string', enum: ['names', 'codes', 'locations', 'professions', 'context'] },
+						tag: { type: 'string' },
+						generalization: { type: 'string' },
+						reason: { type: 'string' },
+					}),
+				},
+			});
+
+			const ANON_SYSTEM = `You are a qualitative research privacy and GDPR de-identification expert (following Text Anonymization Benchmark principles).
+Deep-clean the numbered transcript by identifying all direct identifiers AND indirect quasi-identifiers across 5 categories:
+1. "names": Personal names (first, last, full names, nicknames), usernames/handles, email addresses, phone numbers. Use consistent coreference tags in 'tag' like "[PERSON_1]", "[PERSON_2]", "[EMAIL]", "[PHONE]".
+2. "codes": ZIP/postal codes (e.g. "5612 AZ", "90210"), social security/national ID numbers (SSN, BSN), student/employee/patient numbers, license plates, account numbers. Use 'tag' like "[POSTAL_CODE]", "[SSN/BSN]", "[ID_NUMBER]".
+3. "locations": Street addresses, specific cities/towns, neighborhoods, specific hospitals, schools, universities, or buildings. Use 'tag' like "[LOC_1]", "[CITY_1]", "[FACILITY_1]" and a context-preserving 'generalization' like "[regional hospital]", "[city in the Netherlands]", "[university campus]".
+4. "professions": Specific job titles, specialist roles, departments, or employer/company/institution names. Use 'tag' like "[PROFESSION_1]", "[EMPLOYER_1]" and a semantic 'generalization' like "[senior healthcare specialist]", "[tech multinational]", "[municipal department]".
+5. "context": Indirect quasi-identifiers and personally identifiable context—unique life events, rare medical conditions, specific named projects/prototypes, exact dates/timelines, or combinations of biographical details that could re-identify someone. Use 'tag' like "[REDACTED_CONTEXT]" and a semantic 'generalization' that preserves analytical meaning while removing uniqueness (e.g. "[medical wearable prototype]", "[chronic health condition]", "[recent graduation year]").
+
+Rules:
+- 'segment' is the integer segment index [n].
+- 'quote' MUST be copied verbatim from that segment (exact substring).
+- Keep 'tag' and 'generalization' enclosed in square brackets [...].
+- Reply with JSON only.`;
+
+			// ---------- 1. Parse transcript (supports Speaker: text, SRT blocks, and Media Transcription lines) ----------
+			function parseLine(line, id) {
+				let rest = line.trim();
+				let speaker = '';
+
+				const spkBracket = rest.match(/^\[(SPEAKER_[^\]]+)\]\s*(.*)$/i);
+				if (spkBracket) {
+					speaker = spkBracket[1].trim();
+					rest = spkBracket[2].trim();
+				}
+
+				const tsBracket = rest.match(/^\[\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?\s*-\s*\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?\]\s*(.*)$/);
+				if (tsBracket) {
+					rest = tsBracket[1].trim();
+				}
+
+				if (!speaker) {
+					const m = rest.match(/^([^:]{1,40}):\s+(.*)$/);
+					if (m) {
+						speaker = m[1].trim();
+						rest = m[2].trim();
+					}
+				}
+
+				return { id, speaker, text: rest };
+			}
+
+			function parse(text) {
+				if (!text) return [];
+				const cleaned = text.replace(/\n*AI Statement: This transcription was generated using[\s\S]*$/i, '').trim();
+				if (!cleaned) return [];
+
+				if (cleaned.includes('-->')) {
+					const blocks = cleaned.split(/\r?\n\s*\r?\n/);
+					const parsed = [];
+					for (const block of blocks) {
+						const lines = block.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+						if (lines.length >= 2) {
+							const timeIdx = lines.findIndex((l) => l.includes('-->'));
+							if (timeIdx !== -1 && timeIdx + 1 < lines.length) {
+								const content = lines.slice(timeIdx + 1).join(' ').trim();
+								if (content && !/^AI Statement:/i.test(content)) {
+									parsed.push(parseLine(content, parsed.length));
+								}
+								continue;
+							}
+						}
+						const joined = lines.join(' ').trim();
+						if (joined && !/^AI Statement:/i.test(joined)) {
+							parsed.push(parseLine(joined, parsed.length));
+						}
+					}
+					return parsed.filter((s) => s.text.length > 0).map((s, id) => ({ ...s, id }));
+				}
+
+				return cleaned
+					.split(/\r?\n/)
+					.map((l) => l.trim())
+					.filter((l) => Boolean(l) && !/^AI Statement:/i.test(l))
+					.map((line, id) => parseLine(line, id))
+					.filter((s) => s.text.length > 0)
+					.map((s, id) => ({ ...s, id }));
+			}
+
+			// ---------- 2. Deterministic Regex Pre-Scanner for Structured PII ----------
+			const REGEX_PATTERNS = [
+				{
+					category: 'names',
+					regex: /\b[A-Za-z0-9._%+-]+@@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g,
+					tag: '[EMAIL]',
+					generalization: '[email address]',
+					reason: 'Email address (pattern match)',
+				},
+				{
+					category: 'codes',
+					regex: /\bhttps?:\/\/[^\s)]+/gi,
+					tag: '[URL]',
+					generalization: '[web link]',
+					reason: 'URL / web address (pattern match)',
+				},
+				{
+					category: 'codes',
+					regex: /\b[A-Z]{2}\d{2}[A-Z0-9]{4}\d{7}([A-Z0-9]?){0,16}\b/g,
+					tag: '[IBAN]',
+					generalization: '[bank account number]',
+					reason: 'IBAN bank account number (pattern match)',
+				},
+				{
+					category: 'codes',
+					regex: /\b[1-9]\d{3}\s?[A-Z]{2}\b/g,
+					tag: '[POSTAL_CODE]',
+					generalization: '[postal code]',
+					reason: 'Postal / ZIP code (pattern match)',
+				},
+				{
+					category: 'codes',
+					regex: /\b\d{5}(?:-\d{4})\b/g,
+					tag: '[ZIP_CODE]',
+					generalization: '[postal code]',
+					reason: 'ZIP+4 postal code (pattern match)',
+				},
+				{
+					category: 'codes',
+					regex: /\b\d{3}-\d{2}-\d{4}\b/g,
+					tag: '[SSN]',
+					generalization: '[social security number]',
+					reason: 'Social Security Number format (pattern match)',
+				},
+				{
+					category: 'codes',
+					regex: /\b\d{9}\b/g,
+					tag: '[BSN/SSN]',
+					generalization: '[national ID number]',
+					reason: '9-digit national ID / BSN / SSN number (pattern match)',
+				},
+				{
+					category: 'names',
+					regex: /(?:\+\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?)\d{3,4}[\s.-]?\d{3,4}\b/g,
+					tag: '[PHONE]',
+					generalization: '[phone number]',
+					reason: 'Telephone number (pattern match)',
+					validate: (m) => {
+						const digits = m.replace(/\D/g, '');
+						return digits.length >= 8 && digits.length <= 15;
+					},
+				},
+			];
+
+			function scanRegexPII() {
+				const found = [];
+				for (const seg of segments) {
+					for (const pat of REGEX_PATTERNS) {
+						pat.regex.lastIndex = 0;
+						let m;
+						while ((m = pat.regex.exec(seg.text)) !== null) {
+							const quote = m[0];
+							if (pat.validate && !pat.validate(quote)) continue;
+							found.push({
+								segment: seg.id,
+								quote,
+								category: pat.category,
+								tag: pat.tag,
+								generalization: pat.generalization,
+								reason: pat.reason,
+								source: 'regex',
+							});
+						}
+					}
+				}
+				return found;
+			}
+
+			// ---------- 3. Ask the model via Data Foundry Local AI ----------
+			function extractReadableError(rawText, status) {
+				try {
+					const outer = JSON.parse(rawText);
+					let msg = (outer.error && (outer.error.message || outer.error)) || rawText;
+					if (typeof msg === 'string') {
+						const innerBrace = msg.indexOf('\x7B');
+						if (innerBrace !== -1) {
+							try {
+								const inner = JSON.parse(msg.slice(innerBrace));
+								if (inner.error && inner.error.message) {
+									msg = inner.error.message;
+								}
+							} catch (e2) {
+								// ignore inner parse error
+							}
+						}
+					}
+					return `${status}: ${msg}`;
+				} catch (e1) {
+					return `${status} ${rawText}`;
+				}
+			}
+
+			// Build segment text for thematic analysis (uses accepted anonymizations if available)
+			function getEffectiveSegmentText(seg, useAnonymized = false) {
+				if (!useAnonymized) return seg.text;
+				return buildAnonymizedSegmentText(seg, modeState.anonymization.ev);
+			}
+
+			async function callLocalLLM(systemPrompt, userContent, schemaName, schemaObj) {
+				const selectedModel = getSelectedModel();
+				const serverUrl = foundry.resolveServer(SERVER);
+				const res = await fetch(`${serverUrl}/v1/chat/completions`, {
+					method: 'POST',
+					headers: {
+						'Content-Type': 'application/json',
+						'Authorization': `Bearer ${API_KEY}`,
+					},
+					body: JSON.stringify({
+						model: selectedModel,
+						messages: [
+							{ role: 'system', content: systemPrompt },
+							{ role: 'user', content: userContent },
+						],
+						max_tokens: 4000,
+						response_format: { type: 'json_schema', json_schema: { name: schemaName, strict: true, schema: schemaObj } },
+					}),
+				});
+				if (!res.ok) throw new Error(extractReadableError(await res.text(), res.status));
+				const data = await res.json();
+				if (data.error) {
+					const errMsg = typeof data.error === 'string' ? data.error : (data.error.message || JSON.stringify(data.error));
+					throw new Error(errMsg);
+				}
+				const rawContent = data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : '';
+				const content = foundry.cleanThinkingTokens(rawContent);
+				const firstBrace = content.indexOf('\x7B');
+				const lastBrace = content.lastIndexOf('\x7D');
+				if (firstBrace < 0 || lastBrace < firstBrace) {
+					throw new Error('Model did not return valid JSON output.');
+				}
+				return JSON.parse(content.slice(firstBrace, lastBrace + 1));
+			}
+
+			async function analyseThematic() {
+				const hasAcceptedAnon = modeState.anonymization.ev.some((e) => e.status === 'accepted');
+				const numbered = segments.map((s) => {
+					const spk = hasAcceptedAnon ? getAnonymizedSpeaker(s.speaker) : s.speaker;
+					const txt = getEffectiveSegmentText(s, hasAcceptedAnon);
+					return `[${s.id}] ${spk ? spk + ': ' : ''}${txt}`;
+				}).join('\n');
+				const parsed = await callLocalLLM(THEMATIC_SYSTEM, numbered, 'themes', THEMATIC_SCHEMA);
+				return parsed.themes || [];
+			}
+
+			async function analyseSummarization() {
+				const hasAcceptedAnon = modeState.anonymization.ev.some((e) => e.status === 'accepted');
+				const numbered = segments.map((s) => {
+					const spk = hasAcceptedAnon ? getAnonymizedSpeaker(s.speaker) : s.speaker;
+					const txt = getEffectiveSegmentText(s, hasAcceptedAnon);
+					return `[${s.id}] ${spk ? spk + ': ' : ''}${txt}`;
+				}).join('\n');
+				const lens = getSummaryType();
+				const sysPrompt = `You are a qualitative research analyst summarizing a numbered transcript.
+${SUMMARY_PROMPTS[lens] || SUMMARY_PROMPTS.general}
+Evidence items must point to a segment number [n] and give a SHORT quote copied verbatim from that segment. Reply with JSON only.`;
+				const parsed = await callLocalLLM(sysPrompt, numbered, 'summary', THEMATIC_SCHEMA);
+				return parsed.themes || [];
+			}
+
+			async function analyseAnonymization() {
+				const numbered = segments.map((s) => `[${s.id}] ${s.speaker ? s.speaker + ': ' : ''}${s.text}`).join('\n');
+				const regexItems = scanRegexPII();
+				const parsed = await callLocalLLM(ANON_SYSTEM, numbered, 'anonymization', ANON_SCHEMA);
+				const llmItems = (parsed.items || []).map((item) => ({ ...item, source: 'llm' }));
+				return [...llmItems, ...regexItems];
+			}
+
+			// ---------- 4. Turn model output (or saved review) into state ----------
+			function cleanQuoteString(quote) {
+				return (quote || '').trim().replace(/^["'“‘…]+|["'”’….]+$/g, '');
+			}
+
+			// Find all occurrences of quote inside seg.text
+			function findOccurrencesInText(text, rawQuote) {
+				const q = cleanQuoteString(rawQuote);
+				if (!q) return [];
+				const lowerText = text.toLowerCase();
+				const lowerQ = q.toLowerCase();
+				const ranges = [];
+				let pos = 0;
+				while (pos <= lowerText.length - lowerQ.length) {
+					const idx = lowerText.indexOf(lowerQ, pos);
+					if (idx === -1) break;
+					ranges.push({ start: idx, end: idx + q.length, matched: true, quote: text.slice(idx, idx + q.length) });
+					pos = idx + Math.max(1, q.length);
+				}
+				return ranges;
+			}
+
+			function defaultReplacementFor(item, catIdx, style) {
+				const cat = ANON_CATEGORIES[catIdx] || ANON_CATEGORIES[0];
+				const tag = (item.tag || '').trim() || cat.strictTag;
+				const gen = (item.generalization || '').trim() || tag;
+				if (item.replacement) return item.replacement;
+				if (style === 'strict') return tag;
+				// In generalized mode: use coreference tag for names & codes, and semantic generalization for locations, professions, context
+				return (cat.key === 'names' || cat.key === 'codes') ? tag : gen;
+			}
+
+			function loadThematic(rawThemes, targetMode = 'thematic') {
+				const nextGroups = (rawThemes || []).map(({ name, description }) => ({ name, description }));
+				const nextEv = (rawThemes || []).flatMap((t, ti) => (t.evidence || []).map((e) => {
+					const seg = segments[e.segment];
+					if (!seg) return null;
+					const matches = findOccurrencesInText(seg.text, e.quote);
+					if (!matches.length) {
+						return {
+							...e,
+							theme: ti,
+							start: 0,
+							end: seg.text.length,
+							matched: false,
+							status: e.status || 'pending',
+						};
+					}
+					return {
+						...e,
+						theme: ti,
+						start: matches[0].start,
+						end: matches[0].end,
+						matched: true,
+						status: e.status || 'pending',
+					};
+				}))
+				.filter(Boolean)
+				.map((e, id) => ({ ...e, id }));
+
+				modeState[targetMode] = {
+					...modeState[targetMode],
+					groups: nextGroups,
+					ev: nextEv,
+				};
+				if (currentMode === targetMode) {
+					syncActiveState();
+				}
+			}
+
+			function loadAnonymization(rawItems, skipPropagation = false) {
+				const style = getAnonStyle();
+				const nextGroups = ANON_CATEGORIES.map((c) => ({ ...c }));
+				const rawSpans = [];
+
+				// 1. Locate each item in its specified segment
+				for (const item of (rawItems || [])) {
+					const seg = segments[item.segment];
+					if (!seg) continue;
+					const catIdx = ANON_CAT_INDEX[item.category] !== undefined ? ANON_CAT_INDEX[item.category] : 4;
+					const tag = (item.tag || '').trim() || ANON_CATEGORIES[catIdx].strictTag;
+					const generalization = (item.generalization || '').trim() || tag;
+					const replacement = defaultReplacementFor(item, catIdx, style);
+
+					if (typeof item.start === 'number' && typeof item.end === 'number' && item.end > item.start) {
+						rawSpans.push({
+							theme: catIdx,
+							category: ANON_CATEGORIES[catIdx].key,
+							segment: seg.id,
+							quote: seg.text.slice(item.start, item.end),
+							start: item.start,
+							end: item.end,
+							matched: true,
+							tag,
+							generalization,
+							replacement,
+							reason: item.reason || '',
+							status: item.status || 'pending',
+							source: item.source || 'llm',
+						});
+						continue;
+					}
+
+					const matches = findOccurrencesInText(seg.text, item.quote);
+					for (const m of matches) {
+						rawSpans.push({
+							theme: catIdx,
+							category: ANON_CATEGORIES[catIdx].key,
+							segment: seg.id,
+							quote: m.quote,
+							start: m.start,
+							end: m.end,
+							matched: true,
+							tag,
+							generalization,
+							replacement,
+							reason: item.reason || '',
+							status: item.status || 'pending',
+							source: item.source || 'llm',
+						});
+					}
+				}
+
+				// 2. Cross-transcript propagation: if a name/code/location/profession quote (>= 3 chars) was detected,
+				// find any unflagged identical word-boundary occurrences in other segments
+				if (!skipPropagation) {
+					const propagatable = new Map();
+					for (const sp of rawSpans) {
+						const key = sp.quote.trim().toLowerCase();
+						if (key.length < 3) continue;
+						if (sp.category === 'context' && key.split(/\s+/).length > 4) continue;
+						if (!propagatable.has(key)) {
+							propagatable.set(key, sp);
+						}
+					}
+
+					const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+					for (const [lowerQuote, templateSpan] of propagatable.entries()) {
+						const wordBoundaryRe = new RegExp(`(?<![\\w])${escapeRe(lowerQuote)}(?![\\w])`, 'gi');
+						for (const seg of segments) {
+							let m;
+							while ((m = wordBoundaryRe.exec(seg.text)) !== null) {
+								const start = m.index;
+								const end = start + m[0].length;
+								rawSpans.push({
+									theme: templateSpan.theme,
+									category: templateSpan.category,
+									segment: seg.id,
+									quote: seg.text.slice(start, end),
+									start,
+									end,
+									matched: true,
+									tag: templateSpan.tag,
+									generalization: templateSpan.generalization,
+									replacement: templateSpan.replacement,
+									reason: templateSpan.reason ? `${templateSpan.reason} (propagated match)` : 'Propagated match across transcript',
+									status: templateSpan.status || 'pending',
+									source: 'propagated',
+								});
+							}
+						}
+					}
+				}
+
+				// 3. Deduplicate overlapping spans of the same category & range in the same segment
+				const deduped = [];
+				const seenKey = new Set();
+				// Sort so LLM items come before regex/propagated items
+				const sourceRank = { llm: 0, regex: 1, propagated: 2 };
+				rawSpans.sort((a, b) => {
+					if (a.segment !== b.segment) return a.segment - b.segment;
+					if (a.start !== b.start) return a.start - b.start;
+					if (b.end !== a.end) return b.end - a.end;
+					return (sourceRank[a.source] || 0) - (sourceRank[b.source] || 0);
+				});
+
+				for (const sp of rawSpans) {
+					const exactKey = `${sp.segment}:${sp.start}:${sp.end}`;
+					if (seenKey.has(exactKey)) continue;
+					// Also skip propagated spans that are already inside an existing span of the same category in that segment
+					const containedInSameCat = deduped.some(
+						(existing) => existing.segment === sp.segment && existing.theme === sp.theme && existing.start <= sp.start && existing.end >= sp.end
+					);
+					if (containedInSameCat && sp.source === 'propagated') continue;
+					seenKey.add(exactKey);
+					deduped.push(sp);
+				}
+
+				const nextEv = deduped.map((e, id) => ({ ...e, id }));
+				modeState.anonymization = { groups: nextGroups, ev: nextEv };
+				if (currentMode === 'anonymization') {
+					syncActiveState();
+				}
+			}
+
+			function syncActiveState() {
+				groups = modeState[currentMode].groups;
+				ev = modeState[currentMode].ev;
+				closePop();
+				renderAll();
+			}
+
+			// ---------- 5. Anonymization Replacement Helpers ----------
+			function getAnonymizedSpeaker(speaker) {
+				if (!speaker) return '';
+				const anonEv = modeState.anonymization.ev;
+				const lowerSpk = speaker.trim().toLowerCase();
+				// Check if speaker matches any accepted name span
+				const matchingName = anonEv.find(
+					(e) => e.status === 'accepted' && e.category === 'names' && e.quote.trim().toLowerCase() === lowerSpk
+				);
+				if (matchingName) return matchingName.replacement || matchingName.tag || '[PERSON]';
+				// Check if speaker contains an accepted name span
+				const partialName = anonEv.find(
+					(e) => e.status === 'accepted' && e.category === 'names' && e.quote.trim().length >= 3 && lowerSpk.includes(e.quote.trim().toLowerCase())
+				);
+				if (partialName) return partialName.replacement || partialName.tag || '[PERSON]';
+				return speaker;
+			}
+
+			function buildAnonymizedSegmentText(seg, spanList = ev) {
+				const accepted = (spanList || [])
+					.filter((e) => e.segment === seg.id && e.status === 'accepted' && e.matched)
+					.sort((a, b) => a.start - b.start || b.end - a.end);
+				if (!accepted.length) return seg.text;
+
+				// Resolve overlapping accepted spans by keeping non-overlapping outer spans in reading order
+				const nonOverlapping = [];
+				for (const item of accepted) {
+					if (!nonOverlapping.length) {
+						nonOverlapping.push(item);
+						continue;
+					}
+					const prev = nonOverlapping[nonOverlapping.length - 1];
+					if (item.start >= prev.end) {
+						nonOverlapping.push(item);
+					}
+				}
+
+				let out = seg.text;
+				for (let i = nonOverlapping.length - 1; i >= 0; i--) {
+					const item = nonOverlapping[i];
+					const rep = item.replacement || item.tag || '[REDACTED]';
+					out = out.slice(0, item.start) + rep + out.slice(item.end);
+				}
+				return out;
+			}
+
+			// ---------- 6. Render ----------
+			function renderAll() {
+				if (segments.length) {
+					$('#transcript').replaceChildren(...segments.map(renderSegment));
+				} else {
+					$('#transcript').replaceChildren(
+						el('p', 'hint', 'Load a transcript file (.txt, .md, .srt), paste text, or load a saved review (.json) to begin.')
+					);
+				}
+				renderGroups();
+				updateToolbarVisibility();
+			}
+
+			function renderSegment(seg) {
+				const p = el('p', 'seg');
+				p.id = `seg-${seg.id}`;
+				const mine = ev.filter((e) => e.segment === seg.id);
+
+				const dots = el('span', 'dots');
+				new Set(live(mine).map((e) => e.theme)).forEach((ti) => dots.append(themed(el('i'), ti)));
+
+				let speakerEl = '';
+				if (seg.speaker) {
+					if (currentMode === 'anonymization' && previewAnonymized) {
+						const anonSpk = getAnonymizedSpeaker(seg.speaker);
+						speakerEl = el('b', anonSpk !== seg.speaker ? 'anon-speaker' : '', anonSpk);
+					} else {
+						speakerEl = el('b', '', seg.speaker);
+					}
+				}
+				p.append(dots, el('span', 'n', seg.id), speakerEl);
+
+				// In Anonymization Preview mode, render accepted spans directly as their replacement pills
+				if (currentMode === 'anonymization' && previewAnonymized) {
+					const accepted = mine
+						.filter((e) => e.status === 'accepted' && e.matched)
+						.sort((a, b) => a.start - b.start || b.end - a.end);
+					const nonOverlapping = [];
+					for (const item of accepted) {
+						if (!nonOverlapping.length || item.start >= nonOverlapping[nonOverlapping.length - 1].end) {
+							nonOverlapping.push(item);
+						}
+					}
+					let cursor = 0;
+					for (const item of nonOverlapping) {
+						if (item.start > cursor) {
+							p.append(seg.text.slice(cursor, item.start));
+						}
+						const pill = themed(el('mark', 'anon-preview-pill', item.replacement || item.tag || '[REDACTED]'), item.theme);
+						pill.style.background = COLORS[item.theme % COLORS.length];
+						pill.title = `Original: "${item.quote}" (${ANON_CATEGORIES[item.theme]?.name || ''})`;
+						pill.dataset.ev = String(item.id);
+						pill.classList.add(`t${item.theme}`);
+						pill.onclick = (evt) => { evt.stopPropagation(); openPop(seg.id, pill.dataset.ev); };
+						p.append(pill);
+						cursor = item.end;
+					}
+					if (cursor < seg.text.length) {
+						p.append(seg.text.slice(cursor));
+					}
+					return p;
+				}
+
+				// Standard cut-point highlight rendering (supports overlapping spans in both modes)
+				const cuts = [...new Set([0, seg.text.length, ...mine.flatMap((e) => [e.start, e.end])])].sort((a, b) => a - b);
+				for (let k = 0; k < cuts.length - 1; k++) {
+					const [a, b] = [cuts[k], cuts[k + 1]];
+					const cover = mine.filter((e) => e.start <= a && e.end >= b);
+					if (!cover.length) { p.append(seg.text.slice(a, b)); continue; }
+
+					const m = el('mark', '', seg.text.slice(a, b));
+					const on = live(cover);
+					m.dataset.ev = cover.map((e) => e.id).join(' ');
+					cover.forEach((e) => m.classList.add(`t${e.theme}`));
+					m.classList.toggle('declined', !on.length);
+					m.classList.toggle('pending', on.some((e) => e.status === 'pending'));
+					m.style.background = stripes([...new Set(on.map((e) => COLORS[e.theme % COLORS.length]))]);
+
+					// In anonymization mode, show a small replacement badge on the end of an accepted mark
+					if (currentMode === 'anonymization') {
+						const acceptedEndingHere = on.find((e) => e.status === 'accepted' && e.end === b);
+						if (acceptedEndingHere) {
+							const badge = el('span', 'rep-badge', `→ ${acceptedEndingHere.replacement || acceptedEndingHere.tag}`);
+							m.append(badge);
+						}
+					}
+
+					m.onclick = (evt) => { evt.stopPropagation(); openPop(seg.id, m.dataset.ev); };
+					p.append(m);
+				}
+				return p;
+			}
+
+			function renderGroups() {
+				const noun = currentMode === 'anonymization' ? 'categories' : (currentMode === 'summarization' ? 'points' : 'themes');
+				if (!groups.length) {
+					let emptyMsg;
+					if (currentMode === 'anonymization') {
+						emptyMsg = segments.length ? 'Click "Scan PII" to scan for PII and identifiable context.' : 'PII categories and detections will appear here after running the analysis.';
+					} else if (currentMode === 'summarization') {
+						emptyMsg = segments.length ? 'Select a summary focus and click "Summarize" to summarize this transcript.' : 'Summary points and linked quotes will appear here after running the summary.';
+					} else {
+						emptyMsg = segments.length ? 'Click "Analyse" to extract themes from this transcript.' : 'Proposed themes will appear here after running the analysis.';
+					}
+					$('#themes').replaceChildren(el('p', 'hint', emptyMsg));
+				} else {
+					$('#themes').replaceChildren(...groups.map((g, gi) => {
+						const mine = ev.filter((e) => e.theme === gi);
+						const acc = mine.filter((e) => e.status === 'accepted').length;
+						const card = themed(el('div', 'theme'), gi);
+						card.classList.toggle('empty', !live(mine).length);
+						const h = el('h3', '', g.name);
+						h.append(el('small', '', `✓ ${acc}/${mine.length}`));
+						card.append(h, el('p', '', g.description));
+
+						if (currentMode === 'anonymization' && mine.length > 0) {
+							const actions = el('div', 'card-actions');
+							const btnAcceptAll = el('button', '', `✓ Accept all (${mine.length})`);
+							btnAcceptAll.type = 'button';
+							btnAcceptAll.onclick = (evt) => {
+								evt.stopPropagation();
+								setBatchStatus(gi, 'accepted');
+							};
+							const btnDeclineAll = el('button', '', '✗ Decline all');
+							btnDeclineAll.type = 'button';
+							btnDeclineAll.onclick = (evt) => {
+								evt.stopPropagation();
+								setBatchStatus(gi, 'declined');
+							};
+							actions.append(btnAcceptAll, btnDeclineAll);
+							card.append(actions);
+						}
+
+						const segs = [...new Set(live(mine).map((e) => e.segment))].sort((a, b) => a - b);
+						let k = 0;
+						card.onmouseenter = () => focus(gi);
+						card.onmouseleave = () => focus(null);
+						card.onclick = () => segs.length && jump(segs[k++ % segs.length]);
+						return card;
+					}));
+				}
+				const n = (s) => ev.filter((e) => e.status === s).length;
+				if (groups.length || ev.length) {
+					const activeGroupsCount = currentMode === 'anonymization'
+						? groups.filter((_, gi) => ev.some((e) => e.theme === gi)).length
+						: groups.length;
+					$('#status').textContent = `${activeGroupsCount} ${noun} · ${n('pending')} pending · ${n('accepted')} accepted · ${n('declined')} declined`;
+				} else if (segments.length) {
+					$('#status').textContent = `${segments.length} segments`;
+				} else {
+					$('#status').textContent = '';
+				}
+				$('#export').disabled = $('#next').disabled = !ev.length;
+				$('#export-anon').disabled = !ev.length;
+			}
+
+			function updateToolbarVisibility() {
+				const isAnon = currentMode === 'anonymization';
+				const isSum = currentMode === 'summarization';
+				$('#anon-style-select').style.display = isAnon ? '' : 'none';
+				$('#summary-type-select').style.display = isSum ? '' : 'none';
+				$('#preview-toggle-wrap').style.display = (isAnon && ev.length > 0) ? 'inline-flex' : 'none';
+				$('#export-anon').style.display = isAnon ? '' : 'none';
+				$('#run').textContent = isAnon ? 'Scan PII' : (isSum ? 'Summarize' : 'Analyse');
+			}
+
+			// ---------- 7. Review: accept / decline / edit replacement ----------
+			const pop = el('div');
+			pop.id = 'pop';
+			pop.hidden = true;
+			document.body.append(pop);
+
+			function openPop(segment, ids) {
+				anchor = { segment, ids };
+				const items = ids.split(' ').map((id) => ev[id]).filter(Boolean);
+				if (!items.length) return closePop();
+
+				pop.replaceChildren(...items.map((e) => {
+					const card = el('div', 'pop-card');
+					const row = themed(el('div', 'row-item'), e.theme);
+					const groupName = groups[e.theme] ? groups[e.theme].name : '';
+					row.append(
+						el('i'),
+						el('span', 'row-title', groupName + (e.matched ? '' : ' (quote not found)'))
+					);
+					for (const [label, s] of [['✓', 'accepted'], ['✗', 'declined']]) {
+						const b = el('button', 'act-btn ' + s + (e.status === s ? ' sel' : ''), label);
+						b.type = 'button';
+						b.title = s === 'accepted' ? 'Accept (a)' : 'Decline (d)';
+						b.onclick = () => setStatus(e, e.status === s ? 'pending' : s);
+						row.append(b);
+					}
+					card.append(row);
+
+					if (currentMode === 'anonymization') {
+						const meta = el('div', 'anon-meta');
+						if (e.reason) {
+							meta.append(el('div', '', e.reason));
+						}
+						const repRow = el('div', 'anon-rep-row');
+						const repInput = el('input', 'anon-rep-input');
+						repInput.type = 'text';
+						repInput.value = e.replacement || e.tag || '[REDACTED]';
+						repInput.title = 'Replacement text used when anonymizing';
+						repInput.onchange = () => {
+							updateReplacement(e, repInput.value.trim() || '[REDACTED]', false);
+						};
+						repInput.onkeydown = (evt) => {
+							if (evt.key === 'Enter') {
+								evt.preventDefault();
+								updateReplacement(e, repInput.value.trim() || '[REDACTED]', false);
+								setStatus(e, 'accepted');
+							}
+						};
+						repRow.append(repInput);
+
+						if (e.tag && e.generalization && e.tag !== e.generalization) {
+							const altVal = (repInput.value === e.tag) ? e.generalization : e.tag;
+							const switchBtn = el('button', 'anon-chip-btn', `Use ${altVal}`);
+							switchBtn.type = 'button';
+							switchBtn.title = 'Switch between strict tag and semantic generalization';
+							switchBtn.onclick = () => {
+								repInput.value = altVal;
+								updateReplacement(e, altVal, false);
+							};
+							repRow.append(switchBtn);
+						}
+
+						const sameQuoteCount = ev.filter((x) => x.quote.trim().toLowerCase() === e.quote.trim().toLowerCase()).length;
+						if (sameQuoteCount > 1) {
+							const allBtn = el('button', 'anon-chip-btn', `All (${sameQuoteCount})`);
+							allBtn.type = 'button';
+							allBtn.title = `Apply replacement and accept all ${sameQuoteCount} occurrences of "${e.quote}"`;
+							allBtn.onclick = () => {
+								updateReplacement(e, repInput.value.trim() || '[REDACTED]', true);
+							};
+							repRow.append(allBtn);
+						}
+
+						meta.append(repRow);
+						card.append(meta);
+					}
+					return card;
+				}), el('div', 'hint', 'a accept · d decline · n next pending · esc close'));
+				pop.hidden = false;
+				place();
+			}
+
+			function updateReplacement(e, newRep, applyToAllMatching) {
+				e.replacement = newRep;
+				const touchedSegments = new Set([e.segment]);
+				if (applyToAllMatching) {
+					const targetQuote = e.quote.trim().toLowerCase();
+					for (const item of ev) {
+						if (item.quote.trim().toLowerCase() === targetQuote) {
+							item.replacement = newRep;
+							item.status = 'accepted';
+							touchedSegments.add(item.segment);
+						}
+					}
+				}
+				touchedSegments.forEach((segId) => {
+					const node = $(`#seg-${segId}`);
+					if (node && segments[segId]) node.replaceWith(renderSegment(segments[segId]));
+				});
+				renderGroups();
+				if (anchor) openPop(anchor.segment, anchor.ids);
+			}
+
+			function setBatchStatus(groupIndex, status) {
+				const touchedSegments = new Set();
+				for (const item of ev) {
+					if (item.theme === groupIndex) {
+						item.status = status;
+						touchedSegments.add(item.segment);
+					}
+				}
+				touchedSegments.forEach((segId) => {
+					const node = $(`#seg-${segId}`);
+					if (node && segments[segId]) node.replaceWith(renderSegment(segments[segId]));
+				});
+				renderGroups();
+				updateToolbarVisibility();
+				if (anchor) openPop(anchor.segment, anchor.ids);
+			}
+
+			// Keep the popover attached to its highlight (also after re-render and scrolling).
+			function place() {
+				document.querySelectorAll('#text-analysis-app mark.sel').forEach((m) => m.classList.remove('sel'));
+				if (!anchor) return;
+				const m = $(`#seg-${anchor.segment} mark[data-ev="${anchor.ids}"]`) || $(`#seg-${anchor.segment} mark[data-ev~="${anchor.ids.split(' ')[0]}"]`);
+				if (!m) return closePop();
+				m.classList.add('sel');
+				const r = m.getBoundingClientRect();
+				pop.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8))}px`;
+				pop.style.top = `${r.bottom + 6}px`;
+			}
+
+			function closePop() {
+				anchor = null;
+				pop.hidden = true;
+				place();
+			}
+
+			function setStatus(e, status) {
+				e.status = status;
+				const node = $(`#seg-${e.segment}`);
+				if (node && segments[e.segment]) node.replaceWith(renderSegment(segments[e.segment]));
+				renderGroups();
+				updateToolbarVisibility();
+				if (anchor) openPop(anchor.segment, anchor.ids);
+			}
+
+			// Open the next pending highlight in reading order.
+			function nextPending() {
+				if (currentMode === 'anonymization' && previewAnonymized) {
+					previewAnonymized = false;
+					$('#preview-anon').checked = false;
+					renderAll();
+				}
+				const order = (e) => e.segment * 1e6 + e.start;
+				const from = anchor && ev[anchor.ids.split(' ')[0]] ? order(ev[anchor.ids.split(' ')[0]]) : -1;
+				const pending = ev.filter((e) => e.status === 'pending').sort((a, b) => order(a) - order(b));
+				const e = pending.find((x) => order(x) > from) || pending[0];
+				if (!e) return closePop();
+				const m = $(`#seg-${e.segment} mark[data-ev~="${e.id}"]`);
+				if (!m) return closePop();
+				scrollTranscriptTo(m, 'auto');
+				openPop(e.segment, m.dataset.ev);
+			}
+
+			document.addEventListener('keydown', (k) => {
+				if (['INPUT', 'TEXTAREA', 'SELECT'].includes(k.target.tagName) || k.target.isContentEditable) return;
+				if (k.key === 'n') return nextPending();
+				if (k.key === 'Escape') return closePop();
+				if (!anchor || !'ad'.includes(k.key)) return;
+				const items = anchor.ids.split(' ').map((id) => ev[id]).filter(Boolean);
+				if (!items.length) return;
+				const e = items.find((x) => x.status === 'pending') || items[0];
+				setStatus(e, k.key === 'a' ? 'accepted' : 'declined');
+				if (!items.some((x) => x.status === 'pending')) nextPending();
+			});
+			document.addEventListener('click', (k) => { if (!pop.contains(k.target)) closePop(); });
+			$('#transcript').addEventListener('scroll', place);
+			window.addEventListener('scroll', place, { passive: true });
+			window.addEventListener('resize', place, { passive: true });
+
+			// ---------- Helpers ----------
+			const live = (list) => list.filter((e) => e.status !== 'declined');
+
+			function stripes(colors) {
+				const n = colors.length;
+				if (n < 2) return colors[0] || '';
+				return `linear-gradient(${colors.map((c, i) => `${c} ${(i * 100) / n}% ${((i + 1) * 100) / n}%`).join(',')})`;
+			}
+
+			function focus(ti) {
+				$('#transcript').classList.toggle('focus', ti !== null);
+				document.querySelectorAll('#text-analysis-app mark').forEach((m) => m.classList.toggle('on', m.classList.contains(`t${ti}`)));
+			}
+
+			function scrollTranscriptTo(targetEl, behavior = 'smooth') {
+				const container = $('#transcript');
+				if (!container || !targetEl) return;
+				const cRect = container.getBoundingClientRect();
+				const tRect = targetEl.getBoundingClientRect();
+				const targetTop = (tRect.top - cRect.top) + container.scrollTop - (container.clientHeight / 2) + (tRect.height / 2);
+				container.scrollTo({ top: Math.max(0, targetTop), behavior });
+			}
+
+			function jump(id) {
+				const p = $(`#seg-${id}`);
+				if (!p) return;
+				scrollTranscriptTo(p, 'smooth');
+				p.classList.add('flash');
+				setTimeout(() => p.classList.remove('flash'), 800);
+			}
+
+			function el(tag, cls = '', text = '') {
+				const n = document.createElement(tag);
+				if (cls) n.className = cls;
+				if (text !== '') n.textContent = text;
+				return n;
+			}
+
+			function themed(n, ti) {
+				n.style.setProperty('--c', COLORS[ti % COLORS.length]);
+				return n;
+			}
+
+			function switchMode(newMode) {
+				if (newMode !== 'thematic' && newMode !== 'summarization' && newMode !== 'anonymization') return;
+				currentMode = newMode;
+				document.querySelectorAll('.ta-mode-btn').forEach((btn) => {
+					btn.classList.toggle('active', btn.dataset.mode === currentMode);
+				});
+				if (currentMode === 'summarization' && modeState.summarization.summaryType) {
+					$('#summary-type-select').value = modeState.summarization.summaryType;
+				}
+				if (currentMode !== 'anonymization') {
+					previewAnonymized = false;
+					$('#preview-anon').checked = false;
+				}
+				syncActiveState();
+			}
+
+			function loadTextTranscript(text) {
+				segments = parse(text);
+				modeState.thematic = { groups: [], ev: [] };
+				modeState.summarization = { groups: [], ev: [], summaryType: getSummaryType() };
+				modeState.anonymization = { groups: [], ev: [] };
+				previewAnonymized = false;
+				$('#preview-anon').checked = false;
+				syncActiveState();
+				$('#status').textContent = `${segments.length} segments`;
+				$('#run').disabled = !segments.length;
+			}
+
+			// ---------- Wiring ----------
+			document.querySelectorAll('.ta-mode-btn').forEach((btn) => {
+				btn.onclick = () => switchMode(btn.dataset.mode);
+			});
+
+			$('#summary-type-select').onchange = () => {
+				modeState.summarization.summaryType = getSummaryType();
+			};
+
+			$('#anon-style-select').onchange = () => {
+				const style = getAnonStyle();
+				for (const item of modeState.anonymization.ev) {
+					const cat = ANON_CATEGORIES[item.theme] || ANON_CATEGORIES[0];
+					const tag = item.tag || cat.strictTag;
+					const gen = item.generalization || tag;
+					item.replacement = style === 'strict'
+						? tag
+						: ((cat.key === 'names' || cat.key === 'codes') ? tag : gen);
+				}
+				if (currentMode === 'anonymization') {
+					renderAll();
+				}
+			};
+
+			$('#preview-anon').onchange = (e) => {
+				previewAnonymized = e.target.checked;
+				closePop();
+				if (segments.length) {
+					$('#transcript').replaceChildren(...segments.map(renderSegment));
+				}
+			};
+
+			$('#file').onchange = async (e) => {
+				const f = e.target.files[0];
+				if (!f) return;
+				const text = await f.text();
+				if (f.name.endsWith('.json')) {
+					try {
+						const saved = JSON.parse(text);
+						segments = saved.segments || [];
+						modeState.thematic = { groups: [], ev: [] };
+						modeState.summarization = { groups: [], ev: [], summaryType: saved.summaryType || 'general' };
+						modeState.anonymization = { groups: [], ev: [] };
+						if (saved.mode === 'anonymization' || Array.isArray(saved.items)) {
+							switchMode('anonymization');
+							loadAnonymization(saved.items || [], true);
+						} else if (saved.mode === 'summarization') {
+							switchMode('summarization');
+							loadThematic(saved.themes || [], 'summarization');
+						} else {
+							switchMode('thematic');
+							loadThematic(saved.themes || [], 'thematic');
+						}
+						$('#run').disabled = !segments.length;
+					} catch (err) {
+						$('#status').textContent = `Error reading JSON: ${err.message}`;
+					}
+				} else {
+					loadTextTranscript(text);
+				}
+			};
+
+			const pasteDrawer = $('#paste-drawer');
+			const pasteInput = $('#paste-input');
+			$('#toggle-paste').onclick = () => {
+				const isHidden = pasteDrawer.style.display === 'none';
+				pasteDrawer.style.display = isHidden ? 'block' : 'none';
+				if (isHidden) pasteInput.focus();
+			};
+			$('#close-paste').onclick = () => {
+				pasteDrawer.style.display = 'none';
+			};
+			$('#load-paste').onclick = () => {
+				const text = pasteInput.value.trim();
+				if (!text) return;
+				loadTextTranscript(text);
+				pasteDrawer.style.display = 'none';
+			};
+
+			$('#run').onclick = async () => {
+				if (ev.length && !confirm('Re-running replaces the current review in this mode. Continue?')) return;
+				$('#run').disabled = true;
+				$('#status').textContent = currentMode === 'anonymization'
+					? 'Scanning for PII & identifiable context… (this can take a minute)'
+					: (currentMode === 'summarization'
+						? 'Generating summary… (this can take a minute)'
+						: 'Analysing themes… (this can take a minute)');
+				try {
+					if (currentMode === 'anonymization') {
+						const items = await analyseAnonymization();
+						loadAnonymization(items, false);
+					} else if (currentMode === 'summarization') {
+						modeState.summarization.summaryType = getSummaryType();
+						const rawPoints = await analyseSummarization();
+						loadThematic(rawPoints, 'summarization');
+					} else {
+						const rawThemes = await analyseThematic();
+						loadThematic(rawThemes, 'thematic');
+					}
+				} catch (err) {
+					$('#status').textContent = `Error: ${err.message}`;
+				}
+				$('#run').disabled = false;
+				updateToolbarVisibility();
+			};
+
+			$('#next').onclick = (e) => { e.stopPropagation(); nextPending(); };
+
+			$('#export-anon').onclick = () => {
+				if (!segments.length) return;
+				const lines = segments.map((seg) => {
+					const spk = getAnonymizedSpeaker(seg.speaker);
+					const txt = buildAnonymizedSegmentText(seg, modeState.anonymization.ev);
+					return `${spk ? spk + ': ' : ''}${txt}`;
+				});
+				const a = el('a');
+				a.href = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' }));
+				a.download = 'transcript-anonymized.txt';
+				a.click();
+			};
+
+			$('#export').onclick = () => {
+				let out;
+				if (currentMode === 'anonymization') {
+					out = {
+						mode: 'anonymization',
+						model: getSelectedModel(),
+						segments,
+						items: ev.map(({ segment, quote, category, start, end, tag, generalization, replacement, reason, status, source }) => ({
+							segment, quote, category, start, end, tag, generalization, replacement, reason, status, source,
+						})),
+					};
+				} else {
+					out = {
+						mode: currentMode,
+						...(currentMode === 'summarization' ? { summaryType: getSummaryType() } : {}),
+						model: getSelectedModel(),
+						segments,
+						themes: groups.map((t, ti) => ({
+							name: t.name,
+							description: t.description,
+							evidence: ev.filter((e) => e.theme === ti).map(({ segment, quote, status }) => ({ segment, quote, status })),
+						})),
+					};
+				}
+				const a = el('a');
+				a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
+				a.download = currentMode === 'anonymization'
+					? 'anonymization-reviewed.json'
+					: (currentMode === 'summarization' ? 'summary-reviewed.json' : 'themes-reviewed.json');
+				a.click();
+			};
+
+			// Check for direct transcript handoff from Media Transcription tool
+			try {
+				const importedTranscript = sessionStorage.getItem('df_transcript_analysis_import');
+				if (importedTranscript) {
+					sessionStorage.removeItem('df_transcript_analysis_import');
+					loadTextTranscript(importedTranscript);
+				}
+			} catch (e) {
+				console.warn('Could not read imported transcript from sessionStorage:', e);
+			}
+		});
+	</script>
+}

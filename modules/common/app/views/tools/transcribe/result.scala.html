@@ -86,6 +86,7 @@
 				<div id="output-segments"></div>
 				<button id="download-btn" class="btn" style="margin-top: 10px; display: none;">Download Result</button>
 				<button id="download-word-btn" class="btn" style="margin-top: 10px; display: none; margin-left: 10px;">Download Word (.docx)</button>
+				<button id="analyze-transcript-btn" class="btn" style="margin-top: 10px; display: none; margin-left: 10px;">Analyze Transcript</button>
 			</div>
 		</div>
 	</div>
@@ -98,6 +99,7 @@
 			const statusText = document.getElementById('status-text');
 			const downloadBtn = document.getElementById('download-btn');
 			const downloadWordBtn = document.getElementById('download-word-btn');
+			const analyzeTranscriptBtn = document.getElementById('analyze-transcript-btn');
 			const outputHelpText = document.getElementById('output-help-text');
 
 			let responseLength = 0;
@@ -429,6 +431,36 @@
 				}
 			});
 
+			analyzeTranscriptBtn.addEventListener('click', () => {
+				let reconstructedText = '';
+				const rows = outputSegments.querySelectorAll('.transcription-row');
+				rows.forEach(row => {
+					const textSpan = row.querySelector('.transcription-text');
+					if (!textSpan) return;
+
+					let lineContent = textSpan.textContent;
+					const prefixSpan = row.querySelector('.transcription-prefix');
+					let prefixContent = prefixSpan ? prefixSpan.textContent : '';
+					if (prefixContent && !prefixContent.endsWith(' ')) prefixContent += ' ';
+
+					if (row.dataset.startTime && row.dataset.endTime) {
+						reconstructedText += `${prefixContent}[${row.dataset.startTime} - ${row.dataset.endTime}] ${lineContent}\n`;
+					} else {
+						reconstructedText += `${prefixContent}${lineContent}\n`;
+					}
+				});
+
+				const text = reconstructedText.trim();
+				if (!text) return;
+
+				try {
+					sessionStorage.setItem('df_transcript_analysis_import', text);
+				} catch (err) {
+					console.error("Failed to store transcript in sessionStorage:", err);
+				}
+				window.location.href = '@controllers.tools.routes.TextAnalysisController.index()';
+			});
+
 			async function getResults() {
 				try {
 					const response = await fetch('@controllers.tools.routes.MediaToTextController.result("")' + token);
@@ -457,6 +489,7 @@
 						statusText.style.color = 'inherit';
 						downloadBtn.style.display = 'inline-block';
 						downloadWordBtn.style.display = 'inline-block';
+						analyzeTranscriptBtn.style.display = 'inline-block';
 						outputHelpText.style.display = 'block';
 					} else if (responseLength === 0) {
 						pollTimeout = setTimeout(getResults, 5000);

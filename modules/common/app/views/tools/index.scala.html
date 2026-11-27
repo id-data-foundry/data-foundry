@@ -200,6 +200,24 @@
 				</div>
 			</div>
 		</div>
+
+		<div class="col s12 l4">
+			<div class="card" @if(!aiAvailable) { style="opacity: 0.5;" }>
+				<div class="card-content">
+          			<span class="card-title">Text Analysis</span>
+          			<p>
+          				Analyze and post-process transcripts using local AI: extract recurring themes, summarize with linked source quotes, or selectively anonymize personally identifiable information (PII).
+          			</p>
+        		</div>
+        		<div class="card-action">
+					@if(aiAvailable) {
+						<a href="@controllers.tools.routes.TextAnalysisController.index()">Open</a>
+					} else {
+						<span class="grey-text">Currently unavailable</span>
+					}
+				</div>
+			</div>
+		</div>
 	</div>
 	}
 }

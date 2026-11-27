@@ -230,7 +230,64 @@ public class ProjectsIndexViewTest extends WithApplication {
 				request).body();
 		assertTrue(compactHtml.contains("Your projects and collaborations"));
 		assertFalse(compactHtml.contains("id=\"showAllProjectsBtn\""));
+		assertFalse(compactHtml.contains("id=\"showAllLinksBtn\""));
 		assertFalse(compactHtml.contains("id=\"HomepageArchive\""));
 		assertFalse(compactHtml.contains("homepage-archive-info"));
+	}
+
+	@Test
+	public void testProjectIndexLimitsInitialLinksToNineWithShowAllToggle() {
+		Person user = new Person();
+		user.setFirstname("Test");
+		user.setLastname("User");
+
+		Project multiLinkProject = new Project();
+		multiLinkProject.setId(401L);
+		multiLinkProject.setName("Link Rich Project");
+		multiLinkProject.setOwner(user);
+
+		java.util.List<Dataset> elevenDatasets = new java.util.ArrayList<>();
+		for (int i = 1; i <= 11; i++) {
+			Dataset ds = new Dataset();
+			ds.setId((long) (4000 + i));
+			ds.setName(String.format("Link Dataset %02d", i));
+			ds.setDsType(DatasetType.COMPLETE);
+			ds.getConfiguration().put(Dataset.WEB_ACCESS_TOKEN, String.format("linkToken%02d", i));
+			elevenDatasets.add(ds);
+		}
+		multiLinkProject.setDatasets(elevenDatasets);
+
+		Http.Request request = Helpers.fakeRequest("GET", "/projects")
+				.header("Host", "datafoundry.tue.nl")
+				.build();
+
+		String html = views.html.projects.index.render(
+				user,
+				Collections.singletonList(multiLinkProject),
+				Collections.emptyList(),
+				Collections.emptyList(),
+				Optional.empty(),
+				request).body();
+
+		assertTrue(html.contains("<div class=\"row\" id=\"HomepageLinks\">"));
+		assertTrue(html.contains("class=\"col s12 m6 xl4 weblink-item\""));
+		assertTrue(html.contains("id=\"showAllLinksBtn\""));
+		assertTrue(html.contains("Show all (11)"));
+		assertTrue(html.contains("toggleHomepageSection('HomepageLinks', this, 'Show all (11)', 'Show fewer')"));
+		assertTrue(html.contains("function toggleHomepageSection("));
+		assertFalse(html.contains("id=\"showAllProjectsBtn\""));
+
+		// Verify 9 links does not render the links toggle button
+		multiLinkProject.setDatasets(elevenDatasets.subList(0, 9));
+		String nineLinksHtml = views.html.projects.index.render(
+				user,
+				Collections.singletonList(multiLinkProject),
+				Collections.emptyList(),
+				Collections.emptyList(),
+				Optional.empty(),
+				request).body();
+		assertTrue(nineLinksHtml.contains("<div class=\"row\" id=\"HomepageLinks\">"));
+		assertFalse(nineLinksHtml.contains("id=\"showAllLinksBtn\""));
+		assertFalse(nineLinksHtml.contains("function toggleHomepageSection("));
 	}
 }

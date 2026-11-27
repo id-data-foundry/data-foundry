@@ -561,6 +561,9 @@ GET			/qr/:key/*url										controllers.tools.QRCode.qrCode(request: Request, k
 # tools: Translate
 GET			/tools/translate									controllers.tools.TranslateController.index(request: Request)
 
+# tools: Text Analysis
+GET			/tools/textanalysis									controllers.tools.TextAnalysisController.index(request: Request)
+
 # tools: Coding Agent
 GET			/tools/codingagent									controllers.tools.CodingAgentController.index(request: Request)
 GET			/tools/codingagent/:id								controllers.tools.CodingAgentController.view(request: Request, id: Long, fileId: Long ?= -1L)
