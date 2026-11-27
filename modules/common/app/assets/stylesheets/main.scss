@@ -393,6 +393,7 @@ project .card .card-title {
 	}
 }
 
+#HomepageLinks:not(.show-all) > .weblink-item:nth-child(n + 11),
 #HomepageProjects:not(.show-all) > project:nth-of-type(n + 10),
 #HomepageArchive:not(.show-all) > project {
 	display: none;

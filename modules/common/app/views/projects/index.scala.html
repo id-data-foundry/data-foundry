@@ -70,6 +70,16 @@
       @for(link <- webLinks) {
         @elements.project.webLinkCard(link)
       }
+      @if(webLinks.size() > 9) {
+      <div class="col s12 homepage-toggle-wrap">
+        <a href="#HomepageLinks"
+           id="showAllLinksBtn"
+           class="green-text homepage-show-all-link"
+           role="button"
+           aria-expanded="false"
+           onclick="return toggleHomepageSection('HomepageLinks', this, 'Show all (@webLinks.size())', 'Show fewer');">Show all (@webLinks.size())</a>
+      </div>
+      }
     </div>
     <script>
       function fallbackCopyWebLink(text) {
@@ -111,91 +121,91 @@
       }
     </script>
     }
-  }
 
-	<!-- projects list -->
-  <div class="row" id="HomepageProjects">
-    <div class="col s12">
-		  <h4>
-        Your projects and collaborations
-        <a id="addProjectBtn" href="@routes.ProjectsController.add("")" class="btn right">Add project</a>
-@*
-        <a href="@routes.UsersController.viewUpdates("")" class="btn white green-text">
-            <span style="display: inline; line-height: 1.4em; font-size: 1.4em; position: relative; top: 3px;">@elements.icon("notifications")</span>
-            Project status
-        </a>
-*@
-		  </h4>
-	  </div>
-    @if(projects.isEmpty()) {
-    <div class="col s12 flow-text">
-	    No projects available. You can <a href="@routes.ProjectsController.add("")" class="green-text">add</a> a project.
+  	<!-- projects list -->
+    <div class="row" id="HomepageProjects">
+      <div class="col s12">
+  		  <h4>
+          Your projects and collaborations
+          <a id="addProjectBtn" href="@routes.ProjectsController.add("")" class="btn right">Add project</a>
+  @*
+          <a href="@routes.UsersController.viewUpdates("")" class="btn white green-text">
+              <span style="display: inline; line-height: 1.4em; font-size: 1.4em; position: relative; top: 3px;">@elements.icon("notifications")</span>
+              Project status
+          </a>
+  *@
+  		  </h4>
+  	  </div>
+      @if(projects.isEmpty()) {
+      <div class="col s12 flow-text">
+  	    No projects available. You can <a href="@routes.ProjectsController.add("")" class="green-text">add</a> a project.
+      </div>
+      }
+
+  	  @for(p <- projects) {  
+        @elements.project.projectCard(p)
+  	  }
+      @if(projects.size() > 9) {
+      <div class="col s12 homepage-toggle-wrap">
+        <a href="#HomepageProjects"
+           id="showAllProjectsBtn"
+           class="green-text homepage-show-all-link"
+           role="button"
+           aria-expanded="false"
+           onclick="return toggleHomepageSection('HomepageProjects', this, 'Show all (@projects.size())', 'Show fewer');">Show all (@projects.size())</a>
+      </div>
+      }
+    </div>
+
+    @if(!subscriptions.isEmpty) {
+    <div class="row">
+      <div class="col s12">
+        <h4>Subscriptions</h4>
+      </div>
+      @for(p <- subscriptions) {  
+        @elements.project.projectCard(p)
+      }
     </div>
     }
 
-	  @for(p <- projects) {  
-      @elements.project.projectCard(p)
-	  }
-    @if(projects.size() > 9) {
-    <div class="col s12 homepage-toggle-wrap">
-      <a href="#HomepageProjects"
-         id="showAllProjectsBtn"
-         class="green-text homepage-show-all-link"
-         role="button"
-         aria-expanded="false"
-         onclick="return toggleHomepageSection('HomepageProjects', this, 'Show all (@projects.size())', 'Show fewer');">Show all (@projects.size())</a>
+    @if(!archivedProjects.isEmpty) {
+    <div class="row" id="HomepageArchive">
+      <div class="col s12">
+        <h4>
+          Your archive
+          <span class="homepage-heading-info homepage-archive-info"
+                tabindex="0"
+                role="note"
+                aria-label="Projects appear here in two ways: (1) Manually, when a project owner or admin archives a finished project to tidy up active projects without deleting data; or (2) Automatically, 24 months after a project's end date, when Data Foundry bundles the project data into a downloadable ZIP archive and marks it read-only."
+                title="Projects appear here in two ways: (1) Manually, when a project owner or admin archives a finished project to tidy up active projects without deleting data; or (2) Automatically, 24 months after a project's end date, when Data Foundry bundles the project data into a downloadable ZIP archive and marks it read-only.">
+            @elements.icon("help_outline")
+          </span>
+        </h4>
+        <a href="#HomepageArchive"
+           id="showAllArchiveBtn"
+           class="green-text homepage-show-all-link"
+           role="button"
+           aria-expanded="false"
+           onclick="return toggleHomepageSection('HomepageArchive', this, 'Show all (@archivedProjects.size())', 'Hide');">Show all (@archivedProjects.size())</a>
+      </div>
+      @for(p <- archivedProjects) {  
+        @elements.project.projectCard(p)
+      }
     </div>
     }
-  </div>
 
-  @if(!subscriptions.isEmpty) {
-  <div class="row">
-    <div class="col s12">
-      <h4>Subscriptions</h4>
-    </div>
-    @for(p <- subscriptions) {  
-      @elements.project.projectCard(p)
+    @if(webLinks.size() > 9 || projects.size() > 9 || !archivedProjects.isEmpty) {
+    <script>
+      function toggleHomepageSection(sectionId, linkEl, collapsedLabel, expandedLabel) {
+        const section = document.getElementById(sectionId);
+        if (!section || !linkEl) return false;
+        const expanded = section.classList.toggle('show-all');
+        linkEl.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        linkEl.textContent = expanded ? expandedLabel : collapsedLabel;
+        return false;
+      }
+    </script>
     }
-  </div>
-  }
-
-  @if(!archivedProjects.isEmpty) {
-  <div class="row" id="HomepageArchive">
-    <div class="col s12">
-      <h4>
-        Your archive
-        <span class="homepage-heading-info homepage-archive-info"
-              tabindex="0"
-              role="note"
-              aria-label="Projects appear here in two ways: (1) Manually, when a project owner or admin archives a finished project to tidy up active projects without deleting data; or (2) Automatically, 24 months after a project's end date, when Data Foundry bundles the project data into a downloadable ZIP archive and marks it read-only."
-              title="Projects appear here in two ways: (1) Manually, when a project owner or admin archives a finished project to tidy up active projects without deleting data; or (2) Automatically, 24 months after a project's end date, when Data Foundry bundles the project data into a downloadable ZIP archive and marks it read-only.">
-          @elements.icon("help_outline")
-        </span>
-      </h4>
-      <a href="#HomepageArchive"
-         id="showAllArchiveBtn"
-         class="green-text homepage-show-all-link"
-         role="button"
-         aria-expanded="false"
-         onclick="return toggleHomepageSection('HomepageArchive', this, 'Show all (@archivedProjects.size())', 'Hide');">Show all (@archivedProjects.size())</a>
-    </div>
-    @for(p <- archivedProjects) {  
-      @elements.project.projectCard(p)
-    }
-  </div>
-  }
-
-  @if(projects.size() > 9 || !archivedProjects.isEmpty) {
-  <script>
-    function toggleHomepageSection(sectionId, linkEl, collapsedLabel, expandedLabel) {
-      const section = document.getElementById(sectionId);
-      if (!section || !linkEl) return false;
-      const expanded = section.classList.toggle('show-all');
-      linkEl.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-      linkEl.textContent = expanded ? expandedLabel : collapsedLabel;
-      return false;
-    }
-  </script>
   }
 
   @elements.dialog.onBoardingDialog(obm, -1L)
