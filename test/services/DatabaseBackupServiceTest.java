@@ -28,7 +28,7 @@ public class DatabaseBackupServiceTest extends WithApplication {
 	@Override
 	protected Application provideApplication() {
 		return new GuiceApplicationBuilder().configure("db.default.driver", "org.h2.Driver")
-				.configure("db.default.url", "jdbc:h2:mem:play;DB_CLOSE_DELAY=-1")
+				.configure("db.default.url", "jdbc:h2:mem:play;DB_CLOSE_DELAY=-1;MODE=MySQL;NON_KEYWORDS=END")
 				.configure("play.evolutions.db.default.autoApply", true).build();
 	}
 
@@ -91,5 +91,50 @@ public class DatabaseBackupServiceTest extends WithApplication {
 
 		backupService.adminDatasetMigration();
 		assertTrue(backupService.isMigrationCompleted());
+	}
+
+	@Test
+	public void testTextColumnMigrationRecognitionAcrossDatasetSubclasses() throws Exception {
+		Person user = createPerson("TextColMigrate");
+		Project project = Project.create("Text Column Migration Project", user, "Intro", false, false);
+		project.save();
+
+		Dataset diaryDs = datasetConnector.create("Diary DS", DatasetType.DIARY, project, "Desc", "Target", "true");
+		diaryDs.save();
+		Dataset annotDs = datasetConnector.create("Annot DS", DatasetType.ANNOTATION, project, "Desc", "Target", "true");
+		annotDs.save();
+		Dataset formDs = datasetConnector.create("Form DS", DatasetType.FORM, project, "Desc", "Target", "true");
+		formDs.save();
+		Dataset iotDs = datasetConnector.create("IoT DS", DatasetType.IOT, project, "Desc", "Target", "true");
+		iotDs.save();
+		Dataset surveyDs = datasetConnector.create("Survey DS", DatasetType.SURVEY, project, "Desc", "Target", "true");
+		surveyDs.save();
+
+		models.ds.LinkedDS diaryLinked = datasetConnector.getDatasetDS(diaryDs);
+		String diaryTable = diaryLinked.getDataTableName();
+
+		// Simulate a legacy unmigrated VARCHAR(255) column on diaryTable
+		try (java.sql.Connection conn = io.ebean.DB.getDefault().dataSource().getConnection()) {
+			conn.createStatement().execute("ALTER TABLE " + diaryTable + " ALTER COLUMN text VARCHAR(255);");
+		}
+
+		// Run dataset schema migration; it should migrate diaryTable.text from VARCHAR(255) to TEXT
+		backupService.performDatasetMigration(true);
+		assertTrue(backupService.isMigrationCompleted());
+
+		// Verify column is now migrated (either CLOB in H2 1.4 or CHARACTER VARYING > 65535 / CHARACTER LARGE OBJECT in H2 2.x)
+		try (java.sql.Connection conn = io.ebean.DB.getDefault().dataSource().getConnection()) {
+			java.sql.DatabaseMetaData dmd = conn.getMetaData();
+			try (java.sql.ResultSet rs = dmd.getColumns(null, null, diaryTable.toUpperCase(), "TEXT")) {
+				assertTrue("TEXT column metadata must exist", rs.next());
+				String typeName = rs.getString("TYPE_NAME");
+				int colSize = rs.getInt("COLUMN_SIZE");
+				boolean isMigrated = "CLOB".equals(typeName)
+						|| "CHARACTER LARGE OBJECT".equals(typeName)
+						|| ("CHARACTER VARYING".equals(typeName) && colSize > 65535);
+				assertTrue("Diary TEXT column must be migrated to unbounded text type, got type=" + typeName
+						+ " size=" + colSize, isMigrated);
+			}
+		}
 	}
 }

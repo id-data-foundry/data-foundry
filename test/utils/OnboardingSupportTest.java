@@ -41,7 +41,7 @@ public class OnboardingSupportTest {
 	private Application buildApp(Map<String, Object> extraConfig) {
 		GuiceApplicationBuilder builder = new GuiceApplicationBuilder()
 				.configure("db.default.driver", "org.h2.Driver")
-				.configure("db.default.url", "jdbc:h2:mem:play;DB_CLOSE_DELAY=-1")
+				.configure("db.default.url", "jdbc:h2:mem:play;DB_CLOSE_DELAY=-1;MODE=MySQL;NON_KEYWORDS=END")
 				.configure("play.evolutions.db.default.autoApply", true);
 		for (Map.Entry<String, Object> entry : extraConfig.entrySet()) {
 			builder = builder.configure(entry.getKey(), entry.getValue());

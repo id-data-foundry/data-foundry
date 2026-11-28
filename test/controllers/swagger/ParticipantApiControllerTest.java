@@ -29,7 +29,7 @@ public class ParticipantApiControllerTest extends WithApplication {
     protected Application provideApplication() {
         return new GuiceApplicationBuilder()
             .configure("db.default.driver", "org.h2.Driver")
-            .configure("db.default.url", "jdbc:h2:mem:play;DB_CLOSE_DELAY=-1")
+            .configure("db.default.url", "jdbc:h2:mem:play;DB_CLOSE_DELAY=-1;MODE=MySQL;NON_KEYWORDS=END")
             .configure("play.evolutions.db.default.autoApply", true)
             // Mocking mailer configuration if needed, or assuming NotificationService handles nulls/test mode
             .configure("play.mailer.mock", true) 

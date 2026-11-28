@@ -21,7 +21,7 @@ public class ProjectMembershipTest extends WithApplication {
 	protected Application provideApplication() {
 		return new GuiceApplicationBuilder()
 				.configure("db.default.driver", "org.h2.Driver")
-				.configure("db.default.url", "jdbc:h2:mem:play;DB_CLOSE_DELAY=-1")
+				.configure("db.default.url", "jdbc:h2:mem:play;DB_CLOSE_DELAY=-1;MODE=MySQL;NON_KEYWORDS=END")
 				.configure("play.evolutions.db.default.autoApply", true)
 				.build();
 	}

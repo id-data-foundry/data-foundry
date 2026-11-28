@@ -42,7 +42,7 @@ public class DatasetTest extends WithApplication {
 	@Override
 	protected Application provideApplication() {
 		return new GuiceApplicationBuilder().configure("db.default.driver", "org.h2.Driver")
-				.configure("db.default.url", "jdbc:h2:mem:play;DB_CLOSE_DELAY=-1")
+				.configure("db.default.url", "jdbc:h2:mem:play;DB_CLOSE_DELAY=-1;MODE=MySQL;NON_KEYWORDS=END")
 				.configure("play.evolutions.db.default.autoApply", true).build();
 	}
 
@@ -554,5 +554,128 @@ public class DatasetTest extends WithApplication {
 		java.util.Map<String, String> uiSet = reloadedProject.getAllDatasetUIStringSet();
 		assertTrue("UI string set must contain SCRIPT entry", uiSet.containsKey("SCRIPT"));
 		assertEquals("orange lighten-3", uiSet.get("SCRIPT"));
+	}
+
+	@Test
+	public void testTimeseriesQueriesWithTsDayAliasAcrossLinkedDSAndClusterDS() {
+		Person user = createPerson("TimeseriesAliasTest");
+		Project project = Project.create("Timeseries Alias Project", user, "Intro", false, false);
+		project.save();
+
+		models.sr.Device device = new models.sr.Device();
+		device.setName("Sensor-1");
+		device.setProject(project);
+		device.save();
+		project.getDevices().add(device);
+
+		models.sr.Participant participant = new models.sr.Participant("p_ts@example.com");
+		participant.setRefId("part-ts-1");
+		participant.setProject(project);
+		participant.save();
+		project.getParticipants().add(participant);
+
+		models.sr.Cluster cluster = new models.sr.Cluster("TSCluster");
+		cluster.setProject(project);
+		cluster.getDevices().add(device);
+		cluster.getParticipants().add(participant);
+		cluster.save();
+		project.getClusters().add(cluster);
+		project.update();
+
+		Dataset iotDs1 = datasetConnector.create("IoT DS 1", DatasetType.IOT, project, "Desc", "Target", "true");
+		iotDs1.save();
+		Dataset iotDs2 = datasetConnector.create("IoT DS 2", DatasetType.IOT, project, "Desc", "Target", "true");
+		iotDs2.save();
+		Dataset diaryDs = datasetConnector.create("Diary DS", DatasetType.DIARY, project, "Desc", "Target", "true");
+		diaryDs.save();
+		Dataset annotDs = datasetConnector.create("Annot DS", DatasetType.ANNOTATION, project, "Desc", "Target", "true");
+		annotDs.save();
+		project.refresh();
+
+		TimeseriesDS ts1 = (TimeseriesDS) datasetConnector.getDatasetDS(iotDs1);
+		TimeseriesDS ts2 = (TimeseriesDS) datasetConnector.getDatasetDS(iotDs2);
+		models.ds.DiaryDS diary = (models.ds.DiaryDS) datasetConnector.getDatasetDS(diaryDs);
+		models.ds.AnnotationDS annot = (models.ds.AnnotationDS) datasetConnector.getDatasetDS(annotDs);
+
+		Date now = new Date();
+		ts1.addRecord(device, now, "act1", "{\"v\":1}");
+		ts2.addRecord(device, now, "act2", "{\"v\":2}");
+		TimeseriesDS.flushQueue();
+		diary.addRecord(participant, now, "Diary Title", "Diary Entry Text");
+		annot.addRecord(cluster, now, "Annot Title", "Annot Text");
+
+		models.ds.ClusterDS clusterDS = app.injector().instanceOf(models.ds.ClusterDS.class);
+
+		// 1. Hour-resolution (< 30 days since creation)
+		CapturingQueue qLinkedHour = new CapturingQueue();
+		ts1.timeseries(qLinkedHour);
+		String linkedHourCsv = qLinkedHour.chunks.stream().map(ByteString::utf8String).reduce("", String::concat);
+		assertTrue("LinkedDS hour timeseries must start with header", linkedHourCsv.startsWith("day,events,\n"));
+		assertEquals("LinkedDS hour timeseries must include header + 1 aggregated bucket", 2,
+				linkedHourCsv.trim().split("\n").length);
+
+		CapturingQueue qClusterDownloadHour = new CapturingQueue();
+		clusterDS.downloadTS(cluster, qClusterDownloadHour);
+		String clusterDlHourCsv = qClusterDownloadHour.chunks.stream().map(ByteString::utf8String).reduce("", String::concat);
+		assertTrue("ClusterDS downloadTS hour must start with header", clusterDlHourCsv.startsWith("day,events,dataset\n"));
+		assertEquals("ClusterDS downloadTS hour must include header + 2 IoT dataset rows", 3,
+				clusterDlHourCsv.trim().split("\n").length);
+
+		CapturingQueue qProjectHour = new CapturingQueue();
+		clusterDS.timeseries(qProjectHour, project);
+		String projectHourCsv = qProjectHour.chunks.stream().map(ByteString::utf8String).reduce("", String::concat);
+		assertTrue("ClusterDS project timeseries hour must start with header", projectHourCsv.startsWith("day,events,dataset\n"));
+		assertEquals("ClusterDS project timeseries hour must include header + 4 dataset rows", 5,
+				projectHourCsv.trim().split("\n").length);
+
+		CapturingQueue qClusterHour = new CapturingQueue();
+		clusterDS.timeseries(qClusterHour, cluster);
+		String clusterHourCsv = qClusterHour.chunks.stream().map(ByteString::utf8String).reduce("", String::concat);
+		assertTrue("ClusterDS cluster timeseries hour must start with header", clusterHourCsv.startsWith("day,events,dataset\n"));
+		assertEquals("ClusterDS cluster timeseries hour must include header + 4 dataset rows", 5,
+				clusterHourCsv.trim().split("\n").length);
+
+		// 2. Day-resolution (> 30 days since creation)
+		Date fortyDaysAgo = new Date(now.getTime() - 40L * 24L * 3600L * 1000L);
+		iotDs1.setCreation(fortyDaysAgo);
+		iotDs1.update();
+		project.setCreation(fortyDaysAgo);
+		project.update();
+		project.refresh();
+		cluster.refresh();
+
+		// Evict cached timeseries visualization for ts1 before re-running
+		play.cache.SyncCacheApi cache = DatasetConnector.getCache();
+		if (cache != null) {
+			cache.remove("table_vis_" + ts1.getDataTableName());
+		}
+
+		CapturingQueue qLinkedDay = new CapturingQueue();
+		datasetConnector.getDatasetDS(iotDs1).timeseries(qLinkedDay);
+		String linkedDayCsv = qLinkedDay.chunks.stream().map(ByteString::utf8String).reduce("", String::concat);
+		assertTrue("LinkedDS day timeseries must start with header", linkedDayCsv.startsWith("day,events,\n"));
+		assertEquals("LinkedDS day timeseries must include header + 1 aggregated day row", 2,
+				linkedDayCsv.trim().split("\n").length);
+
+		CapturingQueue qClusterDownloadDay = new CapturingQueue();
+		clusterDS.downloadTS(cluster, qClusterDownloadDay);
+		String clusterDlDayCsv = qClusterDownloadDay.chunks.stream().map(ByteString::utf8String).reduce("", String::concat);
+		assertTrue("ClusterDS downloadTS day must start with header", clusterDlDayCsv.startsWith("day,events,dataset\n"));
+		assertEquals("ClusterDS downloadTS day must include header + 2 IoT dataset rows", 3,
+				clusterDlDayCsv.trim().split("\n").length);
+
+		CapturingQueue qProjectDay = new CapturingQueue();
+		clusterDS.timeseries(qProjectDay, project);
+		String projectDayCsv = qProjectDay.chunks.stream().map(ByteString::utf8String).reduce("", String::concat);
+		assertTrue("ClusterDS project timeseries day must start with header", projectDayCsv.startsWith("day,events,dataset\n"));
+		assertEquals("ClusterDS project timeseries day must include header + 4 dataset rows", 5,
+				projectDayCsv.trim().split("\n").length);
+
+		CapturingQueue qClusterDay = new CapturingQueue();
+		clusterDS.timeseries(qClusterDay, cluster);
+		String clusterDayCsv = qClusterDay.chunks.stream().map(ByteString::utf8String).reduce("", String::concat);
+		assertTrue("ClusterDS cluster timeseries day must start with header", clusterDayCsv.startsWith("day,events,dataset\n"));
+		assertEquals("ClusterDS cluster timeseries day must include header + 4 dataset rows", 5,
+				clusterDayCsv.trim().split("\n").length);
 	}
 }

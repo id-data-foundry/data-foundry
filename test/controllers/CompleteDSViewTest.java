@@ -67,7 +67,7 @@ public class CompleteDSViewTest extends WithApplication {
 	protected Application provideApplication() {
 		return new GuiceApplicationBuilder()
 				.configure("db.default.driver", "org.h2.Driver")
-				.configure("db.default.url", "jdbc:h2:mem:completed_ds_view_test;DB_CLOSE_DELAY=-1")
+				.configure("db.default.url", "jdbc:h2:mem:completed_ds_view_test;DB_CLOSE_DELAY=-1;MODE=MySQL;NON_KEYWORDS=END")
 				.configure("play.evolutions.db.default.autoApply", true)
 				.configure("df.keys.project", "test-project-token-secret-123456")
 				.configure("df.keys.registration", Collections.singletonList("reg-key"))

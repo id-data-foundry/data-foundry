@@ -21,7 +21,7 @@ public class HomeControllerToolsAvailabilityTest {
 	private Application buildApp(Map<String, Object> extraConfig) {
 		Map<String, Object> config = new HashMap<>();
 		config.put("db.default.driver", "org.h2.Driver");
-		config.put("db.default.url", "jdbc:h2:mem:play;DB_CLOSE_DELAY=-1");
+		config.put("db.default.url", "jdbc:h2:mem:play;DB_CLOSE_DELAY=-1;MODE=MySQL;NON_KEYWORDS=END");
 		config.put("play.evolutions.db.default.autoApply", true);
 		config.putAll(extraConfig);
 		return new GuiceApplicationBuilder().configure(config).build();
