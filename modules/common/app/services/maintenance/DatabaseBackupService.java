@@ -50,6 +50,32 @@ public class DatabaseBackupService implements ScheduledService {
 		this.datasetConnector = datasetConnector;
 	}
 
+	/**
+	 * Check on startup whether a file-based H2 2.x database (e.g., data/datafoundry.mv.db)
+	 * was newly initialized empty while a legacy H2 1.4 database (data/play.mv.db) exists alongside it.
+	 */
+	public void checkUnmigratedLegacyDatabase() {
+		try (Connection conn = DB.getDefault().dataSource().getConnection()) {
+			String url = conn.getMetaData().getURL();
+			if (url == null || url.contains(":mem:")) {
+				return;
+			}
+			File legacyDbFile = new File("data/play.mv.db");
+			if (legacyDbFile.exists() && legacyDbFile.isFile() && Project.find.query().findCount() == 0
+					&& models.Person.find.query().findCount() == 0) {
+				logger.error("================================================================================");
+				logger.error("WARNING: The current H2 2.x database (" + url
+						+ ") is empty, while a legacy database file 'data/play.mv.db' exists on disk!");
+				logger.error("If you are upgrading from H2 1.4.x, stop the server and run:");
+				logger.error("  ./tools/migrate_h2.sh data/play data/datafoundry");
+				logger.error("to migrate your existing data into 'data/datafoundry.mv.db'.");
+				logger.error("================================================================================");
+			}
+		} catch (Exception e) {
+			logger.debug("Could not check for unmigrated legacy database file.", e);
+		}
+	}
+
 	@Override
 	public void refresh() {
 		logger.info("Nightly DB backup, migration and stats run...");

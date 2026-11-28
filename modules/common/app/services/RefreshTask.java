@@ -124,6 +124,9 @@ public class RefreshTask {
 			return;
 		}
 
+		// warn if a file-based H2 2.x database booted empty while legacy data/play.mv.db exists on disk
+		dbBackup.checkUnmigratedLegacyDatabase();
+
 		// schedule all refresh tasks
 		tasks.add(this.actorSystem.scheduler().scheduleWithFixedDelay(Duration.create(10, TimeUnit.SECONDS), // initialDelay
 				Duration.create(10, TimeUnit.SECONDS), // interval

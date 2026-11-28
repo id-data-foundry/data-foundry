@@ -2,12 +2,38 @@
 
 ## H2 database server
 
-Look at the local `h2.service` file.
+The standalone H2 TCP server (`h2.service`) runs outside the Play process and requires the matching H2 JAR file (`com.h2database.h2-2.5.252.jar`) in `/home/data/scripts/database/`.
 
-Create it in:
+### Preparing / Updating the H2 Server JAR
+
+You can copy `com.h2database.h2-2.5.252.jar` directly from the `lib/` folder of your packaged Data Foundry distribution (or download it from Maven Central):
+
+````bash
+# Option 1: Copy from packaged Data Foundry distribution
+cp /home/data/foundry/current/lib/com.h2database.h2-2.5.252.jar /home/data/scripts/database/
+
+# Option 2: Download directly from Maven Central
+curl -fsSL -o /home/data/scripts/database/com.h2database.h2-2.5.252.jar \
+  https://repo1.maven.org/maven2/com/h2database/h2/2.5.252/h2-2.5.252.jar
+````
+
+> **Upgrading from H2 1.4.x (`v0.9.40` or earlier):**
+> Keep your old `/home/data/scripts/database/com.h2database.h2-1.4.199.jar` in place alongside `com.h2database.h2-2.5.252.jar`, stop both `foundry.service` and `h2.service`, and run `./tools/migrate_h2.sh /home/data/foundry/data/play /home/data/foundry/data/datafoundry` before starting the updated `h2.service`.
+> In `/home/data/foundry/conf/application.conf`, update the TCP connection URL to:
+> `db.default.url="jdbc:h2:tcp://localhost/datafoundry;MODE=MySQL;NON_KEYWORDS=END"`
+
+### Installing `h2.service`
+
+Look at the local `h2.service` file and install it in:
 
 ````
 /etc/systemd/system/h2.service
+````
+
+Reload systemd after creating or updating `h2.service`:
+
+````
+sudo systemctl daemon-reload
 ````
 
 Start it for a first test:
