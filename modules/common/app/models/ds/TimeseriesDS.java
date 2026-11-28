@@ -96,7 +96,7 @@ public class TimeseriesDS extends LinkedDS {
 		try (Transaction transaction = DB.beginTransaction(); Connection connection = transaction.connection();) {
 			DatabaseMetaData dmd = connection.getMetaData();
 			ResultSet res = dmd.getColumns(null, null, dataTableName.toUpperCase(), "DATA");
-			if (res.next() && TEXT.equals(res.getString(TYPE_NAME))) {
+			if (res.next() && isTextColumnMigrated(res)) {
 				// schema is ok, do nothing
 			} else {
 				connection.createStatement().execute("ALTER TABLE IF EXISTS " + dataTableName + " " //
@@ -536,7 +536,7 @@ public class TimeseriesDS extends LinkedDS {
 				Connection connection = transaction.connection();
 				PreparedStatement stmt = connection
 						.prepareStatement("SELECT id, device_id, ts, activity, pp1, pp2, pp3, data FROM "
-								+ dataTableName + whereClause + " ORDER BY id ASC LIMIT " + limit + ";");
+								+ dataTableName + whereClause + " ORDER BY id ASC" + limitExpression(limit) + ";");
 				ResultSet rs = stmt.executeQuery();) {
 
 			boolean firstRow = true;

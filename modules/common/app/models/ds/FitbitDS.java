@@ -470,7 +470,7 @@ public class FitbitDS extends LinkedDS {
 				Connection connection = transaction.connection();
 				PreparedStatement stmt = connection.prepareStatement(
 						"SELECT id, wearable_id, ts, activity, calories, heartrate, steps, distance, floors, elevation, weight, bmi, fat, sleep, pp1, pp2, pp3 FROM "
-								+ dataTableName + whereClause + " ORDER BY id DESC LIMIT " + limit + ";");
+								+ dataTableName + whereClause + " ORDER BY id DESC" + limitExpression(limit) + ";");
 				ResultSet rs = stmt.executeQuery();) {
 
 			while (rs.next()) {

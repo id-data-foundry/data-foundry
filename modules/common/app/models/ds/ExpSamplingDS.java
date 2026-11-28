@@ -517,7 +517,7 @@ public class ExpSamplingDS extends LinkedDS {
 				Connection connection = transaction.connection();
 				PreparedStatement stmt = connection
 						.prepareStatement("SELECT id, participant_id, ts, ts_done, pp1, pp2, pp3, data FROM "
-								+ dataTableName + whereClause + " ORDER BY id DESC LIMIT " + limit + ";");
+								+ dataTableName + whereClause + " ORDER BY id DESC" + limitExpression(limit) + ";");
 				ResultSet rs = stmt.executeQuery();) {
 
 			while (rs.next()) {

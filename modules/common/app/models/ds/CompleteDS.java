@@ -799,7 +799,7 @@ public class CompleteDS extends LinkedDS {
 				Connection connection = transaction.connection();
 				PreparedStatement stmt = connection.prepareStatement(
 						"SELECT id, ts, file_name, description FROM " + maxIdJoinExpression(dataTableName)
-								+ timeFilterWhereClause(start, end) + " ORDER BY id DESC LIMIT " + limit + ";");
+								+ timeFilterWhereClause(start, end) + " ORDER BY id DESC" + limitExpression(limit) + ";");
 				ResultSet rs = stmt.executeQuery();) {
 
 			while (rs.next()) {

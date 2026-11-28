@@ -64,7 +64,7 @@ public class FormDS extends LinkedDS {
 		try (Transaction transaction = DB.beginTransaction(); Connection connection = transaction.connection();) {
 			DatabaseMetaData dmd = connection.getMetaData();
 			ResultSet res = dmd.getColumns(null, null, dataTableName.toUpperCase(), "DATA");
-			if (res.next() && TEXT.equals(res.getString(TYPE_NAME))) {
+			if (res.next() && isTextColumnMigrated(res)) {
 				// schema is ok, do nothing
 			} else {
 				connection.createStatement().execute("ALTER TABLE IF EXISTS " + dataTableName + " " //
@@ -249,7 +249,7 @@ public class FormDS extends LinkedDS {
 		try (Transaction transaction = DB.beginTransaction();
 				Connection connection = transaction.connection();
 				PreparedStatement stmt = connection.prepareStatement("SELECT id, ts, data FROM " + dataTableName
-						+ timeFilterWhereClause(start, end) + " ORDER BY id DESC LIMIT " + limit + ";");
+						+ timeFilterWhereClause(start, end) + " ORDER BY id DESC" + limitExpression(limit) + ";");
 				ResultSet rs = stmt.executeQuery();) {
 
 			while (rs.next()) {

@@ -70,7 +70,7 @@ public class DiaryDS extends LinkedDS {
 		try (Transaction transaction = DB.beginTransaction(); Connection connection = transaction.connection();) {
 			DatabaseMetaData dmd = connection.getMetaData();
 			ResultSet res = dmd.getColumns(null, null, dataTableName.toUpperCase(), "TEXT");
-			if (res.next() && TEXT.equals(res.getString(TYPE_NAME))) {
+			if (res.next() && isTextColumnMigrated(res)) {
 				// scheme is ok, do nothing
 			} else {
 				connection.createStatement().execute("ALTER TABLE " + dataTableName + " " //
@@ -264,7 +264,7 @@ public class DiaryDS extends LinkedDS {
 				Connection connection = transaction.connection();
 				PreparedStatement stmt = connection
 						.prepareStatement("SELECT id, participant_id, ts, pp1, pp2, pp3, title, text FROM "
-								+ dataTableName + whereClause + " ORDER BY id DESC LIMIT " + limit + ";");
+								+ dataTableName + whereClause + " ORDER BY id DESC" + limitExpression(limit) + ";");
 				ResultSet rs = stmt.executeQuery();) {
 
 			while (rs.next()) {

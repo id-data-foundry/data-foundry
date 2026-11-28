@@ -564,7 +564,7 @@ public class MovementDS extends CompleteDS {
 				Connection connection = transaction.connection();
 				PreparedStatement stmt = connection
 						.prepareStatement("SELECT id, participant_id, ts, x, y, z, track, pp1, pp2, pp3, data FROM "
-								+ dataTableName + whereClause + " ORDER BY id DESC LIMIT " + limit + ";");
+								+ dataTableName + whereClause + " ORDER BY id DESC" + limitExpression(limit) + ";");
 				ResultSet rs = stmt.executeQuery();) {
 
 			while (rs.next()) {

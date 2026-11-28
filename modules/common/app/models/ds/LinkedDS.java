@@ -58,8 +58,12 @@ public abstract class LinkedDS {
 	protected String dataTableName;
 	// column metadata address
 	protected static final String TYPE_NAME = "TYPE_NAME";
+	protected static final String COLUMN_SIZE = "COLUMN_SIZE";
 	// column type
 	protected static final String TEXT = "CLOB";
+	protected static final String TEXT_H2_V2_CLOB = "CHARACTER LARGE OBJECT";
+	protected static final String TEXT_H2_V2_VARCHAR = "CHARACTER VARYING";
+	protected static final int LEGACY_VARCHAR_MAX_SIZE = 65_535;
 	// limit for simple in-memory generated exports
 	protected static final int MAX_ROWS_EXPORT = 10_000;
 
@@ -67,6 +71,20 @@ public abstract class LinkedDS {
 
 	public LinkedDS(Dataset ds) {
 		this.dataset = ds;
+	}
+
+	/**
+	 * check whether a TEXT/CLOB column is already migrated across both H2 1.4 ("CLOB")
+	 * and H2 2.x ("CHARACTER LARGE OBJECT" or "CHARACTER VARYING" with size > 65535)
+	 *
+	 * @param res ResultSet positioned at the column row from DatabaseMetaData.getColumns()
+	 * @return true if the column already supports unbounded/large text
+	 * @throws SQLException
+	 */
+	protected boolean isTextColumnMigrated(ResultSet res) throws SQLException {
+		String typeName = res.getString(TYPE_NAME);
+		return TEXT.equals(typeName) || TEXT_H2_V2_CLOB.equals(typeName)
+				|| (TEXT_H2_V2_VARCHAR.equals(typeName) && res.getInt(COLUMN_SIZE) > LEGACY_VARCHAR_MAX_SIZE);
 	}
 
 	/**
@@ -231,8 +249,8 @@ public abstract class LinkedDS {
 			if (dataset.getCreation().toInstant().plus(30, ChronoUnit.DAYS).isBefore(Instant.now())) {
 				// use day resolution for timeseries output
 				PreparedStatement stmt = connection
-						.prepareStatement("SELECT TRUNCATE(ts) AS day, count(*) as events FROM " + dataTableName
-								+ " GROUP BY day ORDER BY day ASC;");
+						.prepareStatement("SELECT TRUNCATE(ts) AS ts_day, count(*) as events FROM " + dataTableName
+								+ " GROUP BY ts_day ORDER BY ts_day ASC;");
 				ResultSet rs = stmt.executeQuery();
 				while (rs.next()) {
 					output.append(rs.getTimestamp(1).toString().substring(0, 10)).append(",");
@@ -241,8 +259,8 @@ public abstract class LinkedDS {
 			} else {
 				// use hour resolution for timeseries output
 				PreparedStatement stmt = connection.prepareStatement(
-						"SELECT PARSEDATETIME(FORMATDATETIME(ts, 'yyyy-MM-dd HH'), 'yyyy-MM-dd HH') AS day, count(*) as events FROM "
-								+ dataTableName + " GROUP BY day ORDER BY day ASC LIMIT 200;");
+						"SELECT PARSEDATETIME(FORMATDATETIME(ts, 'yyyy-MM-dd HH'), 'yyyy-MM-dd HH') AS ts_day, count(*) as events FROM "
+								+ dataTableName + " GROUP BY ts_day ORDER BY ts_day ASC LIMIT 200;");
 				ResultSet rs = stmt.executeQuery();
 				while (rs.next()) {
 					output.append(tsExportFormatter.format(rs.getTimestamp(1))).append(",");

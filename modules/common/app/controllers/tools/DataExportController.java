@@ -122,7 +122,7 @@ public class DataExportController extends AbstractAsyncController {
 		String username = getAuthenticatedUserNameOrReturn(request,
 				redirect(LANDING).addingToSession(request, "error", "Please log in first to use this tool."));
 
-		if (samplingFactor > 1) {
+		if (limit == null || limit < 0 || limit > EXTRACTION_LIMIT || samplingFactor > 1) {
 			limit = EXTRACTION_LIMIT;
 		}
 

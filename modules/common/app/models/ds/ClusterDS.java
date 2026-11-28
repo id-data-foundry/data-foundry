@@ -51,8 +51,8 @@ public class ClusterDS {
 				if (ds.getDsType() == DatasetType.IOT) {
 					String id = datasetConnector.getDatasetDS(ds).getDataTableName();
 					String name = ds.getName().replace("'", "");
-					return "SELECT TRUNCATE(ts) AS day, count(*) as events, '" + name + "' FROM " + id
-							+ " WHERE device_id IN (" + deviceIds + ") GROUP BY day ";
+					return "SELECT TRUNCATE(ts) AS ts_day, count(*) as events, '" + name + "' FROM " + id
+							+ " WHERE device_id IN (" + deviceIds + ") GROUP BY ts_day ";
 				}
 
 				return null;
@@ -60,7 +60,7 @@ public class ClusterDS {
 
 			String sortingClause = ";";
 			if (query.contains("UNION")) {
-				sortingClause = " ORDER BY day ASC;";
+				sortingClause = " ORDER BY ts_day ASC;";
 			}
 
 			try (Transaction transaction = DB.beginTransaction();
@@ -106,8 +106,8 @@ public class ClusterDS {
 				if (ds.getDsType() == DatasetType.IOT) {
 					String id = datasetConnector.getDatasetDS(ds).getDataTableName();
 					String name = ds.getName().replace("'", "");
-					return "SELECT PARSEDATETIME(FORMATDATETIME(ts, 'yyyy-MM-dd HH'), 'yyyy-MM-dd HH') AS day, count(*) as events, '"
-							+ name + "' FROM " + id + " WHERE device_id IN (" + deviceIds + ") GROUP BY day ";
+					return "SELECT PARSEDATETIME(FORMATDATETIME(ts, 'yyyy-MM-dd HH'), 'yyyy-MM-dd HH') AS ts_day, count(*) as events, '"
+							+ name + "' FROM " + id + " WHERE device_id IN (" + deviceIds + ") GROUP BY ts_day ";
 				}
 
 				return null;
@@ -115,7 +115,7 @@ public class ClusterDS {
 
 			String sortingClause = ";";
 			if (query.contains("UNION")) {
-				sortingClause = " ORDER BY day ASC;";
+				sortingClause = " ORDER BY ts_day ASC;";
 			}
 
 			try (Transaction transaction = DB.beginTransaction();
@@ -170,13 +170,13 @@ public class ClusterDS {
 			String query = project.getDatasets().stream().map(ds -> {
 				String id = datasetConnector.getDatasetDS(ds).getDataTableName();
 				String name = ds.getName().replace("'", "");
-				return "SELECT TRUNCATE(ts) AS day, count(*) as events, '" + name + "' FROM " + id + " GROUP BY day";
+				return "SELECT TRUNCATE(ts) AS ts_day, count(*) as events, '" + name + "' FROM " + id + " GROUP BY ts_day";
 			}).collect(Collectors.joining(" UNION "));
 
 			// use day resolution for timeseries output
 			try (Transaction transaction = DB.beginTransaction();
 					Connection connection = transaction.connection();
-					PreparedStatement stmt = connection.prepareStatement(query + " ORDER BY day ASC;");
+					PreparedStatement stmt = connection.prepareStatement(query + " ORDER BY ts_day ASC;");
 					ResultSet rs = stmt.executeQuery();) {
 
 				if (!QueueOfferResult.enqueued()
@@ -218,14 +218,14 @@ public class ClusterDS {
 			String query = project.getDatasets().stream().map(ds -> {
 				String id = datasetConnector.getDatasetDS(ds).getDataTableName();
 				String name = ds.getName().replace("'", "");
-				return "SELECT PARSEDATETIME(FORMATDATETIME(ts, 'yyyy-MM-dd HH'), 'yyyy-MM-dd HH') AS day, count(*) as events, '"
-						+ name + "' FROM " + id + " GROUP BY day";
+				return "SELECT PARSEDATETIME(FORMATDATETIME(ts, 'yyyy-MM-dd HH'), 'yyyy-MM-dd HH') AS ts_day, count(*) as events, '"
+						+ name + "' FROM " + id + " GROUP BY ts_day";
 			}).collect(Collectors.joining(" UNION "));
 
 			// use day resolution for timeseries output
 			try (Transaction transaction = DB.beginTransaction();
 					Connection connection = transaction.connection();
-					PreparedStatement stmt = connection.prepareStatement(query + " ORDER BY day ASC;");
+					PreparedStatement stmt = connection.prepareStatement(query + " ORDER BY ts_day ASC;");
 					ResultSet rs = stmt.executeQuery();) {
 
 				if (!QueueOfferResult.enqueued()
@@ -292,20 +292,20 @@ public class ClusterDS {
 						if (ds.getDsType() == DatasetType.ANNOTATION) {
 							String id = datasetConnector.getDatasetDS(ds).getDataTableName();
 							String name = ds.getName().replace("'", "");
-							return "SELECT TRUNCATE(ts) AS day, count(*) as events, '" + name + "' FROM " + id
-									+ " GROUP BY day ";
+							return "SELECT TRUNCATE(ts) AS ts_day, count(*) as events, '" + name + "' FROM " + id
+									+ " GROUP BY ts_day ";
 						}
 						if (ds.getDsType() == DatasetType.IOT) {
 							String id = datasetConnector.getDatasetDS(ds).getDataTableName();
 							String name = ds.getName().replace("'", "");
-							return "SELECT TRUNCATE(ts) AS day, count(*) as events, '" + name + "' FROM " + id
-									+ " WHERE device_id IN (" + deviceIds + ") GROUP BY day ";
+							return "SELECT TRUNCATE(ts) AS ts_day, count(*) as events, '" + name + "' FROM " + id
+									+ " WHERE device_id IN (" + deviceIds + ") GROUP BY ts_day ";
 						}
 						if (ds.getDsType() == DatasetType.DIARY) {
 							String id = datasetConnector.getDatasetDS(ds).getDataTableName();
 							String name = ds.getName().replace("'", "");
-							return "SELECT TRUNCATE(ts) AS day, count(*) as events, '" + name + "' FROM " + id
-									+ " WHERE participant_id IN (" + participantIds + ") GROUP BY day ";
+							return "SELECT TRUNCATE(ts) AS ts_day, count(*) as events, '" + name + "' FROM " + id
+									+ " WHERE participant_id IN (" + participantIds + ") GROUP BY ts_day ";
 						}
 
 						return null;
@@ -313,7 +313,7 @@ public class ClusterDS {
 
 			String sortingClause = ";";
 			if (query.contains("UNION")) {
-				sortingClause = " ORDER BY day ASC;";
+				sortingClause = " ORDER BY ts_day ASC;";
 			}
 
 			// nothing to query?
@@ -374,21 +374,21 @@ public class ClusterDS {
 						if (ds.getDsType() == DatasetType.ANNOTATION) {
 							String id = datasetConnector.getDatasetDS(ds).getDataTableName();
 							String name = ds.getName().replace("'", "");
-							return "SELECT PARSEDATETIME(FORMATDATETIME(ts, 'yyyy-MM-dd HH'), 'yyyy-MM-dd HH') AS day, count(*) as events, '"
-									+ name + "' FROM " + id + " GROUP BY day ";
+							return "SELECT PARSEDATETIME(FORMATDATETIME(ts, 'yyyy-MM-dd HH'), 'yyyy-MM-dd HH') AS ts_day, count(*) as events, '"
+									+ name + "' FROM " + id + " GROUP BY ts_day ";
 						}
 						if (ds.getDsType() == DatasetType.IOT) {
 							String id = datasetConnector.getDatasetDS(ds).getDataTableName();
 							String name = ds.getName().replace("'", "");
-							return "SELECT PARSEDATETIME(FORMATDATETIME(ts, 'yyyy-MM-dd HH'), 'yyyy-MM-dd HH') AS day, count(*) as events, '"
-									+ name + "' FROM " + id + " WHERE device_id IN (" + deviceIds + ") GROUP BY day ";
+							return "SELECT PARSEDATETIME(FORMATDATETIME(ts, 'yyyy-MM-dd HH'), 'yyyy-MM-dd HH') AS ts_day, count(*) as events, '"
+									+ name + "' FROM " + id + " WHERE device_id IN (" + deviceIds + ") GROUP BY ts_day ";
 						}
 						if (ds.getDsType() == DatasetType.DIARY) {
 							String id = datasetConnector.getDatasetDS(ds).getDataTableName();
 							String name = ds.getName().replace("'", "");
-							return "SELECT PARSEDATETIME(FORMATDATETIME(ts, 'yyyy-MM-dd HH'), 'yyyy-MM-dd HH') AS day, count(*) as events, '"
+							return "SELECT PARSEDATETIME(FORMATDATETIME(ts, 'yyyy-MM-dd HH'), 'yyyy-MM-dd HH') AS ts_day, count(*) as events, '"
 									+ name + "' FROM " + id + " WHERE participant_id IN (" + participantIds
-									+ ") GROUP BY day ";
+									+ ") GROUP BY ts_day ";
 						}
 
 						return null;
@@ -396,7 +396,7 @@ public class ClusterDS {
 
 			String sortingClause = ";";
 			if (query.contains("UNION")) {
-				sortingClause = " ORDER BY day ASC;";
+				sortingClause = " ORDER BY ts_day ASC;";
 			}
 
 			// nothing to query?
