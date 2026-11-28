@@ -254,4 +254,34 @@ public class LocalModelMetadataTest {
 		assertEquals(List.of("translate"), placeholders.get("apertus-8b-instruct-2509"));
 		assertEquals(List.of("vision"), placeholders.get("gemma-4-e4b-it-mlx"));
 	}
+
+	@Test
+	public void testHasLlmModelsDistinguishesLlmFromSidecarModels() {
+		LocalModelMetadata metadata = new LocalModelMetadata();
+		org.junit.Assert.assertFalse(metadata.hasLlmModels());
+
+		String sidecarOnlyJson = "["
+				+ "{\"id\": \"Flux-schnell\", \"name\": \"FLUX.1 Schnell\", \"type\": \"image\", \"tags\": [\"text-to-image\"]},"
+				+ "{\"id\": \"parakeet_v3\", \"name\": \"parakeet_v3\"}"
+				+ "]";
+		assertTrue(metadata.updateModels(sidecarOnlyJson));
+		org.junit.Assert.assertFalse(metadata.hasLlmModels());
+		metadata.setTextToTextAvailable(true);
+		org.junit.Assert.assertFalse(metadata.isTextToTextReady());
+
+		String mixedJson = "["
+				+ "{\"id\": \"parakeet_v3\", \"name\": \"parakeet_v3\"},"
+				+ "{\"id\": \"hermes-2-pro-llama-3-8b\", \"name\": \"Hermes 2\", \"type\": \"text\"}"
+				+ "]";
+		assertTrue(metadata.updateModels(mixedJson));
+		assertTrue(metadata.hasLlmModels());
+		metadata.setTextToTextAvailable(false);
+		org.junit.Assert.assertFalse(metadata.isTextToTextReady());
+		metadata.setTextToTextAvailable(true);
+		assertTrue(metadata.isTextToTextReady());
+
+		metadata.clearModels();
+		org.junit.Assert.assertFalse(metadata.hasLlmModels());
+		org.junit.Assert.assertFalse(metadata.isTextToTextReady());
+	}
 }

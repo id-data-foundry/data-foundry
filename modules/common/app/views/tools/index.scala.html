@@ -1,4 +1,4 @@
-@(aiConfigured: Boolean, aiAvailable: Boolean)
+@(aiConfigured: Boolean, sttAvailable: Boolean, llmAvailable: Boolean)
 
 @main("Documentation", "tools") {
 
@@ -147,7 +147,7 @@
 		</div>
 
 		<div class="col s12 l4">
-			<div class="card" @if(!aiAvailable) { style="opacity: 0.5;" }>
+			<div class="card" @if(!sttAvailable) { style="opacity: 0.5;" }>
 				<div class="card-content">
           			<span class="card-title">Media transcription</span>
           			<p>
@@ -156,7 +156,7 @@
           			</p>
         		</div>
         		<div class="card-action">
-					@if(aiAvailable) {
+					@if(sttAvailable) {
 						<a href="@controllers.tools.routes.MediaToTextController.index()">Open</a>
 					} else {
 						<span class="grey-text">Currently unavailable</span>
@@ -166,7 +166,7 @@
 		</div>
 
 		<div class="col s12 l4">
-			<div class="card" @if(!aiAvailable) { style="opacity: 0.5;" }>
+			<div class="card" @if(!llmAvailable) { style="opacity: 0.5;" }>
 				<div class="card-content">
           			<span class="card-title">Translate</span>
           			<p>
@@ -174,7 +174,7 @@
           			</p>
         		</div>
         		<div class="card-action">
-					@if(aiAvailable) {
+					@if(llmAvailable) {
 						<a href="@controllers.tools.routes.TranslateController.index()">Open</a>
 					} else {
 						<span class="grey-text">Currently unavailable</span>
@@ -184,7 +184,7 @@
 		</div>
 
 		<div class="col s12 l4">
-			<div class="card" @if(!aiAvailable) { style="opacity: 0.5;" }>
+			<div class="card" @if(!llmAvailable) { style="opacity: 0.5;" }>
 				<div class="card-content">
           			<span class="card-title">Local AI Examples</span>
           			<p>
@@ -192,7 +192,7 @@
           			</p>
         		</div>
         		<div class="card-action">
-					@if(aiAvailable) {
+					@if(llmAvailable) {
 						<a href="/documentation/Guides/LocalAI/examples/overview.html">Open</a>
 					} else {
 						<span class="grey-text">Currently unavailable</span>
@@ -202,7 +202,7 @@
 		</div>
 
 		<div class="col s12 l4">
-			<div class="card" @if(!aiAvailable) { style="opacity: 0.5;" }>
+			<div class="card" @if(!llmAvailable) { style="opacity: 0.5;" }>
 				<div class="card-content">
           			<span class="card-title">Text Analysis</span>
           			<p>
@@ -210,7 +210,7 @@
           			</p>
         		</div>
         		<div class="card-action">
-					@if(aiAvailable) {
+					@if(llmAvailable) {
 						<a href="@controllers.tools.routes.TextAnalysisController.index()">Open</a>
 					} else {
 						<span class="grey-text">Currently unavailable</span>

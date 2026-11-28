@@ -1,4 +1,4 @@
-@(token: String)
+@(token: String, llmAvailable: Boolean = true)
 @main("Media Transcription Result", "tools") {
 	<script src="@routes.Assets.versioned("javascripts/docx.iife.min.js")"></script>
 
@@ -86,7 +86,9 @@
 				<div id="output-segments"></div>
 				<button id="download-btn" class="btn" style="margin-top: 10px; display: none;">Download Result</button>
 				<button id="download-word-btn" class="btn" style="margin-top: 10px; display: none; margin-left: 10px;">Download Word (.docx)</button>
+				@if(llmAvailable) {
 				<button id="analyze-transcript-btn" class="btn" style="margin-top: 10px; display: none; margin-left: 10px;">Analyze Transcript</button>
+				}
 			</div>
 		</div>
 	</div>
@@ -431,35 +433,37 @@
 				}
 			});
 
-			analyzeTranscriptBtn.addEventListener('click', () => {
-				let reconstructedText = '';
-				const rows = outputSegments.querySelectorAll('.transcription-row');
-				rows.forEach(row => {
-					const textSpan = row.querySelector('.transcription-text');
-					if (!textSpan) return;
+			if (analyzeTranscriptBtn) {
+				analyzeTranscriptBtn.addEventListener('click', () => {
+					let reconstructedText = '';
+					const rows = outputSegments.querySelectorAll('.transcription-row');
+					rows.forEach(row => {
+						const textSpan = row.querySelector('.transcription-text');
+						if (!textSpan) return;
 
-					let lineContent = textSpan.textContent;
-					const prefixSpan = row.querySelector('.transcription-prefix');
-					let prefixContent = prefixSpan ? prefixSpan.textContent : '';
-					if (prefixContent && !prefixContent.endsWith(' ')) prefixContent += ' ';
+						let lineContent = textSpan.textContent;
+						const prefixSpan = row.querySelector('.transcription-prefix');
+						let prefixContent = prefixSpan ? prefixSpan.textContent : '';
+						if (prefixContent && !prefixContent.endsWith(' ')) prefixContent += ' ';
 
-					if (row.dataset.startTime && row.dataset.endTime) {
-						reconstructedText += `${prefixContent}[${row.dataset.startTime} - ${row.dataset.endTime}] ${lineContent}\n`;
-					} else {
-						reconstructedText += `${prefixContent}${lineContent}\n`;
+						if (row.dataset.startTime && row.dataset.endTime) {
+							reconstructedText += `${prefixContent}[${row.dataset.startTime} - ${row.dataset.endTime}] ${lineContent}\n`;
+						} else {
+							reconstructedText += `${prefixContent}${lineContent}\n`;
+						}
+					});
+
+					const text = reconstructedText.trim();
+					if (!text) return;
+
+					try {
+						sessionStorage.setItem('df_transcript_analysis_import', text);
+					} catch (err) {
+						console.error("Failed to store transcript in sessionStorage:", err);
 					}
+					window.location.href = '@controllers.tools.routes.TextAnalysisController.index()';
 				});
-
-				const text = reconstructedText.trim();
-				if (!text) return;
-
-				try {
-					sessionStorage.setItem('df_transcript_analysis_import', text);
-				} catch (err) {
-					console.error("Failed to store transcript in sessionStorage:", err);
-				}
-				window.location.href = '@controllers.tools.routes.TextAnalysisController.index()';
-			});
+			}
 
 			async function getResults() {
 				try {
@@ -489,7 +493,7 @@
 						statusText.style.color = 'inherit';
 						downloadBtn.style.display = 'inline-block';
 						downloadWordBtn.style.display = 'inline-block';
-						analyzeTranscriptBtn.style.display = 'inline-block';
+						if (analyzeTranscriptBtn) analyzeTranscriptBtn.style.display = 'inline-block';
 						outputHelpText.style.display = 'block';
 					} else if (responseLength === 0) {
 						pollTimeout = setTimeout(getResults, 5000);

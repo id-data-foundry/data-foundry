@@ -467,6 +467,22 @@ public class LocalModelMetadata {
 	}
 
 	/**
+	 * Determine whether at least one loaded model is a text or vision LLM (excluding dedicated image/STT/TTS models).
+	 */
+	public boolean hasLlmModels() {
+		return modelmapper.values().stream()
+				.distinct()
+				.anyMatch(LocalModelMetadata::isLlmDisplayModel);
+	}
+
+	/**
+	 * Determine whether text-to-text generation is both reachable and backed by at least one loaded LLM model.
+	 */
+	public boolean isTextToTextReady() {
+		return textToTextAvailable && hasLlmModels();
+	}
+
+	/**
 	 * Compute which generic LLM placeholders (default, chat, text, coding, vision, translate) currently resolve
 	 * to each canonical model ID.
 	 */

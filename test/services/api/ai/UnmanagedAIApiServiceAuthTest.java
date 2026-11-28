@@ -252,4 +252,61 @@ public class UnmanagedAIApiServiceAuthTest {
 		assertEquals("models", req.getType());
 		assertEquals("/models", req.getPath());
 	}
+
+	@Test
+	public void testRefreshProbesDedicatedSttSidecarWhenBaseUrlUnconfigured() {
+		Map<String, Object> map = new HashMap<>();
+		map.put("df.processing.ai.baseurl", "");
+		map.put("df.processing.ai.stt.longform.url", "http://localhost:8092/v1/");
+		Config config = ConfigFactory.parseMap(map);
+
+		CapturingWSHandler handler = new CapturingWSHandler();
+		handler.responseStatus = 200;
+		WSClient wsClient = handler.createClientProxy();
+		TestableUnmanagedAIApiService service = new TestableUnmanagedAIApiService(config, wsClient);
+
+		service.refresh();
+
+		assertEquals("http://localhost:8092/v1/audio/transcriptions", handler.capturedUrl);
+		assertTrue(service.getLocalModelMetadata().isSpeechToTextAvailable());
+		assertFalse(service.getLocalModelMetadata().isTextToTextAvailable());
+		assertFalse(service.getLocalModelMetadata().hasLlmModels());
+		assertFalse(service.isLlmConfigured());
+		assertTrue(service.isSttConfigured());
+		assertTrue(service.isAiConfigured());
+		assertTrue(service.isSttAvailable());
+		assertFalse(service.isLlmAvailable());
+	}
+
+	@Test
+	public void testRefreshKeepsDedicatedSttSidecarAvailableWhenBaseUrlModelsFails() {
+		Map<String, Object> map = new HashMap<>();
+		map.put("df.processing.ai.baseurl", "http://localhost:9191/v1");
+		map.put("df.processing.ai.stt.longform.url", "http://localhost:8092/v1");
+		Config config = ConfigFactory.parseMap(map);
+
+		CapturingWSHandler handler = new CapturingWSHandler();
+		handler.responseStatus = 200;
+		WSClient wsClient = handler.createClientProxy();
+		TestableUnmanagedAIApiService service = new TestableUnmanagedAIApiService(config, wsClient) {
+			@Override
+			public CompletableFuture<Void> submitApiRequest(RemoteApiRequest request) {
+				CompletableFuture<Void> failed = new CompletableFuture<>();
+				failed.completeExceptionally(new RuntimeException("LLM gateway offline"));
+				return failed;
+			}
+		};
+
+		service.refresh();
+
+		assertEquals("http://localhost:8092/v1/audio/transcriptions", handler.capturedUrl);
+		assertTrue(service.getLocalModelMetadata().isSpeechToTextAvailable());
+		assertFalse(service.getLocalModelMetadata().isTextToTextAvailable());
+		assertFalse(service.getLocalModelMetadata().hasLlmModels());
+		assertTrue(service.isLlmConfigured());
+		assertTrue(service.isSttConfigured());
+		assertTrue(service.isAiConfigured());
+		assertTrue(service.isSttAvailable());
+		assertFalse(service.isLlmAvailable());
+	}
 }

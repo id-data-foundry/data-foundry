@@ -166,6 +166,8 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 	@Override
 	public void refresh() {
 		if (!ConfigurationUtils.checkConfiguration(configuration, ConfigurationUtils.DF_AI_BASEURL)) {
+			localModelMetadata.clearModels();
+			probeDedicatedSidecars();
 			return;
 		}
 
@@ -195,30 +197,15 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 					pingEndpoint("/chat/completions").thenAccept(localModelMetadata::setTextToTextAvailable);
 
 					// Image generation & editing ping (dedicated service or general gateway)
-					String imagesBase = (!imagesUrl.isEmpty())
-							? (imagesUrl.endsWith("/") ? imagesUrl.substring(0, imagesUrl.length() - 1) : imagesUrl)
-							: aiBaseUrl;
-					pingEndpoint(imagesBase, "/images/generations").thenAccept(avail -> {
-						localModelMetadata.setTextToImageAvailable(avail);
-						localModelMetadata.setImageToImageAvailable(avail);
-					});
-					pingEndpoint(imagesBase, "/images/edits").thenAccept(localModelMetadata::setImageEditAvailable);
+					String cleanImagesUrl = normalizeBaseUrl(imagesUrl);
+					probeImages(!cleanImagesUrl.isEmpty() ? cleanImagesUrl : aiBaseUrl);
 
 					// Longform STT ping (dedicated service or general gateway)
-					String sttLongformBase = (!sttLongformUrl.isEmpty())
-							? (sttLongformUrl.endsWith("/") ? sttLongformUrl.substring(0, sttLongformUrl.length() - 1) : sttLongformUrl)
-							: aiBaseUrl;
-					pingEndpoint(sttLongformBase, "/audio/transcriptions").thenAccept(localModelMetadata::setSpeechToTextAvailable);
+					String cleanSttLongformUrl = normalizeBaseUrl(sttLongformUrl);
+					probeLongformStt(!cleanSttLongformUrl.isEmpty() ? cleanSttLongformUrl : aiBaseUrl);
 
 					// Real-time STT health check
-					String realtimeHttpUrl = sttRealtimeUrl.replaceFirst("^ws:", "http:").replaceFirst("^wss:", "https:")
-							.replaceAll("/v1/audio/stream/?$", "/health");
-					if (wsClient != null && !realtimeHttpUrl.isEmpty()) {
-						wsClient.url(realtimeHttpUrl).setRequestTimeout(Duration.ofSeconds(2)).get()
-								.thenApply(res -> res.getStatus() == 200)
-								.exceptionally(err -> false)
-								.thenAccept(localModelMetadata::setSpeechToTextRealtimeAvailable);
-					}
+					probeRealtimeStt();
 
 					pingEndpoint("/audio/speech").thenAccept(localModelMetadata::setTextToSpeechAvailable);
 
@@ -245,6 +232,56 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 		}
 	}
 
+	private static String normalizeBaseUrl(String url) {
+		if (url == null) {
+			return "";
+		}
+		String trimmed = url.trim();
+		while (trimmed.endsWith("/")) {
+			trimmed = trimmed.substring(0, trimmed.length() - 1);
+		}
+		return trimmed;
+	}
+
+	protected void probeDedicatedSidecars() {
+		String cleanImagesUrl = normalizeBaseUrl(imagesUrl);
+		if (!cleanImagesUrl.isEmpty()) {
+			probeImages(cleanImagesUrl);
+		}
+
+		String cleanSttLongformUrl = normalizeBaseUrl(sttLongformUrl);
+		if (!cleanSttLongformUrl.isEmpty()) {
+			probeLongformStt(cleanSttLongformUrl);
+		}
+
+		if (configuration != null && configuration.hasPath(ConfigurationUtils.DF_AI_STT_REALTIME_URL)) {
+			probeRealtimeStt();
+		}
+	}
+
+	private void probeImages(String baseUrl) {
+		pingEndpoint(baseUrl, "/images/generations").thenAccept(avail -> {
+			localModelMetadata.setTextToImageAvailable(avail);
+			localModelMetadata.setImageToImageAvailable(avail);
+		});
+		pingEndpoint(baseUrl, "/images/edits").thenAccept(localModelMetadata::setImageEditAvailable);
+	}
+
+	private void probeLongformStt(String baseUrl) {
+		pingEndpoint(baseUrl, "/audio/transcriptions").thenAccept(localModelMetadata::setSpeechToTextAvailable);
+	}
+
+	private void probeRealtimeStt() {
+		String realtimeHttpUrl = sttRealtimeUrl.replaceFirst("^ws:", "http:").replaceFirst("^wss:", "https:")
+				.replaceAll("/v1/audio/stream/?$", "/health");
+		if (wsClient != null && !realtimeHttpUrl.isEmpty()) {
+			wsClient.url(realtimeHttpUrl).setRequestTimeout(Duration.ofSeconds(2)).get()
+					.thenApply(res -> res.getStatus() == 200)
+					.exceptionally(err -> false)
+					.thenAccept(localModelMetadata::setSpeechToTextRealtimeAvailable);
+		}
+	}
+
 	private void handleRefreshFailure(Throwable e) {
 		logger.error("❌ Failed to fetch models from AI backend: " + e.getMessage());
 		if (e.getMessage() != null && e.getMessage().contains("401")) {
@@ -252,6 +289,7 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 					+ ConfigurationUtils.DF_AI_API_KEY + " is configured with a valid API key.");
 		}
 		localModelMetadata.clearModels();
+		probeDedicatedSidecars();
 
 		int failures = consecutiveFailures.incrementAndGet();
 		if (failures >= failureThreshold && isAiOnline.compareAndSet(true, false)) {
@@ -631,6 +669,26 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 
 	public LocalModelMetadata getLocalModelMetadata() {
 		return localModelMetadata;
+	}
+
+	public boolean isLlmConfigured() {
+		return aiBaseUrl != null && !aiBaseUrl.trim().isEmpty();
+	}
+
+	public boolean isSttConfigured() {
+		return isLlmConfigured() || !normalizeBaseUrl(sttLongformUrl).isEmpty();
+	}
+
+	public boolean isAiConfigured() {
+		return isLlmConfigured() || isSttConfigured();
+	}
+
+	public boolean isLlmAvailable() {
+		return isLlmConfigured() && localModelMetadata != null && localModelMetadata.isTextToTextReady();
+	}
+
+	public boolean isSttAvailable() {
+		return isSttConfigured() && localModelMetadata != null && localModelMetadata.isSpeechToTextAvailable();
 	}
 
 	public record ApiKeyVerificationFailure(int statusCode, String message, String errorType) {

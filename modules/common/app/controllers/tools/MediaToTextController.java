@@ -46,7 +46,7 @@ public class MediaToTextController extends AbstractAsyncController implements Ap
 	private final ExecutorService transcriptionQueue = Executors.newSingleThreadExecutor();
 
 	public Result index(Request request) {
-		return ok(views.html.tools.transcribe.index.render());
+		return ok(views.html.tools.transcribe.index.render(aiApiService != null && aiApiService.isLlmAvailable()));
 	}
 
 	public CompletionStage<Result> submit(Request request, String lang, String type) {
@@ -118,7 +118,8 @@ public class MediaToTextController extends AbstractAsyncController implements Ap
 		getAuthenticatedUserOrReturn(request,
 				redirect(LANDING).addingToSession(request, "error", "Please log in first to use this tool."));
 
-		return ok(views.html.tools.transcribe.result.render(publicToken));
+		return ok(views.html.tools.transcribe.result.render(publicToken,
+				aiApiService != null && aiApiService.isLlmAvailable()));
 	}
 
 	///////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -47,6 +47,7 @@ import play.mvc.Security.Authenticated;
 import play.twirl.api.Html;
 import services.RefreshTask;
 import services.api.ai.LocalModelMetadata;
+import services.api.ai.UnmanagedAIApiService;
 import services.email.NotificationService;
 import services.maintenance.ProjectLifecycleService;
 import services.maintenance.RealTimeNotificationService;
@@ -68,6 +69,7 @@ public class HomeController extends AbstractAsyncController {
 	private final TourManager tourManager;
 	private final RealTimeNotificationService realtimeNotifications;
 	private final LocalModelMetadata localModelMetadata;
+	private final UnmanagedAIApiService aiService;
 
 	private final boolean ssoEnabled;
 	private final boolean ssoClientOIDC;
@@ -77,7 +79,8 @@ public class HomeController extends AbstractAsyncController {
 	@Inject
 	public HomeController(RefreshTask rt, Config configuration, Environment environment, SyncCacheApi sca,
 			NotificationService ns, ProjectLifecycleService tbs, TokenResolverUtil tru, TourManager tourManager,
-			RealTimeNotificationService realtimeNotifications, LocalModelMetadata lmmd) {
+			RealTimeNotificationService realtimeNotifications, LocalModelMetadata lmmd,
+			UnmanagedAIApiService aiService) {
 		this.configuration = configuration;
 		this.environment = environment;
 		this.cache = sca;
@@ -86,6 +89,7 @@ public class HomeController extends AbstractAsyncController {
 		this.tourManager = tourManager;
 		this.realtimeNotifications = realtimeNotifications;
 		this.localModelMetadata = lmmd;
+		this.aiService = aiService;
 
 		// only check SSO configuration once
 		ssoEnabled = ConfigurationUtils.isSSO(configuration);
@@ -241,9 +245,10 @@ public class HomeController extends AbstractAsyncController {
 
 	@Authenticated(UserAuth.class)
 	public Result tools() {
-		boolean aiConfigured = ConfigurationUtils.checkConfiguration(configuration, ConfigurationUtils.DF_AI_BASEURL);
-		boolean aiAvailable = aiConfigured && !localModelMetadata.getModels().isEmpty();
-		return ok(views.html.tools.index.render(aiConfigured, aiAvailable));
+		return ok(views.html.tools.index.render(
+				aiService.isAiConfigured(),
+				aiService.isSttAvailable(),
+				aiService.isLlmAvailable()));
 	}
 
 	@Authenticated(UserAuth.class)
