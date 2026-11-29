@@ -119,23 +119,27 @@ public class ProjectLifecycleService implements ScheduledService {
 				continue;
 			}
 
-			// if project end date longer than 3 months ago and not yet deidentified, deidentify it!
-			if (p.isDeidentifiable() && !p.getRemarks().contains(THIS_PROJECT_HAS_BEEN_DEIDENTIFIED)) {
-				logger.info("Deidentify project " + p.getName() + " (" + p.getId() + ").");
-				deidentifyProject(p);
-				// add lab notes entry about deidentifcation
-				LabNotesEntry.log(Dataset.class, LabNotesEntryType.DELETE, "Participant information", p);
-				deidentifiedCount++;
-			}
+			try {
+				// if project end date longer than 3 months ago and not yet deidentified, deidentify it!
+				if (p.isDeidentifiable() && !p.getRemarks().contains(THIS_PROJECT_HAS_BEEN_DEIDENTIFIED)) {
+					logger.info("Deidentify project " + p.getName() + " (" + p.getId() + ").");
+					deidentifyProject(p);
+					// add lab notes entry about deidentifcation
+					LabNotesEntry.log(Dataset.class, LabNotesEntryType.DELETE, "Participant information", p);
+					deidentifiedCount++;
+				}
 
-			// if project end date longer than 24 months ago, freeze it!
-			if (p.isOutdated()) {
-				logger.info("Freeze project " + p.getName() + " (" + p.getId() + ").");
-				freezeProject(Optional.empty(), p);
-				// add lab notes entry about project freeze
-				LabNotesEntry.log(Dataset.class, LabNotesEntryType.CREATE, "Exported project archive", p);
-				LabNotesEntry.log(Dataset.class, LabNotesEntryType.DELETE, "Deleted project data (excl. archive)", p);
-				frozenCount++;
+				// if project end date longer than 24 months ago, freeze it!
+				if (p.isOutdated()) {
+					logger.info("Freeze project " + p.getName() + " (" + p.getId() + ").");
+					freezeProject(Optional.empty(), p);
+					// add lab notes entry about project freeze
+					LabNotesEntry.log(Dataset.class, LabNotesEntryType.CREATE, "Exported project archive", p);
+					LabNotesEntry.log(Dataset.class, LabNotesEntryType.DELETE, "Deleted project data (excl. archive)", p);
+					frozenCount++;
+				}
+			} catch (Exception e) {
+				logger.error("Error during project lifecycle check for project " + p.getId(), e);
 			}
 		}
 
@@ -228,6 +232,7 @@ public class ProjectLifecycleService implements ScheduledService {
 		// check if possible
 		if (p.isFrozen()) {
 			logger.error("Freezing frozen project (" + p.getId() + ") not possible.");
+			return;
 		}
 
 		logger.info("Freezing project (" + p.getId() + ")...");
@@ -318,6 +323,21 @@ public class ProjectLifecycleService implements ScheduledService {
 	}
 
 	/**
+	 * build a filesystem-safe, length-bounded export base name for a project archive
+	 *
+	 * @param project
+	 * @return
+	 */
+	public static String buildExportBaseName(Project project) {
+		final String today = new SimpleDateFormat("yyyy-MM-dd").format(new Date());
+		return buildExportBaseName(today, project);
+	}
+
+	private static String buildExportBaseName(String today, Project project) {
+		return today + "_" + StringUtils.safeFileName(project.getName(), 80, "project_" + project.getId());
+	}
+
+	/**
 	 * export project to zip archive (given datasets only)
 	 * 
 	 * @param request
@@ -331,7 +351,7 @@ public class ProjectLifecycleService implements ScheduledService {
 
 		// create temp file
 		final String today = new SimpleDateFormat("yyyy-MM-dd").format(new Date());
-		final String zipFileName = today + "_" + project.getName().replaceAll("[\\W_]+", "_");
+		final String zipFileName = buildExportBaseName(today, project);
 
 		logger.trace("Exporting project " + project.getId() + " to " + zipFileName);
 		TemporaryFile tf = Files.singletonTemporaryFileCreator().create(zipFileName, ".zip");

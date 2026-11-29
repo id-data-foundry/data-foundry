@@ -43,14 +43,17 @@ public class AnnotationDS extends LinkedDS {
 	 */
 	@Override
 	public void createInstance() {
-		try (Transaction transaction = DB.beginTransaction(); Connection connection = transaction.connection();) {
-			connection.createStatement().execute("CREATE TABLE IF NOT EXISTS " + dataTableName + " ( " //
-					+ "id bigint auto_increment not null," //
-					+ "cluster_id bigint," //
-					+ "ts timestamp," //
-					+ "title varchar(255)," //
-					+ "text TEXT," //
-					+ "PRIMARY KEY (id) );");
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (java.sql.Statement stmt = connection.createStatement()) {
+				stmt.execute("CREATE TABLE IF NOT EXISTS " + dataTableName + " ( " //
+						+ "id bigint auto_increment not null," //
+						+ "cluster_id bigint," //
+						+ "ts timestamp," //
+						+ "title varchar(255)," //
+						+ "text TEXT," //
+						+ "PRIMARY KEY (id) );");
+			}
 			transaction.commit();
 		} catch (SQLException e) {
 			logger.error("Error in creating dataset DB table.", e);
@@ -59,16 +62,9 @@ public class AnnotationDS extends LinkedDS {
 
 	@Override
 	public void migrateDatasetSchema() {
-		try (Transaction transaction = DB.beginTransaction(); Connection connection = transaction.connection();) {
-			DatabaseMetaData dmd = connection.getMetaData();
-			ResultSet res = dmd.getColumns(null, null, dataTableName.toUpperCase(), "TEXT");
-			if (res.next() && isTextColumnMigrated(res)) {
-				// schema is ok, do nothing
-			} else {
-				connection.createStatement().execute("ALTER TABLE IF EXISTS " + dataTableName + " " //
-						+ "ALTER COLUMN text TEXT;");
-				logger.info("Dataset table " + dataTableName + " migrated.");
-			}
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			migrateTextColumnIfNeeded(connection, "text");
 			transaction.commit();
 		} catch (SQLException e) {
 			logger.error("Error in migrating dataset table in DB.", e);
@@ -87,18 +83,20 @@ public class AnnotationDS extends LinkedDS {
 	public void addRecord(Long cluster_id, Date ts, String title, String text) {
 
 		// insert record
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement("INSERT INTO " + dataTableName
-						+ " (cluster_id, ts, title, text )" + " VALUES (?, ?, ?, ?);");) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			int i;
+			try (PreparedStatement stmt = connection.prepareStatement("INSERT INTO " + dataTableName
+					+ " (cluster_id, ts, title, text )" + " VALUES (?, ?, ?, ?);");) {
 
-			// use raw JDBC
-			stmt.setLong(1, cluster_id);
-			stmt.setTimestamp(2, new Timestamp(ts.getTime()));
-			stmt.setString(3, nss(title, 255));
-			stmt.setString(4, nss(text));
+				// use raw JDBC
+				stmt.setLong(1, cluster_id);
+				stmt.setTimestamp(2, new Timestamp(ts.getTime()));
+				stmt.setString(3, nss(title, 255));
+				stmt.setString(4, nss(text));
 
-			int i = stmt.executeUpdate();
+				i = stmt.executeUpdate();
+			}
 			logger.trace(i + " records inserted into " + dataTableName);
 			transaction.commit();
 
@@ -127,41 +125,42 @@ public class AnnotationDS extends LinkedDS {
 		}
 
 		// create the actual database for the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement("SELECT id, cluster_id, ts, title, text FROM "
-						+ dataTableName + whereClause + " ORDER BY id ASC "
-						+ limitExpression(limit) + ";");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement("SELECT id, cluster_id, ts, title, text FROM "
+					+ dataTableName + whereClause + " ORDER BY id ASC "
+					+ limitExpression(limit) + ";");
+					ResultSet rs = stmt.executeQuery();) {
 
-			if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString("id,cluster_id,ts,title,text\n")).toCompletableFuture().get())) {
-				transaction.commit();
-				return;
-			}
-
-			StringBuilder chunk = new StringBuilder();
-			int rowCount = 0;
-			while (rs.next()) {
-				chunk.append(rs.getLong(1)).append(",");
-				chunk.append(rs.getLong(2)).append(",");
-				chunk.append(tsExportFormatter.format(rs.getTimestamp(3))).append(",");
-				chunk.append(cf(rs.getString(4))).append(",");
-				chunk.append(cf(rs.getString(5)));
-				chunk.append("\n");
-				rowCount++;
-
-				if (rowCount >= 256) {
-					if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
-						chunk.setLength(0);
-						break;
-					}
-					chunk.setLength(0);
-					rowCount = 0;
+				if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString("id,cluster_id,ts,title,text\n")).toCompletableFuture().get())) {
+					transaction.commit();
+					return;
 				}
-			}
 
-			if (chunk.length() > 0) {
-				queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				StringBuilder chunk = new StringBuilder();
+				int rowCount = 0;
+				while (rs.next()) {
+					chunk.append(rs.getLong(1)).append(",");
+					chunk.append(rs.getLong(2)).append(",");
+					chunk.append(tsExportFormatter.format(rs.getTimestamp(3))).append(",");
+					chunk.append(cf(rs.getString(4))).append(",");
+					chunk.append(cf(rs.getString(5)));
+					chunk.append("\n");
+					rowCount++;
+
+					if (rowCount >= 256) {
+						if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
+							chunk.setLength(0);
+							break;
+						}
+						chunk.setLength(0);
+						rowCount = 0;
+					}
+				}
+
+				if (chunk.length() > 0) {
+					queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				}
 			}
 
 			transaction.commit();
@@ -187,23 +186,24 @@ public class AnnotationDS extends LinkedDS {
 
 		List<ObjectNode> objects = new LinkedList<ObjectNode>();
 		// export the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement("SELECT id, cluster_id, ts, title, text FROM "
-						+ dataTableName + whereClause + " ORDER BY id DESC" + limitExpression(limit) + ";");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement("SELECT id, cluster_id, ts, title, text FROM "
+					+ dataTableName + whereClause + " ORDER BY id DESC" + limitExpression(limit) + ";");
+					ResultSet rs = stmt.executeQuery();) {
 
-			while (rs.next()) {
-				// ObjectNode on = result.addObject();
-				ObjectNode on = Json.newObject();
-				objects.add(on);
+				while (rs.next()) {
+					// ObjectNode on = result.addObject();
+					ObjectNode on = Json.newObject();
+					objects.add(on);
 
-				// StringBuffer sb = new StringBuffer();
-				on.put("id", rs.getLong(1));
-				on.put("cluster_id", rs.getLong(2));
-				on.put("ts", tsExportFormatter.format(rs.getTimestamp(3)));
-				on.put("title", rs.getString(4));
-				on.put("text", rs.getString(5));
+					// StringBuffer sb = new StringBuffer();
+					on.put("id", rs.getLong(1));
+					on.put("cluster_id", rs.getLong(2));
+					on.put("ts", tsExportFormatter.format(rs.getTimestamp(3)));
+					on.put("title", rs.getString(4));
+					on.put("text", rs.getString(5));
+				}
 			}
 			transaction.commit();
 		} catch (Exception e) {

@@ -1,22 +1,36 @@
 package services;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.sql.Connection;
+import java.sql.DatabaseMetaData;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.UUID;
 
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import com.fasterxml.jackson.databind.JsonNode;
+
 import datasets.DatasetConnector;
+import io.ebean.DB;
+import io.ebean.Transaction;
 import models.Dataset;
 import models.DatasetType;
 import models.Person;
 import models.Project;
 import play.Application;
 import play.inject.guice.GuiceApplicationBuilder;
+import play.libs.Json;
 import play.test.WithApplication;
 import services.maintenance.DatabaseBackupService;
 
@@ -44,6 +58,13 @@ public class DatabaseBackupServiceTest extends WithApplication {
 		File currentStats = new File("current_stats.json");
 		if (currentStats.exists()) {
 			currentStats.delete();
+		}
+		File cwd = new File(".");
+		File[] adminStats = cwd.listFiles((dir, name) -> name.endsWith("_admin_stats.json"));
+		if (adminStats != null) {
+			for (File f : adminStats) {
+				f.delete();
+			}
 		}
 	}
 
@@ -136,5 +157,99 @@ public class DatabaseBackupServiceTest extends WithApplication {
 						+ " size=" + colSize, isMigrated);
 			}
 		}
+	}
+
+	@Test
+	public void testDatasetMigrationSkipsMissingTablesCleanly() throws Exception {
+		Person user = createPerson("MissingTables");
+		Project project = Project.create("Missing Tables Migration Project", user, "Intro", false, false);
+		project.save();
+
+		DatasetType[] types = new DatasetType[] { DatasetType.FITBIT, DatasetType.GOOGLEFIT, DatasetType.TIMESERIES,
+				DatasetType.ENTITY, DatasetType.DIARY, DatasetType.MEDIA, DatasetType.ANNOTATION, DatasetType.FORM,
+				DatasetType.SURVEY, DatasetType.MOVEMENT, DatasetType.ES, DatasetType.COMPLETE };
+
+		Dataset mediaDs = null;
+		for (DatasetType type : types) {
+			Dataset ds = datasetConnector.create(type.name() + " DS", type, project, "Desc", "Target", "true");
+			ds.save();
+			if (type == DatasetType.MEDIA) {
+				mediaDs = ds;
+			}
+			// Drop the main ds_* table to simulate an orphaned/uninitialized dataset table;
+			// for MEDIA, keep _mdrf while dropping _md (matching production/staging logs)
+			datasetConnector.getDatasetDS(ds).dropTable();
+		}
+
+		backupService.setMigrationCompleted(false);
+		backupService.performDatasetMigration(true);
+		assertTrue("Dataset migration must complete cleanly when tables are missing", backupService.isMigrationCompleted());
+
+		// Verify MediaDS raw-files table still exists and has its indexes even when _md is missing
+		assertNotNull(mediaDs);
+		String mediaRawTable = "DS_" + mediaDs.getRefId().toUpperCase() + "_MDRF";
+		try (Connection conn = DB.getDefault().dataSource().getConnection()) {
+			DatabaseMetaData dmd = conn.getMetaData();
+			try (ResultSet rs = dmd.getTables(null, null, mediaRawTable, new String[] { "TABLE" })) {
+				assertTrue("MediaDS raw-files table should remain intact", rs.next());
+			}
+		}
+	}
+
+	@Test
+	public void testDatabaseStatsHandlesNullRefIdAndMissingTables() throws Exception {
+		Person user = createPerson("StatsNullRef");
+		Project project = Project.create("Stats Edge Case Project", user, "Intro", false, false);
+		project.save();
+
+		Dataset validDs = datasetConnector.create("Valid Entity DS", DatasetType.ENTITY, project, "Desc", "Target", "true");
+		validDs.save();
+
+		Dataset missingTableDs = datasetConnector.create("Missing Table DS", DatasetType.TIMESERIES, project, "Desc",
+				"Target", "true");
+		missingTableDs.save();
+		datasetConnector.getDatasetDS(missingTableDs).dropTable();
+
+		Dataset nullRefDs = datasetConnector.create("Null RefId DS", DatasetType.LINKED, project, "Desc", "Target",
+				"true");
+		nullRefDs.setRefId(null);
+		nullRefDs.save();
+
+		project.refresh();
+
+		backupService.adminDBStats();
+
+		File currentStats = new File("current_stats.json");
+		assertTrue("current_stats.json must be generated", currentStats.exists());
+		String jsonText = Files.readString(currentStats.toPath(), StandardCharsets.UTF_8);
+		JsonNode root = Json.parse(jsonText);
+		assertTrue("Stats output must be a JSON array", root.isArray());
+
+		boolean foundProject = false;
+		for (JsonNode projNode : root) {
+			if (project.getId().equals(projNode.path("id").asLong())) {
+				foundProject = true;
+				// validDs and missingTableDs both have non-empty refId, nullRefDs is filtered out cleanly
+				assertEquals(2, projNode.path("datasets").size());
+			}
+		}
+		assertTrue("Stats output must contain the test project", foundProject);
+	}
+
+	@Test
+	public void testTransactionRollbackDoesNotThrowConnectionClosed() {
+		SQLException caughtSql = null;
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (Statement stmt = connection.createStatement()) {
+				stmt.execute("SELECT 1 FROM NON_EXISTENT_TABLE_FOR_ROLLBACK_TEST");
+			}
+			transaction.commit();
+		} catch (SQLException e) {
+			caughtSql = e;
+		}
+		assertNotNull("Expected SQLException for non-existent table", caughtSql);
+		assertEquals("Transaction rollback must not attach suppressed Connection-is-closed exceptions", 0,
+				caughtSql.getSuppressed().length);
 	}
 }

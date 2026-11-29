@@ -297,36 +297,38 @@ abstract public class GenericApiService implements ApiServiceConstants {
 			return null;
 		}
 		String sql = "SELECT data FROM " + datastore.getDataTableName() + " WHERE data LIKE ? ORDER BY id DESC LIMIT 1";
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement(sql)) {
-			String escapedKey = apiKey.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-			stmt.setString(1, "%\"currentToken\":\"" + escapedKey + "\"%");
-			ResultSet rs = stmt.executeQuery();
-			if (rs.next()) {
-				String data = rs.getString("data");
-				JsonNode jn = Json.parse(data);
-				if (jn.isObject()) {
-					ObjectNode on = (ObjectNode) jn;
-					long userId = on.path("user").asLong(-1L);
-					long projectId = on.path("project").asLong(-1L);
-					String email = on.path("email").asText("");
-					String username = email;
-					if (userId != -1L) {
-						Person p = Person.find.byId(userId);
-						if (p != null) {
-							username = resolvePersonUsername(p, email);
-							if (email.isEmpty() && !p.getEmail().isEmpty()) {
-								email = p.getEmail().trim();
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement(sql)) {
+				String escapedKey = apiKey.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+				stmt.setString(1, "%\"currentToken\":\"" + escapedKey + "\"%");
+				try (ResultSet rs = stmt.executeQuery()) {
+					if (rs.next()) {
+						String data = rs.getString("data");
+						JsonNode jn = Json.parse(data);
+						if (jn.isObject()) {
+							ObjectNode on = (ObjectNode) jn;
+							long userId = on.path("user").asLong(-1L);
+							long projectId = on.path("project").asLong(-1L);
+							String email = on.path("email").asText("");
+							String username = email;
+							if (userId != -1L) {
+								Person p = Person.find.byId(userId);
+								if (p != null) {
+									username = resolvePersonUsername(p, email);
+									if (email.isEmpty() && !p.getEmail().isEmpty()) {
+										email = p.getEmail().trim();
+									}
+								}
 							}
+							transaction.commit();
+
+							// 2. Cache result on success
+							ApiKeyDetails details = new ApiKeyDetails(userId, username, email, projectId);
+							apiKeyCache.put(apiKey, details);
+							return details;
 						}
 					}
-					transaction.commit();
-
-					// 2. Cache result on success
-					ApiKeyDetails details = new ApiKeyDetails(userId, username, email, projectId);
-					apiKeyCache.put(apiKey, details);
-					return details;
 				}
 			}
 			transaction.commit();

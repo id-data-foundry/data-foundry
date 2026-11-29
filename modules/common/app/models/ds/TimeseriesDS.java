@@ -70,21 +70,24 @@ public class TimeseriesDS extends LinkedDS {
 	 */
 	@Override
 	public void createInstance() {
-		try (Transaction transaction = DB.beginTransaction(); Connection connection = transaction.connection();) {
-			connection.createStatement().execute("CREATE TABLE IF NOT EXISTS " + dataTableName + " ( " //
-					+ "id bigint auto_increment not null," //
-					+ "device_id bigint," //
-					+ "ts timestamp," //
-					+ "activity varchar(255),"//
-					+ "pp1 varchar(255)," //
-					+ "pp2 varchar(255)," //
-					+ "pp3 varchar(255)," //
-					+ "data TEXT," //
-					+ "PRIMARY KEY (id) );");
-			connection.createStatement().execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_ts_idx ON "
-					+ dataTableName + " (ts);");
-			connection.createStatement().execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_dev_ts_idx ON "
-					+ dataTableName + " (device_id, ts);");
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (java.sql.Statement stmt = connection.createStatement()) {
+				stmt.execute("CREATE TABLE IF NOT EXISTS " + dataTableName + " ( " //
+						+ "id bigint auto_increment not null," //
+						+ "device_id bigint," //
+						+ "ts timestamp," //
+						+ "activity varchar(255),"//
+						+ "pp1 varchar(255)," //
+						+ "pp2 varchar(255)," //
+						+ "pp3 varchar(255)," //
+						+ "data TEXT," //
+						+ "PRIMARY KEY (id) );");
+				stmt.execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_ts_idx ON "
+						+ dataTableName + " (ts);");
+				stmt.execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_dev_ts_idx ON "
+						+ dataTableName + " (device_id, ts);");
+			}
 			transaction.commit();
 		} catch (SQLException e) {
 			logger.error("Error in creating dataset table in DB.", e);
@@ -93,20 +96,20 @@ public class TimeseriesDS extends LinkedDS {
 
 	@Override
 	public void migrateDatasetSchema() {
-		try (Transaction transaction = DB.beginTransaction(); Connection connection = transaction.connection();) {
-			DatabaseMetaData dmd = connection.getMetaData();
-			ResultSet res = dmd.getColumns(null, null, dataTableName.toUpperCase(), "DATA");
-			if (res.next() && isTextColumnMigrated(res)) {
-				// schema is ok, do nothing
-			} else {
-				connection.createStatement().execute("ALTER TABLE IF EXISTS " + dataTableName + " " //
-						+ "ALTER COLUMN data TEXT;");
-				logger.info("Dataset table " + dataTableName + " migrated.");
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			if (!tableExists(connection, dataTableName)) {
+				logger.warn("Dataset table " + dataTableName + " does not exist; skipping schema migration.");
+				transaction.commit();
+				return;
 			}
-			connection.createStatement().execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_ts_idx ON "
-					+ dataTableName + " (ts);");
-			connection.createStatement().execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_dev_ts_idx ON "
-					+ dataTableName + " (device_id, ts);");
+			migrateTextColumnIfNeeded(connection, "data");
+			try (java.sql.Statement stmt = connection.createStatement()) {
+				stmt.execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_ts_idx ON "
+						+ dataTableName + " (ts);");
+				stmt.execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_dev_ts_idx ON "
+						+ dataTableName + " (device_id, ts);");
+			}
 			transaction.commit();
 		} catch (SQLException e) {
 			logger.error("Error in migrating dataset table in DB.", e);
@@ -287,23 +290,24 @@ public class TimeseriesDS extends LinkedDS {
 			String tableName = entry.getKey();
 			List<QueuedRecord> tableRecords = entry.getValue();
 
-			try (Transaction transaction = DB.beginTransaction();
-					Connection connection = transaction.connection();
-					PreparedStatement stmt = connection.prepareStatement("INSERT INTO " + tableName
-							+ " (device_id, ts, activity, pp1, pp2, pp3, data ) VALUES (?, ?, ?, ?, ?, ?, ?);");) {
+			try (Transaction transaction = DB.beginTransaction()) {
+				Connection connection = transaction.connection();
+				try (PreparedStatement stmt = connection.prepareStatement("INSERT INTO " + tableName
+						+ " (device_id, ts, activity, pp1, pp2, pp3, data ) VALUES (?, ?, ?, ?, ?, ?, ?);");) {
 
-				for (QueuedRecord record : tableRecords) {
-					stmt.setLong(1, record.deviceId());
-					stmt.setTimestamp(2, new Timestamp(record.ts().getTime()));
-					stmt.setString(3, StringUtils.nss(record.activity(), 255));
-					stmt.setString(4, StringUtils.nss(record.pp1(), 255));
-					stmt.setString(5, StringUtils.nss(record.pp2(), 255));
-					stmt.setString(6, StringUtils.nss(record.pp3(), 255));
-					stmt.setString(7, StringUtils.nss(record.data()));
-					stmt.addBatch();
+					for (QueuedRecord record : tableRecords) {
+						stmt.setLong(1, record.deviceId());
+						stmt.setTimestamp(2, new Timestamp(record.ts().getTime()));
+						stmt.setString(3, StringUtils.nss(record.activity(), 255));
+						stmt.setString(4, StringUtils.nss(record.pp1(), 255));
+						stmt.setString(5, StringUtils.nss(record.pp2(), 255));
+						stmt.setString(6, StringUtils.nss(record.pp3(), 255));
+						stmt.setString(7, StringUtils.nss(record.data()));
+						stmt.addBatch();
+					}
+
+					stmt.executeBatch();
 				}
-
-				stmt.executeBatch();
 				transaction.commit();
 				Dataset.invalidateTableCache(tableName);
 			} catch (Exception e) {
@@ -349,44 +353,46 @@ public class TimeseriesDS extends LinkedDS {
 		}
 
 		// create the actual database for the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection
-						.prepareStatement("SELECT id, device_id, ts, activity, pp1, pp2, pp3, data FROM "
-								+ dataTableName + whereClause + " ORDER BY ts ASC " + limitExpression(limit) + ";");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection
+					.prepareStatement("SELECT id, device_id, ts, activity, pp1, pp2, pp3, data FROM "
+							+ dataTableName + whereClause + " ORDER BY ts ASC " + limitExpression(limit) + ";");
+					ResultSet rs = stmt.executeQuery();) {
 
-			if (!QueueOfferResult.enqueued()
-					.equals(destinationQueue.offer(ByteString.fromString("id,device_id,ts,activity,pp1,pp2,pp3,data\n"))
-							.toCompletableFuture().get())) {
-				return;
-			}
-			StringBuilder chunk = new StringBuilder();
-			int rowCount = 0;
-			while (rs.next()) {
-				chunk.append(rs.getLong(1)).append(",");
-				chunk.append(rs.getLong(2)).append(",");
-				chunk.append(tsExportFormatter.format(rs.getTimestamp(3))).append(",");
-				chunk.append(rs.getString(4)).append(",");
-				chunk.append(rs.getString(5)).append(",");
-				chunk.append(rs.getString(6)).append(",");
-				chunk.append(rs.getString(7)).append(",");
-				chunk.append(rs.getString(8)).append("\n");
-
-				rowCount++;
-				if (rowCount >= 256) {
-					if (!QueueOfferResult.enqueued().equals(
-							destinationQueue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
-						chunk.setLength(0);
-						break;
-					}
-					chunk.setLength(0);
-					rowCount = 0;
+				if (!QueueOfferResult.enqueued()
+						.equals(destinationQueue.offer(ByteString.fromString("id,device_id,ts,activity,pp1,pp2,pp3,data\n"))
+								.toCompletableFuture().get())) {
+					transaction.commit();
+					return;
 				}
-			}
+				StringBuilder chunk = new StringBuilder();
+				int rowCount = 0;
+				while (rs.next()) {
+					chunk.append(rs.getLong(1)).append(",");
+					chunk.append(rs.getLong(2)).append(",");
+					chunk.append(tsExportFormatter.format(rs.getTimestamp(3))).append(",");
+					chunk.append(rs.getString(4)).append(",");
+					chunk.append(rs.getString(5)).append(",");
+					chunk.append(rs.getString(6)).append(",");
+					chunk.append(rs.getString(7)).append(",");
+					chunk.append(rs.getString(8)).append("\n");
 
-			if (chunk.length() > 0) {
-				destinationQueue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+					rowCount++;
+					if (rowCount >= 256) {
+						if (!QueueOfferResult.enqueued().equals(
+								destinationQueue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
+							chunk.setLength(0);
+							break;
+						}
+						chunk.setLength(0);
+						rowCount = 0;
+					}
+				}
+
+				if (chunk.length() > 0) {
+					destinationQueue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				}
 			}
 
 			transaction.commit();
@@ -423,78 +429,80 @@ public class TimeseriesDS extends LinkedDS {
 		final String[] projection = dataset.getConfiguration().getOrDefault(Dataset.DATA_PROJECTION, "").split(",");
 
 		// export the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection
-						.prepareStatement("SELECT id, device_id, ts, activity, pp1, pp2, pp3, data FROM "
-								+ dataTableName + whereClause + " ORDER BY id ASC " + limitExpression(limit) + ";");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection
+					.prepareStatement("SELECT id, device_id, ts, activity, pp1, pp2, pp3, data FROM "
+							+ dataTableName + whereClause + " ORDER BY id ASC " + limitExpression(limit) + ";");
+					ResultSet rs = stmt.executeQuery();) {
 
-			// sourceActor.tell(ByteString.fromString("# dataset export created on " + new Date() + "\n"), null);
-			if (!QueueOfferResult.enqueued()
-					.equals(destinationQueue
-							.offer(ByteString.fromString(
-									"id,device_id,ts,activity,pp1,pp2,pp3," + String.join(",", projection) + "\n"))
-							.toCompletableFuture().get())) {
-				return;
-			}
+				// sourceActor.tell(ByteString.fromString("# dataset export created on " + new Date() + "\n"), null);
+				if (!QueueOfferResult.enqueued()
+						.equals(destinationQueue
+								.offer(ByteString.fromString(
+										"id,device_id,ts,activity,pp1,pp2,pp3," + String.join(",", projection) + "\n"))
+								.toCompletableFuture().get())) {
+					transaction.commit();
+					return;
+				}
 
-			StringBuilder chunk = new StringBuilder();
-			int rowCount = 0;
-			while (rs.next()) {
-				chunk.append(rs.getLong(1)).append(",");
-				chunk.append(rs.getLong(2)).append(",");
-				chunk.append(tsExportFormatter.format(rs.getTimestamp(3))).append(",");
-				chunk.append(cf(rs.getString(4))).append(",");
-				chunk.append(cf(rs.getString(5))).append(",");
-				chunk.append(cf(rs.getString(6))).append(",");
-				chunk.append(cf(rs.getString(7))).append(",");
+				StringBuilder chunk = new StringBuilder();
+				int rowCount = 0;
+				while (rs.next()) {
+					chunk.append(rs.getLong(1)).append(",");
+					chunk.append(rs.getLong(2)).append(",");
+					chunk.append(tsExportFormatter.format(rs.getTimestamp(3))).append(",");
+					chunk.append(cf(rs.getString(4))).append(",");
+					chunk.append(cf(rs.getString(5))).append(",");
+					chunk.append(cf(rs.getString(6))).append(",");
+					chunk.append(cf(rs.getString(7))).append(",");
 
-				// parse data as JSON
-				String data = rs.getString(8);
-				try {
-					JsonNode jn = data != null ? Json.parse(data) : Json.newObject();
-					final JsonNode on = (jn == null || !jn.isObject()) ? Json.newObject() : jn;
+					// parse data as JSON
+					String data = rs.getString(8);
+					try {
+						JsonNode jn = data != null ? Json.parse(data) : Json.newObject();
+						final JsonNode on = (jn == null || !jn.isObject()) ? Json.newObject() : jn;
 
-					// iterate through values
-					String values = Arrays.stream(projection).map(key -> {
-						final JsonNode value = on.get(key);
-						if (value != null) {
-							if (value.isNull()) {
+						// iterate through values
+						String values = Arrays.stream(projection).map(key -> {
+							final JsonNode value = on.get(key);
+							if (value != null) {
+								if (value.isNull()) {
+									return "";
+								}
+								String valueStr = value.isTextual() ? value.asText() : value.toString();
+								return cf(valueStr);
+							} else {
 								return "";
 							}
-							String valueStr = value.isTextual() ? value.asText() : value.toString();
-							return cf(valueStr);
-						} else {
-							return "";
-						}
-					}).collect(Collectors.joining(","));
-					chunk.append(values);
-					chunk.append("\n");
+						}).collect(Collectors.joining(","));
+						chunk.append(values);
+						chunk.append("\n");
 
-				} catch (Exception e) {
-					// log potential parsing exceptions
-					logger.error("Error in parsing Json in dataset record to export.", e);
+					} catch (Exception e) {
+						// log potential parsing exceptions
+						logger.error("Error in parsing Json in dataset record to export.", e);
 
-					// log the problematic line still
-					chunk.append(cf(data));
-					chunk.append("\n");
-				}
-
-				rowCount++;
-				if (rowCount >= 256) {
-					if (!QueueOfferResult.enqueued().equals(
-							destinationQueue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
-						chunk.setLength(0);
-						break;
+						// log the problematic line still
+						chunk.append(cf(data));
+						chunk.append("\n");
 					}
-					chunk.setLength(0);
-					rowCount = 0;
-				}
-			}
 
-			if (chunk.length() > 0) {
-				destinationQueue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+					rowCount++;
+					if (rowCount >= 256) {
+						if (!QueueOfferResult.enqueued().equals(
+								destinationQueue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
+							chunk.setLength(0);
+							break;
+						}
+						chunk.setLength(0);
+						rowCount = 0;
+					}
+				}
+
+				if (chunk.length() > 0) {
+					destinationQueue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				}
 			}
 
 			transaction.commit();
@@ -532,48 +540,49 @@ public class TimeseriesDS extends LinkedDS {
 		}
 
 		// export the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection
-						.prepareStatement("SELECT id, device_id, ts, activity, pp1, pp2, pp3, data FROM "
-								+ dataTableName + whereClause + " ORDER BY id ASC" + limitExpression(limit) + ";");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection
+					.prepareStatement("SELECT id, device_id, ts, activity, pp1, pp2, pp3, data FROM "
+							+ dataTableName + whereClause + " ORDER BY id ASC" + limitExpression(limit) + ";");
+					ResultSet rs = stmt.executeQuery();) {
 
-			boolean firstRow = true;
-			while (rs.next()) {
-				ObjectNode on = Json.newObject();
+				boolean firstRow = true;
+				while (rs.next()) {
+					ObjectNode on = Json.newObject();
 
-				// StringBuffer sb = new StringBuffer();
-				on.put("id", rs.getLong(1));
-				on.put("device_id", rs.getLong(2));
-				on.put("ts", tsExportFormatter.format(rs.getTimestamp(3)));
-				on.put("activity", rs.getString(4));
-				on.put("pp1", rs.getString(5));
-				on.put("pp2", rs.getString(6));
-				on.put("pp3", rs.getString(7));
+					// StringBuffer sb = new StringBuffer();
+					on.put("id", rs.getLong(1));
+					on.put("device_id", rs.getLong(2));
+					on.put("ts", tsExportFormatter.format(rs.getTimestamp(3)));
+					on.put("activity", rs.getString(4));
+					on.put("pp1", rs.getString(5));
+					on.put("pp2", rs.getString(6));
+					on.put("pp3", rs.getString(7));
 
-				// parse data as JSON
-				String data = rs.getString(8);
-				try {
-					JsonNode jn = data != null ? Json.parse(data) : Json.newObject();
-					jn.fields().forEachRemaining(e -> on.set(e.getKey(), e.getValue()));
-				} catch (Exception e) {
-					// add data verbatim
-					on.put("data", data);
+					// parse data as JSON
+					String data = rs.getString(8);
+					try {
+						JsonNode jn = data != null ? Json.parse(data) : Json.newObject();
+						jn.fields().forEachRemaining(e -> on.set(e.getKey(), e.getValue()));
+					} catch (Exception e) {
+						// add data verbatim
+						on.put("data", data);
 
-					// log potential parsing exceptions
-					// note: it's not worth logging these issues, there are just too many ways this goes wrong
-				}
-
-				// write serialized object
-				try {
-					if (firstRow) {
-						fileWriter.append(on.toString());
-						firstRow = false;
-					} else {
-						fileWriter.append("," + on.toString());
+						// log potential parsing exceptions
+						// note: it's not worth logging these issues, there are just too many ways this goes wrong
 					}
-				} catch (Exception e) {
+
+					// write serialized object
+					try {
+						if (firstRow) {
+							fileWriter.append(on.toString());
+							firstRow = false;
+						} else {
+							fileWriter.append("," + on.toString());
+						}
+					} catch (Exception e) {
+					}
 				}
 			}
 			transaction.commit();
@@ -607,38 +616,39 @@ public class TimeseriesDS extends LinkedDS {
 
 		List<ObjectNode> objects = new LinkedList<ObjectNode>();
 		// export the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection
-						.prepareStatement("SELECT id, device_id, ts, activity, pp1, pp2, pp3, data FROM "
-								+ dataTableName + whereClause + " ORDER BY id DESC LIMIT " + limit + ";");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection
+					.prepareStatement("SELECT id, device_id, ts, activity, pp1, pp2, pp3, data FROM "
+							+ dataTableName + whereClause + " ORDER BY id DESC LIMIT " + limit + ";");
+					ResultSet rs = stmt.executeQuery();) {
 
-			while (rs.next()) {
-				// ObjectNode on = result.addObject();
-				ObjectNode on = Json.newObject();
-				objects.add(on);
+				while (rs.next()) {
+					// ObjectNode on = result.addObject();
+					ObjectNode on = Json.newObject();
+					objects.add(on);
 
-				// StringBuffer sb = new StringBuffer();
-				on.put("id", rs.getLong(1));
-				on.put("device_id", rs.getLong(2));
-				on.put("ts", tsExportFormatter.format(rs.getTimestamp(3)));
-				on.put("activity", rs.getString(4));
-				on.put("pp1", rs.getString(5));
-				on.put("pp2", rs.getString(6));
-				on.put("pp3", rs.getString(7));
+					// StringBuffer sb = new StringBuffer();
+					on.put("id", rs.getLong(1));
+					on.put("device_id", rs.getLong(2));
+					on.put("ts", tsExportFormatter.format(rs.getTimestamp(3)));
+					on.put("activity", rs.getString(4));
+					on.put("pp1", rs.getString(5));
+					on.put("pp2", rs.getString(6));
+					on.put("pp3", rs.getString(7));
 
-				// parse data as JSON
-				String data = rs.getString(8);
-				try {
-					JsonNode jn = data != null ? Json.parse(data) : Json.newObject();
-					jn.fields().forEachRemaining(e -> on.set(e.getKey(), e.getValue()));
-				} catch (Exception e) {
-					// add data verbatim
-					on.put("data", data);
+					// parse data as JSON
+					String data = rs.getString(8);
+					try {
+						JsonNode jn = data != null ? Json.parse(data) : Json.newObject();
+						jn.fields().forEachRemaining(e -> on.set(e.getKey(), e.getValue()));
+					} catch (Exception e) {
+						// add data verbatim
+						on.put("data", data);
 
-					// log potential parsing exceptions
-					// note: it's not worth logging these issues, there are just too many ways this goes wrong
+						// log potential parsing exceptions
+						// note: it's not worth logging these issues, there are just too many ways this goes wrong
+					}
 				}
 			}
 			transaction.commit();
@@ -661,40 +671,41 @@ public class TimeseriesDS extends LinkedDS {
 		final ArrayNode result = Json.newArray();
 
 		// export the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection
-						.prepareStatement("SELECT id, device_id, ts, activity, pp1, pp2, pp3, data FROM "
-								+ dataTableName + " WHERE id IN " + "(SELECT MAX(id) FROM " + dataTableName
-								+ " GROUP BY device_id, pp1) ORDER BY ts DESC LIMIT 1000;");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection
+					.prepareStatement("SELECT id, device_id, ts, activity, pp1, pp2, pp3, data FROM "
+							+ dataTableName + " WHERE id IN " + "(SELECT MAX(id) FROM " + dataTableName
+							+ " GROUP BY device_id, pp1) ORDER BY ts DESC LIMIT 1000;");
+					ResultSet rs = stmt.executeQuery();) {
 
-			while (rs.next()) {
-				final ObjectNode item = result.addObject();
+				while (rs.next()) {
+					final ObjectNode item = result.addObject();
 
-				item.put("id", rs.getLong(1));
-				long deviceId = rs.getLong(2);
-				item.put("device_id", deviceId);
-				item.put("ts", tsExportFormatter.format(rs.getTimestamp(3)));
-				item.put("activity", rs.getString(4));
-				item.put("pp1", nss(rs.getString(5), 255));
-				item.put("pp2", nss(rs.getString(6), 255));
-				item.put("pp3", nss(rs.getString(7), 255));
+					item.put("id", rs.getLong(1));
+					long deviceId = rs.getLong(2);
+					item.put("device_id", deviceId);
+					item.put("ts", tsExportFormatter.format(rs.getTimestamp(3)));
+					item.put("activity", rs.getString(4));
+					item.put("pp1", nss(rs.getString(5), 255));
+					item.put("pp2", nss(rs.getString(6), 255));
+					item.put("pp3", nss(rs.getString(7), 255));
 
-				// Set resource_id for the view
-				if (deviceId > 0) {
-					item.put("resource_id", "Device " + deviceId);
-				} else {
-					item.put("resource_id", nss(rs.getString(5), 255));
-				}
+					// Set resource_id for the view
+					if (deviceId > 0) {
+						item.put("resource_id", "Device " + deviceId);
+					} else {
+						item.put("resource_id", nss(rs.getString(5), 255));
+					}
 
-				// parse data as JSON
-				try {
-					JsonNode jn = Json.parse(rs.getString(8));
-					JsonNode on = (jn == null || !jn.isObject()) ? Json.newObject() : jn;
-					item.set("data", on);
-				} catch (Exception e) {
-					// catch parsing exceptions
+					// parse data as JSON
+					try {
+						JsonNode jn = Json.parse(rs.getString(8));
+						JsonNode on = (jn == null || !jn.isObject()) ? Json.newObject() : jn;
+						item.set("data", on);
+					} catch (Exception e) {
+						// catch parsing exceptions
+					}
 				}
 			}
 			transaction.commit();

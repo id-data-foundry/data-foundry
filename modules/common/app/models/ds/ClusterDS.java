@@ -63,36 +63,37 @@ public class ClusterDS {
 				sortingClause = " ORDER BY ts_day ASC;";
 			}
 
-			try (Transaction transaction = DB.beginTransaction();
-					Connection connection = transaction.connection();
-					PreparedStatement stmt = connection.prepareStatement(query + sortingClause);
-					ResultSet rs = stmt.executeQuery();) {
+			try (Transaction transaction = DB.beginTransaction()) {
+				Connection connection = transaction.connection();
+				try (PreparedStatement stmt = connection.prepareStatement(query + sortingClause);
+						ResultSet rs = stmt.executeQuery();) {
 
-				if (!QueueOfferResult.enqueued()
-						.equals(queue.offer(ByteString.fromString("day,events,dataset\n")).toCompletableFuture().get())) {
-					transaction.commit();
-					return;
-				}
-				StringBuilder chunk = new StringBuilder();
-				int rowCount = 0;
-				while (rs.next()) {
-					chunk.append(rs.getTimestamp(1).toString().substring(0, 10)).append(",");
-					chunk.append(rs.getLong(2)).append(",");
-					chunk.append("\"").append(rs.getString(3)).append("\"\n");
-					rowCount++;
-
-					if (rowCount >= 256) {
-						if (!QueueOfferResult.enqueued().equals(
-								queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
-							chunk.setLength(0);
-							break;
-						}
-						chunk.setLength(0);
-						rowCount = 0;
+					if (!QueueOfferResult.enqueued()
+							.equals(queue.offer(ByteString.fromString("day,events,dataset\n")).toCompletableFuture().get())) {
+						transaction.commit();
+						return;
 					}
-				}
-				if (chunk.length() > 0) {
-					queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+					StringBuilder chunk = new StringBuilder();
+					int rowCount = 0;
+					while (rs.next()) {
+						chunk.append(rs.getTimestamp(1).toString().substring(0, 10)).append(",");
+						chunk.append(rs.getLong(2)).append(",");
+						chunk.append("\"").append(rs.getString(3)).append("\"\n");
+						rowCount++;
+
+						if (rowCount >= 256) {
+							if (!QueueOfferResult.enqueued().equals(
+									queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
+								chunk.setLength(0);
+								break;
+							}
+							chunk.setLength(0);
+							rowCount = 0;
+						}
+					}
+					if (chunk.length() > 0) {
+						queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+					}
 				}
 				transaction.commit();
 			} catch (Exception e) {
@@ -118,36 +119,37 @@ public class ClusterDS {
 				sortingClause = " ORDER BY ts_day ASC;";
 			}
 
-			try (Transaction transaction = DB.beginTransaction();
-					Connection connection = transaction.connection();
-					PreparedStatement stmt = connection.prepareStatement(query + sortingClause);
-					ResultSet rs = stmt.executeQuery();) {
+			try (Transaction transaction = DB.beginTransaction()) {
+				Connection connection = transaction.connection();
+				try (PreparedStatement stmt = connection.prepareStatement(query + sortingClause);
+						ResultSet rs = stmt.executeQuery();) {
 
-				if (!QueueOfferResult.enqueued()
-						.equals(queue.offer(ByteString.fromString("day,events,dataset\n")).toCompletableFuture().get())) {
-					transaction.commit();
-					return;
-				}
-				StringBuilder chunk = new StringBuilder();
-				int rowCount = 0;
-				while (rs.next()) {
-					chunk.append(tsShortFormatter.format(rs.getTimestamp(1))).append(",");
-					chunk.append(rs.getLong(2)).append(",");
-					chunk.append("\"").append(rs.getString(3)).append("\"\n");
-					rowCount++;
-
-					if (rowCount >= 256) {
-						if (!QueueOfferResult.enqueued().equals(
-								queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
-							chunk.setLength(0);
-							break;
-						}
-						chunk.setLength(0);
-						rowCount = 0;
+					if (!QueueOfferResult.enqueued()
+							.equals(queue.offer(ByteString.fromString("day,events,dataset\n")).toCompletableFuture().get())) {
+						transaction.commit();
+						return;
 					}
-				}
-				if (chunk.length() > 0) {
-					queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+					StringBuilder chunk = new StringBuilder();
+					int rowCount = 0;
+					while (rs.next()) {
+						chunk.append(tsShortFormatter.format(rs.getTimestamp(1))).append(",");
+						chunk.append(rs.getLong(2)).append(",");
+						chunk.append("\"").append(rs.getString(3)).append("\"\n");
+						rowCount++;
+
+						if (rowCount >= 256) {
+							if (!QueueOfferResult.enqueued().equals(
+									queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
+								chunk.setLength(0);
+								break;
+							}
+							chunk.setLength(0);
+							rowCount = 0;
+						}
+					}
+					if (chunk.length() > 0) {
+						queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+					}
 				}
 				transaction.commit();
 			} catch (Exception e) {
@@ -174,36 +176,37 @@ public class ClusterDS {
 			}).collect(Collectors.joining(" UNION "));
 
 			// use day resolution for timeseries output
-			try (Transaction transaction = DB.beginTransaction();
-					Connection connection = transaction.connection();
-					PreparedStatement stmt = connection.prepareStatement(query + " ORDER BY ts_day ASC;");
-					ResultSet rs = stmt.executeQuery();) {
+			try (Transaction transaction = DB.beginTransaction()) {
+				Connection connection = transaction.connection();
+				try (PreparedStatement stmt = connection.prepareStatement(query + " ORDER BY ts_day ASC;");
+						ResultSet rs = stmt.executeQuery();) {
 
-				if (!QueueOfferResult.enqueued()
-						.equals(queue.offer(ByteString.fromString("day,events,dataset\n")).toCompletableFuture().get())) {
-					transaction.commit();
-					return;
-				}
-				StringBuilder chunk = new StringBuilder();
-				int rowCount = 0;
-				while (rs.next()) {
-					chunk.append(rs.getTimestamp(1).toString().substring(0, 10)).append(",");
-					chunk.append(rs.getLong(2)).append(",");
-					chunk.append("\"").append(rs.getString(3)).append("\"\n");
-					rowCount++;
-
-					if (rowCount >= 256) {
-						if (!QueueOfferResult.enqueued().equals(
-								queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
-							chunk.setLength(0);
-							break;
-						}
-						chunk.setLength(0);
-						rowCount = 0;
+					if (!QueueOfferResult.enqueued()
+							.equals(queue.offer(ByteString.fromString("day,events,dataset\n")).toCompletableFuture().get())) {
+						transaction.commit();
+						return;
 					}
-				}
-				if (chunk.length() > 0) {
-					queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+					StringBuilder chunk = new StringBuilder();
+					int rowCount = 0;
+					while (rs.next()) {
+						chunk.append(rs.getTimestamp(1).toString().substring(0, 10)).append(",");
+						chunk.append(rs.getLong(2)).append(",");
+						chunk.append("\"").append(rs.getString(3)).append("\"\n");
+						rowCount++;
+
+						if (rowCount >= 256) {
+							if (!QueueOfferResult.enqueued().equals(
+									queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
+								chunk.setLength(0);
+								break;
+							}
+							chunk.setLength(0);
+							rowCount = 0;
+						}
+					}
+					if (chunk.length() > 0) {
+						queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+					}
 				}
 				transaction.commit();
 			} catch (InterruptedException | ExecutionException e) {
@@ -223,36 +226,37 @@ public class ClusterDS {
 			}).collect(Collectors.joining(" UNION "));
 
 			// use day resolution for timeseries output
-			try (Transaction transaction = DB.beginTransaction();
-					Connection connection = transaction.connection();
-					PreparedStatement stmt = connection.prepareStatement(query + " ORDER BY ts_day ASC;");
-					ResultSet rs = stmt.executeQuery();) {
+			try (Transaction transaction = DB.beginTransaction()) {
+				Connection connection = transaction.connection();
+				try (PreparedStatement stmt = connection.prepareStatement(query + " ORDER BY ts_day ASC;");
+						ResultSet rs = stmt.executeQuery();) {
 
-				if (!QueueOfferResult.enqueued()
-						.equals(queue.offer(ByteString.fromString("day,events,dataset\n")).toCompletableFuture().get())) {
-					transaction.commit();
-					return;
-				}
-				StringBuilder chunk = new StringBuilder();
-				int rowCount = 0;
-				while (rs.next()) {
-					chunk.append(tsShortFormatter.format(rs.getTimestamp(1))).append(",");
-					chunk.append(rs.getLong(2)).append(",");
-					chunk.append("\"").append(rs.getString(3)).append("\"\n");
-					rowCount++;
-
-					if (rowCount >= 256) {
-						if (!QueueOfferResult.enqueued().equals(
-								queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
-							chunk.setLength(0);
-							break;
-						}
-						chunk.setLength(0);
-						rowCount = 0;
+					if (!QueueOfferResult.enqueued()
+							.equals(queue.offer(ByteString.fromString("day,events,dataset\n")).toCompletableFuture().get())) {
+						transaction.commit();
+						return;
 					}
-				}
-				if (chunk.length() > 0) {
-					queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+					StringBuilder chunk = new StringBuilder();
+					int rowCount = 0;
+					while (rs.next()) {
+						chunk.append(tsShortFormatter.format(rs.getTimestamp(1))).append(",");
+						chunk.append(rs.getLong(2)).append(",");
+						chunk.append("\"").append(rs.getString(3)).append("\"\n");
+						rowCount++;
+
+						if (rowCount >= 256) {
+							if (!QueueOfferResult.enqueued().equals(
+									queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
+								chunk.setLength(0);
+								break;
+							}
+							chunk.setLength(0);
+							rowCount = 0;
+						}
+					}
+					if (chunk.length() > 0) {
+						queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+					}
 				}
 				transaction.commit();
 			} catch (InterruptedException | ExecutionException e) {
@@ -327,36 +331,37 @@ public class ClusterDS {
 				return;
 			}
 
-			try (Transaction transaction = DB.beginTransaction();
-					Connection connection = transaction.connection();
-					PreparedStatement stmt = connection.prepareStatement(query + sortingClause);
-					ResultSet rs = stmt.executeQuery();) {
+			try (Transaction transaction = DB.beginTransaction()) {
+				Connection connection = transaction.connection();
+				try (PreparedStatement stmt = connection.prepareStatement(query + sortingClause);
+						ResultSet rs = stmt.executeQuery();) {
 
-				if (!QueueOfferResult.enqueued()
-						.equals(queue.offer(ByteString.fromString("day,events,dataset\n")).toCompletableFuture().get())) {
-					transaction.commit();
-					return;
-				}
-				StringBuilder chunk = new StringBuilder();
-				int rowCount = 0;
-				while (rs.next()) {
-					chunk.append(rs.getTimestamp(1).toString().substring(0, 10)).append(",");
-					chunk.append(rs.getLong(2)).append(",");
-					chunk.append("\"").append(rs.getString(3)).append("\"\n");
-					rowCount++;
-
-					if (rowCount >= 256) {
-						if (!QueueOfferResult.enqueued().equals(
-								queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
-							chunk.setLength(0);
-							break;
-						}
-						chunk.setLength(0);
-						rowCount = 0;
+					if (!QueueOfferResult.enqueued()
+							.equals(queue.offer(ByteString.fromString("day,events,dataset\n")).toCompletableFuture().get())) {
+						transaction.commit();
+						return;
 					}
-				}
-				if (chunk.length() > 0) {
-					queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+					StringBuilder chunk = new StringBuilder();
+					int rowCount = 0;
+					while (rs.next()) {
+						chunk.append(rs.getTimestamp(1).toString().substring(0, 10)).append(",");
+						chunk.append(rs.getLong(2)).append(",");
+						chunk.append("\"").append(rs.getString(3)).append("\"\n");
+						rowCount++;
+
+						if (rowCount >= 256) {
+							if (!QueueOfferResult.enqueued().equals(
+									queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
+								chunk.setLength(0);
+								break;
+							}
+							chunk.setLength(0);
+							rowCount = 0;
+						}
+					}
+					if (chunk.length() > 0) {
+						queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+					}
 				}
 				transaction.commit();
 			} catch (InterruptedException | ExecutionException e) {
@@ -410,36 +415,37 @@ public class ClusterDS {
 				return;
 			}
 
-			try (Transaction transaction = DB.beginTransaction();
-					Connection connection = transaction.connection();
-					PreparedStatement stmt = connection.prepareStatement(query + sortingClause);
-					ResultSet rs = stmt.executeQuery();) {
+			try (Transaction transaction = DB.beginTransaction()) {
+				Connection connection = transaction.connection();
+				try (PreparedStatement stmt = connection.prepareStatement(query + sortingClause);
+						ResultSet rs = stmt.executeQuery();) {
 
-				if (!QueueOfferResult.enqueued()
-						.equals(queue.offer(ByteString.fromString("day,events,dataset\n")).toCompletableFuture().get())) {
-					transaction.commit();
-					return;
-				}
-				StringBuilder chunk = new StringBuilder();
-				int rowCount = 0;
-				while (rs.next()) {
-					chunk.append(tsShortFormatter.format(rs.getTimestamp(1))).append(",");
-					chunk.append(rs.getLong(2)).append(",");
-					chunk.append("\"").append(rs.getString(3)).append("\"\n");
-					rowCount++;
-
-					if (rowCount >= 256) {
-						if (!QueueOfferResult.enqueued().equals(
-								queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
-							chunk.setLength(0);
-							break;
-						}
-						chunk.setLength(0);
-						rowCount = 0;
+					if (!QueueOfferResult.enqueued()
+							.equals(queue.offer(ByteString.fromString("day,events,dataset\n")).toCompletableFuture().get())) {
+						transaction.commit();
+						return;
 					}
-				}
-				if (chunk.length() > 0) {
-					queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+					StringBuilder chunk = new StringBuilder();
+					int rowCount = 0;
+					while (rs.next()) {
+						chunk.append(tsShortFormatter.format(rs.getTimestamp(1))).append(",");
+						chunk.append(rs.getLong(2)).append(",");
+						chunk.append("\"").append(rs.getString(3)).append("\"\n");
+						rowCount++;
+
+						if (rowCount >= 256) {
+							if (!QueueOfferResult.enqueued().equals(
+									queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
+								chunk.setLength(0);
+								break;
+							}
+							chunk.setLength(0);
+							rowCount = 0;
+						}
+					}
+					if (chunk.length() > 0) {
+						queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+					}
 				}
 				transaction.commit();
 			} catch (InterruptedException | ExecutionException e) {

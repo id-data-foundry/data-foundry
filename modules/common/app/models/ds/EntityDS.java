@@ -52,17 +52,20 @@ public class EntityDS extends LinkedDS {
 	 */
 	@Override
 	public void createInstance() {
-		try (Transaction transaction = DB.beginTransaction(); Connection connection = transaction.connection();) {
-			connection.createStatement().execute("CREATE TABLE IF NOT EXISTS " + dataTableName + " ( " //
-					+ "id bigint auto_increment not null," //
-					+ "resource_id varchar(63)," //
-					+ "token varchar(63)," //
-					+ "ts timestamp," //
-					+ "pp1 varchar(255)," //
-					+ "pp2 varchar(255)," //
-					+ "pp3 varchar(255)," //
-					+ "data TEXT," //
-					+ "PRIMARY KEY (id) );");
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (java.sql.Statement stmt = connection.createStatement()) {
+				stmt.execute("CREATE TABLE IF NOT EXISTS " + dataTableName + " ( " //
+						+ "id bigint auto_increment not null," //
+						+ "resource_id varchar(63)," //
+						+ "token varchar(63)," //
+						+ "ts timestamp," //
+						+ "pp1 varchar(255)," //
+						+ "pp2 varchar(255)," //
+						+ "pp3 varchar(255)," //
+						+ "data TEXT," //
+						+ "PRIMARY KEY (id) );");
+			}
 			transaction.commit();
 		} catch (SQLException e) {
 			logger.error("Error in creating dataset table in DB.", e);
@@ -75,11 +78,19 @@ public class EntityDS extends LinkedDS {
 	@Override
 	public void migrateDatasetSchema() {
 		// add index for the resource id
-		try (Transaction transaction = DB.beginTransaction(); Connection connection = transaction.connection();) {
-			connection.createStatement().execute("CREATE INDEX IF NOT EXISTS ix_" + dataTableName + "_resource_id on "
-					+ dataTableName + " (resource_id);");
-			connection.createStatement().execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_ts_idx on "
-					+ dataTableName + " (ts);");
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			if (!tableExists(connection, dataTableName)) {
+				logger.warn("Dataset table " + dataTableName + " does not exist; skipping schema migration.");
+				transaction.commit();
+				return;
+			}
+			try (java.sql.Statement stmt = connection.createStatement()) {
+				stmt.execute("CREATE INDEX IF NOT EXISTS ix_" + dataTableName + "_resource_id on "
+						+ dataTableName + " (resource_id);");
+				stmt.execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_ts_idx on "
+						+ dataTableName + " (ts);");
+			}
 			transaction.commit();
 		} catch (Exception e) {
 			logger.error("EntityDS add index problem.", e);
@@ -294,20 +305,22 @@ public class EntityDS extends LinkedDS {
 			String pp3, Date ts, ObjectNode jo) {
 
 		// insert record
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement("INSERT INTO " + dataTableName
-						+ " (resource_id, token, ts, pp1, pp2, pp3, data )" + " VALUES (?, ?, ?, ?, ?, ?, ?);");) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			int i;
+			try (PreparedStatement stmt = connection.prepareStatement("INSERT INTO " + dataTableName
+					+ " (resource_id, token, ts, pp1, pp2, pp3, data )" + " VALUES (?, ?, ?, ?, ?, ?, ?);");) {
 
-			stmt.setString(1, nss(resource_id, 63));
-			stmt.setString(2, nss(token.orElse(""), 63));
-			stmt.setTimestamp(3, new Timestamp(ts.getTime()));
-			stmt.setString(4, nss(pp1, 255));
-			stmt.setString(5, nss(pp2, 255));
-			stmt.setString(6, nss(pp3, 255));
-			stmt.setString(7, nss(jo == null ? "" : jo.toString()));
+				stmt.setString(1, nss(resource_id, 63));
+				stmt.setString(2, nss(token.orElse(""), 63));
+				stmt.setTimestamp(3, new Timestamp(ts.getTime()));
+				stmt.setString(4, nss(pp1, 255));
+				stmt.setString(5, nss(pp2, 255));
+				stmt.setString(6, nss(pp3, 255));
+				stmt.setString(7, nss(jo == null ? "" : jo.toString()));
 
-			int i = stmt.executeUpdate();
+				i = stmt.executeUpdate();
+			}
 			logger.trace(i + " records inserted into " + dataTableName);
 
 			transaction.commit();
@@ -329,14 +342,16 @@ public class EntityDS extends LinkedDS {
 		String result = null;
 
 		// insert record
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement(
-						"SELECT token FROM " + dataTableName + " WHERE resource_id = ? ORDER BY ts DESC LIMIT 1;");) {
-			stmt.setString(1, nss(resource_id, 63));
-			ResultSet rs = stmt.executeQuery();
-			if (rs.next()) {
-				result = rs.getString("token");
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement(
+					"SELECT token FROM " + dataTableName + " WHERE resource_id = ? ORDER BY ts DESC LIMIT 1;");) {
+				stmt.setString(1, nss(resource_id, 63));
+				try (ResultSet rs = stmt.executeQuery()) {
+					if (rs.next()) {
+						result = rs.getString("token");
+					}
+				}
 			}
 
 			transaction.commit();
@@ -356,16 +371,18 @@ public class EntityDS extends LinkedDS {
 		String sql = "SELECT data FROM " + dataTableName + " WHERE id = (SELECT max(id) FROM " + dataTableName
 				+ " WHERE resource_id = ?" + (token.isPresent() ? " AND token = ?" : "") + ");";
 
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement(sql);) {
-			stmt.setString(1, nss(resource_id, 63));
-			if (token.isPresent()) {
-				stmt.setString(2, nss(token.get(), 63));
-			}
-			ResultSet rs = stmt.executeQuery();
-			if (rs.next()) {
-				result = rs.getString("data");
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement(sql);) {
+				stmt.setString(1, nss(resource_id, 63));
+				if (token.isPresent()) {
+					stmt.setString(2, nss(token.get(), 63));
+				}
+				try (ResultSet rs = stmt.executeQuery()) {
+					if (rs.next()) {
+						result = rs.getString("data");
+					}
+				}
 			}
 
 			transaction.commit();
@@ -387,19 +404,21 @@ public class EntityDS extends LinkedDS {
 		String sql = "SELECT pp1, pp2, pp3, data FROM " + dataTableName + " WHERE id = (SELECT max(id) FROM "
 				+ dataTableName + " WHERE resource_id = ?" + (token.isPresent() ? " AND token = ?" : "") + ");";
 
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement(sql);) {
-			stmt.setString(1, nss(resource_id, 63));
-			if (token.isPresent()) {
-				stmt.setString(2, nss(token.get(), 63));
-			}
-			ResultSet rs = stmt.executeQuery();
-			if (rs.next()) {
-				jsonData = rs.getString("data");
-				pp1 = nss(rs.getString("pp1"), 255);
-				pp2 = nss(rs.getString("pp2"), 255);
-				pp3 = nss(rs.getString("pp3"), 255);
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement(sql);) {
+				stmt.setString(1, nss(resource_id, 63));
+				if (token.isPresent()) {
+					stmt.setString(2, nss(token.get(), 63));
+				}
+				try (ResultSet rs = stmt.executeQuery()) {
+					if (rs.next()) {
+						jsonData = rs.getString("data");
+						pp1 = nss(rs.getString("pp1"), 255);
+						pp2 = nss(rs.getString("pp2"), 255);
+						pp3 = nss(rs.getString("pp3"), 255);
+					}
+				}
 			}
 
 			transaction.commit();
@@ -433,37 +452,38 @@ public class EntityDS extends LinkedDS {
 		final String[] projection = dataset.getConfiguration().get(Dataset.DATA_PROJECTION).split(",");
 
 		// export the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement(
-						"SELECT id, resource_id, ts, pp1, pp2, pp3, data FROM " + dataTableName + " WHERE id IN "
-								+ "(SELECT MAX(id) FROM " + dataTableName + " GROUP BY resource_id) ORDER BY ts ASC;");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement(
+					"SELECT id, resource_id, ts, pp1, pp2, pp3, data FROM " + dataTableName + " WHERE id IN "
+							+ "(SELECT MAX(id) FROM " + dataTableName + " GROUP BY resource_id) ORDER BY ts ASC;");
+					ResultSet rs = stmt.executeQuery();) {
 
-			while (rs.next()) {
-				final ObjectNode item = result.addObject();
+				while (rs.next()) {
+					final ObjectNode item = result.addObject();
 
-				item.put("id", rs.getLong(1));
-				item.put("resource_id", nss(rs.getString(2), 63));
-				item.put("ts", tsExportFormatter.format(rs.getTimestamp(3)));
-				item.put("pp1", nss(rs.getString(4), 255));
-				item.put("pp2", nss(rs.getString(5), 255));
-				item.put("pp3", nss(rs.getString(6), 255));
+					item.put("id", rs.getLong(1));
+					item.put("resource_id", nss(rs.getString(2), 63));
+					item.put("ts", tsExportFormatter.format(rs.getTimestamp(3)));
+					item.put("pp1", nss(rs.getString(4), 255));
+					item.put("pp2", nss(rs.getString(5), 255));
+					item.put("pp3", nss(rs.getString(6), 255));
 
-				// parse data as JSON
-				try {
-					JsonNode jn = Json.parse(rs.getString("data"));
-					final JsonNode on = (jn == null || !jn.isObject()) ? Json.newObject() : jn;
+					// parse data as JSON
+					try {
+						JsonNode jn = Json.parse(rs.getString("data"));
+						final JsonNode on = (jn == null || !jn.isObject()) ? Json.newObject() : jn;
 
-					// iterate through values
-					Arrays.stream(projection).forEach(key -> {
-						JsonNode value = on.get(key);
-						if (value != null) {
-							item.set(key, value);
-						}
-					});
-				} catch (Exception e) {
-					// catch parsing exceptions
+						// iterate through values
+						Arrays.stream(projection).forEach(key -> {
+							JsonNode value = on.get(key);
+							if (value != null) {
+								item.set(key, value);
+							}
+						});
+					} catch (Exception e) {
+						// catch parsing exceptions
+					}
 				}
 			}
 			transaction.commit();
@@ -485,31 +505,32 @@ public class EntityDS extends LinkedDS {
 		}
 
 		// export the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection
-						.prepareStatement("SELECT id, resource_id, ts, pp1, pp2, pp3, data FROM " + dataTableName
-								+ " WHERE id IN " + "(SELECT MAX(id) FROM " + dataTableName
-								+ " GROUP BY resource_id) ORDER BY ts ASC LIMIT 1000;");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection
+					.prepareStatement("SELECT id, resource_id, ts, pp1, pp2, pp3, data FROM " + dataTableName
+							+ " WHERE id IN " + "(SELECT MAX(id) FROM " + dataTableName
+							+ " GROUP BY resource_id) ORDER BY ts ASC LIMIT 1000;");
+					ResultSet rs = stmt.executeQuery();) {
 
-			while (rs.next()) {
-				final ObjectNode item = result.addObject();
+				while (rs.next()) {
+					final ObjectNode item = result.addObject();
 
-				item.put("id", rs.getLong(1));
-				item.put("resource_id", nss(rs.getString(2), 63));
-				item.put("ts", tsExportFormatter.format(rs.getTimestamp(3)));
-				item.put("pp1", nss(rs.getString(4), 255));
-				item.put("pp2", nss(rs.getString(5), 255));
-				item.put("pp3", nss(rs.getString(6), 255));
+					item.put("id", rs.getLong(1));
+					item.put("resource_id", nss(rs.getString(2), 63));
+					item.put("ts", tsExportFormatter.format(rs.getTimestamp(3)));
+					item.put("pp1", nss(rs.getString(4), 255));
+					item.put("pp2", nss(rs.getString(5), 255));
+					item.put("pp3", nss(rs.getString(6), 255));
 
-				// parse data as JSON
-				try {
-					JsonNode jn = Json.parse(rs.getString("data"));
-					JsonNode on = (jn == null || !jn.isObject()) ? Json.newObject() : jn;
-					item.set("data", on);
-				} catch (Exception e) {
-					// catch parsing exceptions
+					// parse data as JSON
+					try {
+						JsonNode jn = Json.parse(rs.getString("data"));
+						JsonNode on = (jn == null || !jn.isObject()) ? Json.newObject() : jn;
+						item.set("data", on);
+					} catch (Exception e) {
+						// catch parsing exceptions
+					}
 				}
 			}
 			transaction.commit();
@@ -534,41 +555,43 @@ public class EntityDS extends LinkedDS {
 		final String[] projection = dataset.getConfiguration().get(Dataset.DATA_PROJECTION).split(",");
 
 		// faster SQL for just getting the last item
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection
-						.prepareStatement("SELECT id, resource_id, ts, pp1, pp2, pp3, data FROM " + dataTableName
-								+ " WHERE id IN (SELECT max(id) FROM " + dataTableName + " WHERE resource_id LIKE ?"
-								+ (token.isPresent() ? " AND token = ?" : "") + " GROUP BY resource_id);");) {
-			stmt.setString(1, resource_id + "%");
-			if (token.isPresent()) {
-				stmt.setString(2, nss(token.get(), 63));
-			}
-			ResultSet rs = stmt.executeQuery();
-			while (rs.next()) {
-				final ObjectNode item = result.addObject();
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection
+					.prepareStatement("SELECT id, resource_id, ts, pp1, pp2, pp3, data FROM " + dataTableName
+							+ " WHERE id IN (SELECT max(id) FROM " + dataTableName + " WHERE resource_id LIKE ?"
+							+ (token.isPresent() ? " AND token = ?" : "") + " GROUP BY resource_id);");) {
+				stmt.setString(1, resource_id + "%");
+				if (token.isPresent()) {
+					stmt.setString(2, nss(token.get(), 63));
+				}
+				try (ResultSet rs = stmt.executeQuery()) {
+					while (rs.next()) {
+						final ObjectNode item = result.addObject();
 
-				item.put("id", rs.getLong(1));
-				item.put("resource_id", nss(rs.getString(2), 63));
-				item.put("ts", tsExportFormatter.format(rs.getTimestamp(3)));
-				item.put("pp1", nss(rs.getString(4), 255));
-				item.put("pp2", nss(rs.getString(5), 255));
-				item.put("pp3", nss(rs.getString(6), 255));
+						item.put("id", rs.getLong(1));
+						item.put("resource_id", nss(rs.getString(2), 63));
+						item.put("ts", tsExportFormatter.format(rs.getTimestamp(3)));
+						item.put("pp1", nss(rs.getString(4), 255));
+						item.put("pp2", nss(rs.getString(5), 255));
+						item.put("pp3", nss(rs.getString(6), 255));
 
-				// parse data as JSON
-				try {
-					JsonNode jn = Json.parse(rs.getString("data"));
-					final JsonNode on = (jn == null || !jn.isObject()) ? Json.newObject() : jn;
+						// parse data as JSON
+						try {
+							JsonNode jn = Json.parse(rs.getString("data"));
+							final JsonNode on = (jn == null || !jn.isObject()) ? Json.newObject() : jn;
 
-					// iterate through values
-					Arrays.stream(projection).forEach(key -> {
-						JsonNode value = on.get(key);
-						if (value != null) {
-							item.set(key, value);
+							// iterate through values
+							Arrays.stream(projection).forEach(key -> {
+								JsonNode value = on.get(key);
+								if (value != null) {
+									item.set(key, value);
+								}
+							});
+						} catch (Exception e) {
+							// catch parsing exceptions
 						}
-					});
-				} catch (Exception e) {
-					// catch parsing exceptions
+					}
 				}
 			}
 
@@ -588,14 +611,15 @@ public class EntityDS extends LinkedDS {
 		final List<String> result = new LinkedList<String>();
 
 		// export the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement("SELECT id, resource_id FROM " + dataTableName
-						+ " WHERE id IN " + "(SELECT MAX(id) FROM " + dataTableName + " GROUP BY resource_id);");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement("SELECT id, resource_id FROM " + dataTableName
+					+ " WHERE id IN " + "(SELECT MAX(id) FROM " + dataTableName + " GROUP BY resource_id);");
+					ResultSet rs = stmt.executeQuery();) {
 
-			while (rs.next()) {
-				result.add(nss(rs.getString(2), 63));
+				while (rs.next()) {
+					result.add(nss(rs.getString(2), 63));
+				}
 			}
 			transaction.commit();
 		} catch (Exception e) {
@@ -613,15 +637,16 @@ public class EntityDS extends LinkedDS {
 		// delete record
 		String sql = "DELETE FROM " + dataTableName + " WHERE resource_id = ?"
 				+ (token.isPresent() ? " AND token = ?" : "") + ";";
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement(sql);) {
-			stmt.setString(1, nss(resource_id, 63));
-			if (token.isPresent()) {
-				stmt.setString(2, nss(token.get(), 63));
-			}
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement(sql);) {
+				stmt.setString(1, nss(resource_id, 63));
+				if (token.isPresent()) {
+					stmt.setString(2, nss(token.get(), 63));
+				}
 
-			deleteSuccessful = stmt.executeUpdate() > 0;
+				deleteSuccessful = stmt.executeUpdate() > 0;
+			}
 
 			transaction.commit();
 		} catch (Exception e) {
@@ -640,17 +665,18 @@ public class EntityDS extends LinkedDS {
 		String sql = "DELETE FROM " + dataTableName
 				+ " WHERE resource_id = ? AND id < (SELECT MIN(id) FROM (SELECT id FROM " + dataTableName
 				+ " WHERE resource_id = ? ORDER BY id DESC LIMIT 100));";
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement(sql);) {
-			stmt.setString(1, nss(resource_id, 63));
-			stmt.setString(2, nss(resource_id, 63));
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement(sql);) {
+				stmt.setString(1, nss(resource_id, 63));
+				stmt.setString(2, nss(resource_id, 63));
 
-			int updateCount = stmt.executeUpdate();
-			deleteSuccessful = updateCount > 0;
-			if (updateCount > 10) {
-				logger.info("Removed " + updateCount + "obsolete items from Entity dataset: " + dataset.getId() + " ("
-						+ dataset.getProject().getOwner().getName() + ")");
+				int updateCount = stmt.executeUpdate();
+				deleteSuccessful = updateCount > 0;
+				if (updateCount > 10) {
+					logger.info("Removed " + updateCount + "obsolete items from Entity dataset: " + dataset.getId() + " ("
+							+ dataset.getProject().getOwner().getName() + ")");
+				}
 			}
 
 			transaction.commit();
@@ -689,43 +715,44 @@ public class EntityDS extends LinkedDS {
 	public void export(SourceQueueWithComplete<ByteString> queue, Cluster cluster, long start, long end) {
 
 		// create the actual database for the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement(
-						"SELECT id, resource_id, ts, pp1, pp2, pp3, data FROM " + dataTableName
-								+ resourceIdWhereClause(cluster, start, end) + " ORDER BY ts ASC;");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement(
+					"SELECT id, resource_id, ts, pp1, pp2, pp3, data FROM " + dataTableName
+							+ resourceIdWhereClause(cluster, start, end) + " ORDER BY ts ASC;");
+					ResultSet rs = stmt.executeQuery();) {
 
-			if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString("id,resource_id,ts,pp1,pp2,pp3,data\n")).toCompletableFuture().get())) {
-				transaction.commit();
-				return;
-			}
-
-			StringBuilder chunk = new StringBuilder();
-			int rowCount = 0;
-			while (rs.next()) {
-				chunk.append(rs.getLong(1)).append(",");
-				chunk.append(nss(rs.getString(2), 63)).append(",");
-				chunk.append(tsExportFormatter.format(rs.getTimestamp(3))).append(",");
-				chunk.append(nss(rs.getString(4), 255)).append(",");
-				chunk.append(nss(rs.getString(5), 255)).append(",");
-				chunk.append(nss(rs.getString(6), 255)).append(",");
-				chunk.append(nss(rs.getString(7), 10000));
-				chunk.append("\n");
-				rowCount++;
-
-				if (rowCount >= 256) {
-					if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
-						chunk.setLength(0);
-						break;
-					}
-					chunk.setLength(0);
-					rowCount = 0;
+				if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString("id,resource_id,ts,pp1,pp2,pp3,data\n")).toCompletableFuture().get())) {
+					transaction.commit();
+					return;
 				}
-			}
 
-			if (chunk.length() > 0) {
-				queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				StringBuilder chunk = new StringBuilder();
+				int rowCount = 0;
+				while (rs.next()) {
+					chunk.append(rs.getLong(1)).append(",");
+					chunk.append(nss(rs.getString(2), 63)).append(",");
+					chunk.append(tsExportFormatter.format(rs.getTimestamp(3))).append(",");
+					chunk.append(nss(rs.getString(4), 255)).append(",");
+					chunk.append(nss(rs.getString(5), 255)).append(",");
+					chunk.append(nss(rs.getString(6), 255)).append(",");
+					chunk.append(nss(rs.getString(7), 10000));
+					chunk.append("\n");
+					rowCount++;
+
+					if (rowCount >= 256) {
+						if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
+							chunk.setLength(0);
+							break;
+						}
+						chunk.setLength(0);
+						rowCount = 0;
+					}
+				}
+
+				if (chunk.length() > 0) {
+					queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				}
 			}
 
 			transaction.commit();
@@ -743,43 +770,44 @@ public class EntityDS extends LinkedDS {
 	public void exportLog(SourceQueueWithComplete<ByteString> queue, long start, long end) {
 
 		// create the actual database for the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection
-						.prepareStatement("SELECT id, resource_id, ts, pp1, pp2, pp3, data FROM " + dataTableName
-								+ timeFilterWhereClause(start, end) + " ORDER BY id ASC;");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection
+					.prepareStatement("SELECT id, resource_id, ts, pp1, pp2, pp3, data FROM " + dataTableName
+							+ timeFilterWhereClause(start, end) + " ORDER BY id ASC;");
+					ResultSet rs = stmt.executeQuery();) {
 
-			if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString("id,resource_id,ts,pp1,pp2,pp3,data\n")).toCompletableFuture().get())) {
-				transaction.commit();
-				return;
-			}
-
-			StringBuilder chunk = new StringBuilder();
-			int rowCount = 0;
-			while (rs.next()) {
-				chunk.append(rs.getLong(1)).append(",");
-				chunk.append(nss(rs.getString(2), 63)).append(",");
-				chunk.append(tsExportFormatter.format(rs.getTimestamp(3))).append(",");
-				chunk.append(nss(rs.getString(4), 255)).append(",");
-				chunk.append(nss(rs.getString(5), 255)).append(",");
-				chunk.append(nss(rs.getString(6), 255)).append(",");
-				chunk.append(nss(rs.getString(7), 10000));
-				chunk.append("\n");
-				rowCount++;
-
-				if (rowCount >= 256) {
-					if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
-						chunk.setLength(0);
-						break;
-					}
-					chunk.setLength(0);
-					rowCount = 0;
+				if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString("id,resource_id,ts,pp1,pp2,pp3,data\n")).toCompletableFuture().get())) {
+					transaction.commit();
+					return;
 				}
-			}
 
-			if (chunk.length() > 0) {
-				queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				StringBuilder chunk = new StringBuilder();
+				int rowCount = 0;
+				while (rs.next()) {
+					chunk.append(rs.getLong(1)).append(",");
+					chunk.append(nss(rs.getString(2), 63)).append(",");
+					chunk.append(tsExportFormatter.format(rs.getTimestamp(3))).append(",");
+					chunk.append(nss(rs.getString(4), 255)).append(",");
+					chunk.append(nss(rs.getString(5), 255)).append(",");
+					chunk.append(nss(rs.getString(6), 255)).append(",");
+					chunk.append(nss(rs.getString(7), 10000));
+					chunk.append("\n");
+					rowCount++;
+
+					if (rowCount >= 256) {
+						if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
+							chunk.setLength(0);
+							break;
+						}
+						chunk.setLength(0);
+						rowCount = 0;
+					}
+				}
+
+				if (chunk.length() > 0) {
+					queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				}
 			}
 
 			transaction.commit();
@@ -810,64 +838,65 @@ public class EntityDS extends LinkedDS {
 		final String[] projection = dataset.getConfiguration().getOrDefault(Dataset.DATA_PROJECTION, "").split(",");
 
 		// export the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection
-						.prepareStatement("SELECT id, resource_id, ts, pp1, pp2, pp3, data FROM " + dataTableName
-								+ resourceIdWhereClause(cluster, start, end) + " ORDER BY ts ASC;");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection
+					.prepareStatement("SELECT id, resource_id, ts, pp1, pp2, pp3, data FROM " + dataTableName
+							+ resourceIdWhereClause(cluster, start, end) + " ORDER BY ts ASC;");
+					ResultSet rs = stmt.executeQuery();) {
 
-			if (!QueueOfferResult.enqueued().equals(queue.offer(
-					ByteString.fromString("id,resource_id,ts,pp1,pp2,pp3," + String.join(",", projection) + "\n"))
-					.toCompletableFuture().get())) {
-				transaction.commit();
-				return;
-			}
+				if (!QueueOfferResult.enqueued().equals(queue.offer(
+						ByteString.fromString("id,resource_id,ts,pp1,pp2,pp3," + String.join(",", projection) + "\n"))
+						.toCompletableFuture().get())) {
+					transaction.commit();
+					return;
+				}
 
-			StringBuilder chunk = new StringBuilder();
-			int rowCount = 0;
-			while (rs.next()) {
-				chunk.append(rs.getLong(1)).append(",");
-				chunk.append(cf(nss(rs.getString(2), 63))).append(",");
-				chunk.append(tsExportFormatter.format(rs.getTimestamp(3))).append(",");
-				chunk.append(cf(nss(rs.getString(4), 255))).append(",");
-				chunk.append(cf(nss(rs.getString(5), 255))).append(",");
-				chunk.append(cf(nss(rs.getString(6), 255))).append(",");
+				StringBuilder chunk = new StringBuilder();
+				int rowCount = 0;
+				while (rs.next()) {
+					chunk.append(rs.getLong(1)).append(",");
+					chunk.append(cf(nss(rs.getString(2), 63))).append(",");
+					chunk.append(tsExportFormatter.format(rs.getTimestamp(3))).append(",");
+					chunk.append(cf(nss(rs.getString(4), 255))).append(",");
+					chunk.append(cf(nss(rs.getString(5), 255))).append(",");
+					chunk.append(cf(nss(rs.getString(6), 255))).append(",");
 
-				// parse data as JSON
-				String data = rs.getString(7);
-				JsonNode jn = Json.parse(data);
-				final JsonNode on = (jn == null || !jn.isObject()) ? Json.newObject() : jn;
+					// parse data as JSON
+					String data = rs.getString(7);
+					JsonNode jn = Json.parse(data);
+					final JsonNode on = (jn == null || !jn.isObject()) ? Json.newObject() : jn;
 
-				// iterate through values
-				String values = Arrays.stream(projection).map(key -> {
-					JsonNode value = on.get(key);
-					if (value != null) {
-						if (value.isNull()) {
+					// iterate through values
+					String values = Arrays.stream(projection).map(key -> {
+						JsonNode value = on.get(key);
+						if (value != null) {
+							if (value.isNull()) {
+								return "";
+							}
+							return cf(value.isTextual() ? value.asText() : value.toString());
+						} else {
 							return "";
 						}
-						return cf(value.isTextual() ? value.asText() : value.toString());
-					} else {
-						return "";
-					}
-				}).collect(Collectors.joining(","));
-				chunk.append(values);
-				chunk.append("\n");
-				rowCount++;
+					}).collect(Collectors.joining(","));
+					chunk.append(values);
+					chunk.append("\n");
+					rowCount++;
 
-				if (rowCount >= 256) {
-					if (!QueueOfferResult.enqueued().equals(
-							queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
+					if (rowCount >= 256) {
+						if (!QueueOfferResult.enqueued().equals(
+								queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
+							chunk.setLength(0);
+							break;
+						}
 						chunk.setLength(0);
-						break;
+						rowCount = 0;
 					}
-					chunk.setLength(0);
-					rowCount = 0;
 				}
-			}
 
-			if (chunk.length() > 0) {
-				queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				if (chunk.length() > 0) {
+					queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				}
 			}
 			transaction.commit();
 		} catch (Exception e) {
@@ -894,64 +923,65 @@ public class EntityDS extends LinkedDS {
 		final String[] projection = dataset.getConfiguration().get(Dataset.DATA_PROJECTION).split(",");
 
 		// export the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection
-						.prepareStatement("SELECT id, resource_id, ts, pp1, pp2, pp3, data FROM " + dataTableName
-								+ timeFilterWhereClause(start, end) + " ORDER BY id ASC;");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection
+					.prepareStatement("SELECT id, resource_id, ts, pp1, pp2, pp3, data FROM " + dataTableName
+							+ timeFilterWhereClause(start, end) + " ORDER BY id ASC;");
+					ResultSet rs = stmt.executeQuery();) {
 
-			if (!QueueOfferResult.enqueued().equals(queue.offer(
-					ByteString.fromString("id,resource_id,ts,pp1,pp2,pp3," + String.join(",", projection) + "\n"))
-					.toCompletableFuture().get())) {
-				transaction.commit();
-				return;
-			}
+				if (!QueueOfferResult.enqueued().equals(queue.offer(
+						ByteString.fromString("id,resource_id,ts,pp1,pp2,pp3," + String.join(",", projection) + "\n"))
+						.toCompletableFuture().get())) {
+					transaction.commit();
+					return;
+				}
 
-			StringBuilder chunk = new StringBuilder();
-			int rowCount = 0;
-			while (rs.next()) {
-				chunk.append(rs.getLong(1)).append(",");
-				chunk.append(cf(nss(rs.getString(2), 63))).append(",");
-				chunk.append(tsExportFormatter.format(rs.getTimestamp(3))).append(",");
-				chunk.append(cf(nss(rs.getString(4), 255))).append(",");
-				chunk.append(cf(nss(rs.getString(5), 255))).append(",");
-				chunk.append(cf(nss(rs.getString(6), 255))).append(",");
+				StringBuilder chunk = new StringBuilder();
+				int rowCount = 0;
+				while (rs.next()) {
+					chunk.append(rs.getLong(1)).append(",");
+					chunk.append(cf(nss(rs.getString(2), 63))).append(",");
+					chunk.append(tsExportFormatter.format(rs.getTimestamp(3))).append(",");
+					chunk.append(cf(nss(rs.getString(4), 255))).append(",");
+					chunk.append(cf(nss(rs.getString(5), 255))).append(",");
+					chunk.append(cf(nss(rs.getString(6), 255))).append(",");
 
-				// parse data as JSON
-				String data = rs.getString(7);
-				JsonNode jn = Json.parse(data);
-				final JsonNode on = (jn == null || !jn.isObject()) ? Json.newObject() : jn;
+					// parse data as JSON
+					String data = rs.getString(7);
+					JsonNode jn = Json.parse(data);
+					final JsonNode on = (jn == null || !jn.isObject()) ? Json.newObject() : jn;
 
-				// iterate through values
-				String values = Arrays.stream(projection).map(key -> {
-					JsonNode value = on.get(key);
-					if (value != null) {
-						if (value.isNull()) {
+					// iterate through values
+					String values = Arrays.stream(projection).map(key -> {
+						JsonNode value = on.get(key);
+						if (value != null) {
+							if (value.isNull()) {
+								return "";
+							}
+							return cf(value.isTextual() ? value.asText() : value.toString());
+						} else {
 							return "";
 						}
-						return cf(value.isTextual() ? value.asText() : value.toString());
-					} else {
-						return "";
-					}
-				}).collect(Collectors.joining(","));
-				chunk.append(values);
-				chunk.append("\n");
-				rowCount++;
+					}).collect(Collectors.joining(","));
+					chunk.append(values);
+					chunk.append("\n");
+					rowCount++;
 
-				if (rowCount >= 256) {
-					if (!QueueOfferResult.enqueued().equals(
-							queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
+					if (rowCount >= 256) {
+						if (!QueueOfferResult.enqueued().equals(
+								queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
+							chunk.setLength(0);
+							break;
+						}
 						chunk.setLength(0);
-						break;
+						rowCount = 0;
 					}
-					chunk.setLength(0);
-					rowCount = 0;
 				}
-			}
 
-			if (chunk.length() > 0) {
-				queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				if (chunk.length() > 0) {
+					queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				}
 			}
 			transaction.commit();
 		} catch (Exception e) {
@@ -968,39 +998,40 @@ public class EntityDS extends LinkedDS {
 
 		List<ObjectNode> objects = new LinkedList<ObjectNode>();
 		// export the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection
-						.prepareStatement("SELECT id, resource_id, ts, pp1, pp2, pp3, data FROM " + dataTableName
-								+ resourceIdWhereClause(cluster, start, end) + " ORDER BY ts ASC "
-								+ limitExpression(limit) + ";");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection
+					.prepareStatement("SELECT id, resource_id, ts, pp1, pp2, pp3, data FROM " + dataTableName
+							+ resourceIdWhereClause(cluster, start, end) + " ORDER BY ts ASC "
+							+ limitExpression(limit) + ";");
+					ResultSet rs = stmt.executeQuery();) {
 
-			while (rs.next()) {
+				while (rs.next()) {
 
-				// ObjectNode on = result.addObject();
-				ObjectNode on = Json.newObject();
-				objects.add(on);
+					// ObjectNode on = result.addObject();
+					ObjectNode on = Json.newObject();
+					objects.add(on);
 
-				// StringBuffer sb = new StringBuffer();
-				on.put("id", rs.getLong(1));
-				on.put("resource_id", nss(rs.getString(2), 63));
-				on.put("ts", tsExportFormatter.format(rs.getTimestamp(3)));
-				on.put("pp1", nss(rs.getString(4), 255));
-				on.put("pp2", nss(rs.getString(5), 255));
-				on.put("pp3", nss(rs.getString(6), 255));
+					// StringBuffer sb = new StringBuffer();
+					on.put("id", rs.getLong(1));
+					on.put("resource_id", nss(rs.getString(2), 63));
+					on.put("ts", tsExportFormatter.format(rs.getTimestamp(3)));
+					on.put("pp1", nss(rs.getString(4), 255));
+					on.put("pp2", nss(rs.getString(5), 255));
+					on.put("pp3", nss(rs.getString(6), 255));
 
-				// parse data as JSON
-				String data = rs.getString(7);
-				try {
-					JsonNode jn = data != null ? Json.parse(data) : Json.newObject();
-					jn.fields().forEachRemaining(e -> on.set(e.getKey(), e.getValue()));
-				} catch (Exception e) {
-					// add data verbatim
-					on.put("data", data);
+					// parse data as JSON
+					String data = rs.getString(7);
+					try {
+						JsonNode jn = data != null ? Json.parse(data) : Json.newObject();
+						jn.fields().forEachRemaining(e -> on.set(e.getKey(), e.getValue()));
+					} catch (Exception e) {
+						// add data verbatim
+						on.put("data", data);
 
-					// log potential parsing exceptions
-					logger.error("Error in parsing.", e);
+						// log potential parsing exceptions
+						logger.error("Error in parsing.", e);
+					}
 				}
 			}
 			transaction.commit();

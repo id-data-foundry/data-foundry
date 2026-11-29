@@ -46,12 +46,15 @@ public class FormDS extends LinkedDS {
 	 */
 	@Override
 	public void createInstance() {
-		try (Transaction transaction = DB.beginTransaction(); Connection connection = transaction.connection();) {
-			connection.createStatement().execute("CREATE TABLE IF NOT EXISTS " + dataTableName + " ( " //
-					+ "id bigint auto_increment not null," //
-					+ "ts timestamp," //
-					+ "data TEXT," //
-					+ "PRIMARY KEY (id) );");
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (java.sql.Statement stmt = connection.createStatement()) {
+				stmt.execute("CREATE TABLE IF NOT EXISTS " + dataTableName + " ( " //
+						+ "id bigint auto_increment not null," //
+						+ "ts timestamp," //
+						+ "data TEXT," //
+						+ "PRIMARY KEY (id) );");
+			}
 			transaction.commit();
 		} catch (SQLException e) {
 			logger.error("Error in creating dataset table in DB.", e);
@@ -61,20 +64,12 @@ public class FormDS extends LinkedDS {
 
 	@Override
 	public void migrateDatasetSchema() {
-		try (Transaction transaction = DB.beginTransaction(); Connection connection = transaction.connection();) {
-			DatabaseMetaData dmd = connection.getMetaData();
-			ResultSet res = dmd.getColumns(null, null, dataTableName.toUpperCase(), "DATA");
-			if (res.next() && isTextColumnMigrated(res)) {
-				// schema is ok, do nothing
-			} else {
-				connection.createStatement().execute("ALTER TABLE IF EXISTS " + dataTableName + " " //
-						+ "ALTER COLUMN data TEXT;");
-				logger.info("Dataset table " + dataTableName + " migrated.");
-			}
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			migrateTextColumnIfNeeded(connection, "data");
 			transaction.commit();
 		} catch (SQLException e) {
 			logger.error("Error in migrating dataset table in DB.", e);
-
 		}
 	}
 
@@ -86,15 +81,17 @@ public class FormDS extends LinkedDS {
 	public void addRecord(Date ts, String data) {
 
 		// insert record
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection
-						.prepareStatement("INSERT INTO " + dataTableName + " (ts, data )" + " VALUES (?, ?);");) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			int i;
+			try (PreparedStatement stmt = connection
+					.prepareStatement("INSERT INTO " + dataTableName + " (ts, data )" + " VALUES (?, ?);");) {
 
-			stmt.setTimestamp(1, new Timestamp(ts.getTime()));
-			stmt.setString(2, nss(data));
+				stmt.setTimestamp(1, new Timestamp(ts.getTime()));
+				stmt.setString(2, nss(data));
 
-			int i = stmt.executeUpdate();
+				i = stmt.executeUpdate();
+			}
 			transaction.commit();
 
 			// post update on OOCSI and log
@@ -115,39 +112,40 @@ public class FormDS extends LinkedDS {
 	public void export(SourceQueueWithComplete<ByteString> queue, long limit, long start, long end) {
 
 		// create the actual database for the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement("SELECT id, ts, data FROM " + dataTableName
-						+ " ORDER BY id ASC " + limitExpression(limit) + ";");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement("SELECT id, ts, data FROM " + dataTableName
+					+ " ORDER BY id ASC " + limitExpression(limit) + ";");
+					ResultSet rs = stmt.executeQuery();) {
 
-			if (!QueueOfferResult.enqueued()
-					.equals(queue.offer(ByteString.fromString("id,ts,data\n")).toCompletableFuture().get())) {
-				transaction.commit();
-				return;
-			}
-
-			StringBuilder chunk = new StringBuilder();
-			int rowCount = 0;
-			while (rs.next()) {
-				chunk.append(rs.getLong(1)).append(",");
-				chunk.append(tsExportFormatter.format(rs.getTimestamp(2))).append(",");
-				chunk.append(cf(rs.getString(3))).append("\n");
-				rowCount++;
-
-				if (rowCount >= 256) {
-					if (!QueueOfferResult.enqueued().equals(
-							queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
-						chunk.setLength(0);
-						break;
-					}
-					chunk.setLength(0);
-					rowCount = 0;
+				if (!QueueOfferResult.enqueued()
+						.equals(queue.offer(ByteString.fromString("id,ts,data\n")).toCompletableFuture().get())) {
+					transaction.commit();
+					return;
 				}
-			}
 
-			if (chunk.length() > 0) {
-				queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				StringBuilder chunk = new StringBuilder();
+				int rowCount = 0;
+				while (rs.next()) {
+					chunk.append(rs.getLong(1)).append(",");
+					chunk.append(tsExportFormatter.format(rs.getTimestamp(2))).append(",");
+					chunk.append(cf(rs.getString(3))).append("\n");
+					rowCount++;
+
+					if (rowCount >= 256) {
+						if (!QueueOfferResult.enqueued().equals(
+								queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
+							chunk.setLength(0);
+							break;
+						}
+						chunk.setLength(0);
+						rowCount = 0;
+					}
+				}
+
+				if (chunk.length() > 0) {
+					queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				}
 			}
 
 			transaction.commit();
@@ -172,63 +170,65 @@ public class FormDS extends LinkedDS {
 		final String[] projection = projectionStr.split(",");
 
 		// create the actual database for the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement("SELECT id, ts, data FROM " + dataTableName
-						+ timeFilterWhereClause(start, end) + " ORDER BY id ASC " + limitExpression(limit) + ";");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement("SELECT id, ts, data FROM " + dataTableName
+					+ timeFilterWhereClause(start, end) + " ORDER BY id ASC " + limitExpression(limit) + ";");
+					ResultSet rs = stmt.executeQuery();) {
 
-			if (!QueueOfferResult.enqueued()
-					.equals(queue.offer(ByteString.fromString("id,ts," + projectionStr + "\n")).toCompletableFuture().get())) {
-				return;
-			}
-
-			StringBuilder chunk = new StringBuilder();
-			int rowCount = 0;
-			while (rs.next()) {
-				StringBuilder sb = new StringBuilder();
-				sb.append(rs.getLong(1)).append(",");
-				sb.append(tsExportFormatter.format(rs.getTimestamp(2))).append(",");
-
-				// parse data as JSON
-				String data = rs.getString(3);
-				JsonNode jn = Json.parse(data);
-				final JsonNode on = (jn == null || !jn.isObject()) ? Json.newObject() : jn;
-
-				// iterate through values
-				String values = Arrays.stream(projection).map(key -> {
-					JsonNode value = on.get(key);
-					if (value != null) {
-						if (key.contains("choice") || key.contains("text")) {
-							if (value.isNull()) {
-								return "";
-							}
-							return cf(value.isTextual() ? value.asText() : value.toString());
-						} else {
-							return value.asInt() + "";
-						}
-					} else {
-						return "";
-					}
-				}).collect(Collectors.joining(","));
-				sb.append(values);
-				sb.append("\n");
-
-				chunk.append(sb);
-				rowCount++;
-				if (rowCount >= 256) {
-					if (!QueueOfferResult.enqueued()
-							.equals(queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
-						chunk.setLength(0);
-						break;
-					}
-					chunk.setLength(0);
-					rowCount = 0;
+				if (!QueueOfferResult.enqueued()
+						.equals(queue.offer(ByteString.fromString("id,ts," + projectionStr + "\n")).toCompletableFuture().get())) {
+					transaction.commit();
+					return;
 				}
-			}
 
-			if (chunk.length() > 0) {
-				queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				StringBuilder chunk = new StringBuilder();
+				int rowCount = 0;
+				while (rs.next()) {
+					StringBuilder sb = new StringBuilder();
+					sb.append(rs.getLong(1)).append(",");
+					sb.append(tsExportFormatter.format(rs.getTimestamp(2))).append(",");
+
+					// parse data as JSON
+					String data = rs.getString(3);
+					JsonNode jn = Json.parse(data);
+					final JsonNode on = (jn == null || !jn.isObject()) ? Json.newObject() : jn;
+
+					// iterate through values
+					String values = Arrays.stream(projection).map(key -> {
+						JsonNode value = on.get(key);
+						if (value != null) {
+							if (key.contains("choice") || key.contains("text")) {
+								if (value.isNull()) {
+									return "";
+								}
+								return cf(value.isTextual() ? value.asText() : value.toString());
+							} else {
+								return value.asInt() + "";
+							}
+						} else {
+							return "";
+						}
+					}).collect(Collectors.joining(","));
+					sb.append(values);
+					sb.append("\n");
+
+					chunk.append(sb);
+					rowCount++;
+					if (rowCount >= 256) {
+						if (!QueueOfferResult.enqueued().equals(
+								queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
+							chunk.setLength(0);
+							break;
+						}
+						chunk.setLength(0);
+						rowCount = 0;
+					}
+				}
+
+				if (chunk.length() > 0) {
+					queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				}
 			}
 
 			transaction.commit();
@@ -246,32 +246,33 @@ public class FormDS extends LinkedDS {
 
 		List<ObjectNode> objects = new LinkedList<ObjectNode>();
 		// export the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement("SELECT id, ts, data FROM " + dataTableName
-						+ timeFilterWhereClause(start, end) + " ORDER BY id DESC" + limitExpression(limit) + ";");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement("SELECT id, ts, data FROM " + dataTableName
+					+ timeFilterWhereClause(start, end) + " ORDER BY id DESC" + limitExpression(limit) + ";");
+					ResultSet rs = stmt.executeQuery();) {
 
-			while (rs.next()) {
-				// ObjectNode on = result.addObject();
-				ObjectNode on = Json.newObject();
-				objects.add(on);
+				while (rs.next()) {
+					// ObjectNode on = result.addObject();
+					ObjectNode on = Json.newObject();
+					objects.add(on);
 
-				// StringBuffer sb = new StringBuffer();
-				on.put("id", rs.getLong(1));
-				on.put("ts", tsExportFormatter.format(rs.getTimestamp(2)));
+					// StringBuffer sb = new StringBuffer();
+					on.put("id", rs.getLong(1));
+					on.put("ts", tsExportFormatter.format(rs.getTimestamp(2)));
 
-				// parse data as JSON
-				String data = rs.getString(3);
-				try {
-					JsonNode jn = data != null ? Json.parse(data) : Json.newObject();
-					jn.fields().forEachRemaining(e -> on.set(e.getKey(), e.getValue()));
-				} catch (Exception e) {
-					// add data verbatim
-					on.put("data", data);
+					// parse data as JSON
+					String data = rs.getString(3);
+					try {
+						JsonNode jn = data != null ? Json.parse(data) : Json.newObject();
+						jn.fields().forEachRemaining(e -> on.set(e.getKey(), e.getValue()));
+					} catch (Exception e) {
+						// add data verbatim
+						on.put("data", data);
 
-					// log potential parsing exceptions
-					logger.error("Error in parsing.", e);
+						// log potential parsing exceptions
+						logger.error("Error in parsing.", e);
+					}
 				}
 			}
 			transaction.commit();

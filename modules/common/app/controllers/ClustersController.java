@@ -39,6 +39,7 @@ import play.libs.Json;
 import play.mvc.Http.Request;
 import play.mvc.Result;
 import play.mvc.Security.Authenticated;
+import utils.StringUtils;
 import utils.components.OnboardingSupport;
 import utils.export.AssetsHelper;
 import utils.export.MetaDataUtils;
@@ -398,7 +399,7 @@ public class ClustersController extends AbstractAsyncController {
 
 		// create temp file
 		final String today = new SimpleDateFormat("yyyy-MM-dd").format(new Date());
-		final String zipFileName = today + "_" + cluster.getName().replace(" ", "_");
+		final String zipFileName = today + "_" + StringUtils.safeFileName(cluster.getName(), 80, "cluster_" + cluster.getId());
 		TemporaryFile tf = Files.singletonTemporaryFileCreator().create(zipFileName, ".zip");
 		try (FileOutputStream fos = new FileOutputStream(tf.path().toFile());
 				ZipOutputStream zipOut = new ZipOutputStream(fos);) {

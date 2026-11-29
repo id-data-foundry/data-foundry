@@ -46,25 +46,28 @@ public class GoogleFitDS extends LinkedDS {
 	 */
 	@Override
 	public void createInstance() {
-		try (Transaction transaction = DB.beginTransaction(); Connection connection = transaction.connection();) {
-			connection.createStatement().execute("CREATE TABLE IF NOT EXISTS " + dataTableName + " ( " //
-					+ "id bigint auto_increment not null," //
-					+ "wearable_id bigint not null," //
-					+ "user_id varchar(50) not null," //
-					+ "ts timestamp not null," //
-					+ "pp1 varchar(255)," //
-					+ "pp2 varchar(255)," //
-					+ "pp3 varchar(255)," //
-					+ "data_date bigint," //
-					+ "activity int," //
-					+ "calories float," //
-					+ "speed float," //
-					+ "heart_rate float," //
-					+ "step_count int," //
-					+ "distance float," //
-					+ "weight float," //
-					+ "sleep int," //
-					+ "PRIMARY KEY (id) );");
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (java.sql.Statement stmt = connection.createStatement()) {
+				stmt.execute("CREATE TABLE IF NOT EXISTS " + dataTableName + " ( " //
+						+ "id bigint auto_increment not null," //
+						+ "wearable_id bigint not null," //
+						+ "user_id varchar(50) not null," //
+						+ "ts timestamp not null," //
+						+ "pp1 varchar(255)," //
+						+ "pp2 varchar(255)," //
+						+ "pp3 varchar(255)," //
+						+ "data_date bigint," //
+						+ "activity int," //
+						+ "calories float," //
+						+ "speed float," //
+						+ "heart_rate float," //
+						+ "step_count int," //
+						+ "distance float," //
+						+ "weight float," //
+						+ "sleep int," //
+						+ "PRIMARY KEY (id) );");
+			}
 
 			transaction.commit();
 		} catch (SQLException e) {
@@ -78,15 +81,23 @@ public class GoogleFitDS extends LinkedDS {
 	 */
 	@Override
 	public void migrateDatasetSchema() {
-		try (Transaction transaction = DB.beginTransaction(); Connection connection = transaction.connection();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			if (!tableExists(connection, dataTableName)) {
+				logger.warn("Dataset table " + dataTableName + " does not exist; skipping schema migration.");
+				transaction.commit();
+				return;
+			}
 			DatabaseMetaData dmd = connection.getMetaData();
-			ResultSet res = dmd.getColumns(null, null, dataTableName.toUpperCase(), "SLEEP");
-			if (res.next()) {
-				// scheme is ok, do nothing
-			} else {
-				connection.createStatement()
-						.execute("ALTER TABLE " + dataTableName + " ADD COLUMN IF NOT EXISTS sleep int;");
-				logger.info("Applied db table migration for " + dataTableName + ": added column 'SLEEP'.");
+			try (ResultSet res = dmd.getColumns(null, null, dataTableName.toUpperCase(), "SLEEP")) {
+				if (res.next()) {
+					// scheme is ok, do nothing
+				} else {
+					try (java.sql.Statement stmt = connection.createStatement()) {
+						stmt.execute("ALTER TABLE " + dataTableName + " ADD COLUMN IF NOT EXISTS sleep int;");
+					}
+					logger.info("Applied db table migration for " + dataTableName + ": added column 'SLEEP'.");
+				}
 			}
 			transaction.commit();
 		} catch (SQLException e) {
@@ -111,54 +122,55 @@ public class GoogleFitDS extends LinkedDS {
 	public void addRecord(Wearable wearable, String[][] scopeList, long data_ts) {
 
 		// insert record
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement(
-						"INSERT INTO " + dataTableName + " (wearable_id, user_id, ts, pp1, pp2, pp3, data_date,"
-								+ " activity, calories, speed, heart_rate, step_count, distance, weight, sleep)"
-								+ " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);");) {
-			Participant participant = wearable.getClusterParticipant();
-			if (participant != null) {
-				stmt.setString(2, nss(participant.getId() + "", 50));
-				stmt.setString(4,
-						nss(wearable.getPublicParameter1() == null
-								? (participant.getPublicParameter1() == null ? "" : participant.getPublicParameter1())
-								: wearable.getPublicParameter1(), 255));
-				stmt.setString(5,
-						nss(wearable.getPublicParameter2() == null
-								? (participant.getPublicParameter2() == null ? "" : participant.getPublicParameter2())
-								: wearable.getPublicParameter2(), 255));
-				stmt.setString(6,
-						nss(wearable.getPublicParameter3() == null
-								? (participant.getPublicParameter3() == null ? "" : participant.getPublicParameter3())
-								: wearable.getPublicParameter3(), 255));
-			} else {
-				stmt.setString(2, nss(wearable.getUserId(), 50));
-				stmt.setString(4,
-						nss(wearable.getPublicParameter1() == null ? "" : wearable.getPublicParameter1(), 255));
-				stmt.setString(5,
-						nss(wearable.getPublicParameter2() == null ? "" : wearable.getPublicParameter2(), 255));
-				stmt.setString(6,
-						nss(wearable.getPublicParameter3() == null ? "" : wearable.getPublicParameter3(), 255));
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement(
+					"INSERT INTO " + dataTableName + " (wearable_id, user_id, ts, pp1, pp2, pp3, data_date,"
+							+ " activity, calories, speed, heart_rate, step_count, distance, weight, sleep)"
+							+ " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);");) {
+				Participant participant = wearable.getClusterParticipant();
+				if (participant != null) {
+					stmt.setString(2, nss(participant.getId() + "", 50));
+					stmt.setString(4,
+							nss(wearable.getPublicParameter1() == null
+									? (participant.getPublicParameter1() == null ? "" : participant.getPublicParameter1())
+									: wearable.getPublicParameter1(), 255));
+					stmt.setString(5,
+							nss(wearable.getPublicParameter2() == null
+									? (participant.getPublicParameter2() == null ? "" : participant.getPublicParameter2())
+									: wearable.getPublicParameter2(), 255));
+					stmt.setString(6,
+							nss(wearable.getPublicParameter3() == null
+									? (participant.getPublicParameter3() == null ? "" : participant.getPublicParameter3())
+									: wearable.getPublicParameter3(), 255));
+				} else {
+					stmt.setString(2, nss(wearable.getUserId(), 50));
+					stmt.setString(4,
+							nss(wearable.getPublicParameter1() == null ? "" : wearable.getPublicParameter1(), 255));
+					stmt.setString(5,
+							nss(wearable.getPublicParameter2() == null ? "" : wearable.getPublicParameter2(), 255));
+					stmt.setString(6,
+							nss(wearable.getPublicParameter3() == null ? "" : wearable.getPublicParameter3(), 255));
+				}
+
+				stmt.setLong(1, wearable.getId());
+				stmt.setTimestamp(3, new Timestamp(new Date().getTime()));
+				stmt.setString(7, Long.toString(data_ts));
+
+				for (int i = 0; i < scopeList.length; i++) {
+					stmt.setString((i + 8), scopeList[i][1]);
+				}
+
+				// stmt.setString(8, scope.equals("activity") ? jn.toString() : "");
+				// stmt.setString(9, scope.equals("calories") ? jn.toString() : "");
+				// stmt.setString(10, scope.equals("speed") ? jn.toString() : "");
+				// stmt.setString(11, scope.equals("heart_rate") ? jn.toString() : "");
+				// stmt.setString(12, scope.equals("step_count") ? jn.toString() : "");
+				// stmt.setString(13, scope.equals("distance") ? jn.toString() : "");
+				// stmt.setString(14, scope.equals("weight") ? jn.toString() : "");
+				// stmt.setString(15, scope.equals("sleep") ? jn.toString() : "");
+				stmt.executeUpdate();
 			}
-
-			stmt.setLong(1, wearable.getId());
-			stmt.setTimestamp(3, new Timestamp(new Date().getTime()));
-			stmt.setString(7, Long.toString(data_ts));
-
-			for (int i = 0; i < scopeList.length; i++) {
-				stmt.setString((i + 8), scopeList[i][1]);
-			}
-
-			// stmt.setString(8, scope.equals("activity") ? jn.toString() : "");
-			// stmt.setString(9, scope.equals("calories") ? jn.toString() : "");
-			// stmt.setString(10, scope.equals("speed") ? jn.toString() : "");
-			// stmt.setString(11, scope.equals("heart_rate") ? jn.toString() : "");
-			// stmt.setString(12, scope.equals("step_count") ? jn.toString() : "");
-			// stmt.setString(13, scope.equals("distance") ? jn.toString() : "");
-			// stmt.setString(14, scope.equals("weight") ? jn.toString() : "");
-			// stmt.setString(15, scope.equals("sleep") ? jn.toString() : "");
-			stmt.executeUpdate();
 
 			transaction.commit();
 		} catch (Exception e) {
@@ -180,16 +192,17 @@ public class GoogleFitDS extends LinkedDS {
 		int rs = 0;
 
 		// insert record
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement("UPDATE " + dataTableName + " SET "
-						+ "sleep = ?, ts = ? WHERE wearable_id = ? AND data_date = ?;");) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement("UPDATE " + dataTableName + " SET "
+					+ "sleep = ?, ts = ? WHERE wearable_id = ? AND data_date = ?;");) {
 
-			stmt.setString(1, data);
-			stmt.setTimestamp(2, new Timestamp(new Date().getTime()));
-			stmt.setLong(3, wearable.getId());
-			stmt.setLong(4, dataDate);
-			rs = stmt.executeUpdate();
+				stmt.setString(1, data);
+				stmt.setTimestamp(2, new Timestamp(new Date().getTime()));
+				stmt.setLong(3, wearable.getId());
+				stmt.setLong(4, dataDate);
+				rs = stmt.executeUpdate();
+			}
 
 			transaction.commit();
 		} catch (Exception e) {
@@ -219,24 +232,25 @@ public class GoogleFitDS extends LinkedDS {
 		int rs = 0;
 
 		// insert record
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement("UPDATE " + dataTableName + " SET"
-						+ " activity = ?, calories = ?, speed = ?, heart_rate = ?, step_count = ?, distance = ?,"
-						+ " weight = ?, sleep = ?, ts = ? WHERE wearable_id = ? AND data_date = ?;");) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement("UPDATE " + dataTableName + " SET"
+					+ " activity = ?, calories = ?, speed = ?, heart_rate = ?, step_count = ?, distance = ?,"
+					+ " weight = ?, sleep = ?, ts = ? WHERE wearable_id = ? AND data_date = ?;");) {
 
-			for (int i = 0; i < scopeList.length; i++) {
-				if (i == 0 || i == 4 || i == 8) {
-					stmt.setLong((i + 1), DataUtils.parseLong(scopeList[i][1]));
-				} else {
-					stmt.setFloat((i + 1), DataUtils.parseFloat(scopeList[i][1]));
+				for (int i = 0; i < scopeList.length; i++) {
+					if (i == 0 || i == 4 || i == 8) {
+						stmt.setLong((i + 1), DataUtils.parseLong(scopeList[i][1]));
+					} else {
+						stmt.setFloat((i + 1), DataUtils.parseFloat(scopeList[i][1]));
+					}
 				}
-			}
 
-			stmt.setTimestamp(9, new Timestamp(new Date().getTime()));
-			stmt.setLong(10, wearable.getId());
-			stmt.setLong(11, ts);
-			rs = stmt.executeUpdate();
+				stmt.setTimestamp(9, new Timestamp(new Date().getTime()));
+				stmt.setLong(10, wearable.getId());
+				stmt.setLong(11, ts);
+				rs = stmt.executeUpdate();
+			}
 
 			transaction.commit();
 		} catch (Exception e) {
@@ -276,52 +290,53 @@ public class GoogleFitDS extends LinkedDS {
 					+ timeFilterWhereClause(start, end).replace("WHERE", "AND");
 		}
 
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement("SELECT * FROM " + dataTableName
-						+ whereClause + " ORDER BY id ASC " + limitExpression(limit) + ";");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement("SELECT * FROM " + dataTableName
+					+ whereClause + " ORDER BY id ASC " + limitExpression(limit) + ";");
+					ResultSet rs = stmt.executeQuery();) {
 
-			if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString("id,wearable_id,user_id,ts,pp1,pp2,pp3,data_date,activity,calories,speed"
-					+ ",heart_rate,step_count,distance,weight,sleep\n")).toCompletableFuture().get())) {
-				transaction.commit();
-				return;
-			}
-
-			StringBuilder chunk = new StringBuilder();
-			int rowCount = 0;
-			while (rs.next()) {
-				chunk.append(rs.getLong(1)).append(",");
-				chunk.append(rs.getLong(2)).append(",");
-				chunk.append(rs.getLong(3)).append(",");
-				chunk.append(tsExportFormatter.format(rs.getTimestamp(4))).append(",");
-				chunk.append(rs.getString(5)).append(",");
-				chunk.append(rs.getString(6)).append(",");
-				chunk.append(rs.getString(7)).append(",");
-				chunk.append(rs.getLong(8)).append(","); // data_date
-				chunk.append(rs.getInt(9)).append(",");
-				chunk.append(rs.getFloat(10)).append(",");
-				chunk.append(rs.getFloat(11)).append(",");
-				chunk.append(rs.getFloat(12)).append(",");
-				chunk.append(rs.getInt(13)).append(",");
-				chunk.append(rs.getFloat(14)).append(",");
-				chunk.append(rs.getFloat(15)).append(",");
-				chunk.append(rs.getInt(16));
-				chunk.append("\n");
-				rowCount++;
-
-				if (rowCount >= 256) {
-					if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
-						chunk.setLength(0);
-						break;
-					}
-					chunk.setLength(0);
-					rowCount = 0;
+				if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString("id,wearable_id,user_id,ts,pp1,pp2,pp3,data_date,activity,calories,speed"
+						+ ",heart_rate,step_count,distance,weight,sleep\n")).toCompletableFuture().get())) {
+					transaction.commit();
+					return;
 				}
-			}
 
-			if (chunk.length() > 0) {
-				queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				StringBuilder chunk = new StringBuilder();
+				int rowCount = 0;
+				while (rs.next()) {
+					chunk.append(rs.getLong(1)).append(",");
+					chunk.append(rs.getLong(2)).append(",");
+					chunk.append(rs.getLong(3)).append(",");
+					chunk.append(tsExportFormatter.format(rs.getTimestamp(4))).append(",");
+					chunk.append(rs.getString(5)).append(",");
+					chunk.append(rs.getString(6)).append(",");
+					chunk.append(rs.getString(7)).append(",");
+					chunk.append(rs.getLong(8)).append(","); // data_date
+					chunk.append(rs.getInt(9)).append(",");
+					chunk.append(rs.getFloat(10)).append(",");
+					chunk.append(rs.getFloat(11)).append(",");
+					chunk.append(rs.getFloat(12)).append(",");
+					chunk.append(rs.getInt(13)).append(",");
+					chunk.append(rs.getFloat(14)).append(",");
+					chunk.append(rs.getFloat(15)).append(",");
+					chunk.append(rs.getInt(16));
+					chunk.append("\n");
+					rowCount++;
+
+					if (rowCount >= 256) {
+						if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
+							chunk.setLength(0);
+							break;
+						}
+						chunk.setLength(0);
+						rowCount = 0;
+					}
+				}
+
+				if (chunk.length() > 0) {
+					queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				}
 			}
 
 			transaction.commit();
@@ -350,34 +365,35 @@ public class GoogleFitDS extends LinkedDS {
 
 		List<ObjectNode> objects = new LinkedList<ObjectNode>();
 		// export the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement(
-						"SELECT id, wearable_id, ts, activity, calories, speed, heart_rate, step_count, distance, weight, sleep, pp1, pp2, pp3 FROM "
-								+ dataTableName + whereClause + " ORDER BY id DESC" + limitExpression(limit) + ";");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement(
+					"SELECT id, wearable_id, ts, activity, calories, speed, heart_rate, step_count, distance, weight, sleep, pp1, pp2, pp3 FROM "
+							+ dataTableName + whereClause + " ORDER BY id DESC" + limitExpression(limit) + ";");
+					ResultSet rs = stmt.executeQuery();) {
 
-			while (rs.next()) {
+				while (rs.next()) {
 
-				// ObjectNode on = result.addObject();
-				ObjectNode on = Json.newObject();
-				objects.add(on);
+					// ObjectNode on = result.addObject();
+					ObjectNode on = Json.newObject();
+					objects.add(on);
 
-				// StringBuffer sb = new StringBuffer();
-				on.put("id", rs.getLong(1));
-				on.put("wearable_id", rs.getLong(2));
-				on.put("ts", tsExportFormatter.format(rs.getTimestamp(3)));
-				on.put("activity", rs.getString(4));
-				on.put("calories", rs.getFloat(5));
-				on.put("speed", rs.getFloat(6));
-				on.put("heart_rate", rs.getFloat(7));
-				on.put("step_count", rs.getInt(8));
-				on.put("distance", rs.getFloat(9));
-				on.put("weight", rs.getFloat(10));
-				on.put("sleep", rs.getInt(11));
-				on.put("pp1", rs.getString(12));
-				on.put("pp2", rs.getString(13));
-				on.put("pp3", rs.getString(14));
+					// StringBuffer sb = new StringBuffer();
+					on.put("id", rs.getLong(1));
+					on.put("wearable_id", rs.getLong(2));
+					on.put("ts", tsExportFormatter.format(rs.getTimestamp(3)));
+					on.put("activity", rs.getString(4));
+					on.put("calories", rs.getFloat(5));
+					on.put("speed", rs.getFloat(6));
+					on.put("heart_rate", rs.getFloat(7));
+					on.put("step_count", rs.getInt(8));
+					on.put("distance", rs.getFloat(9));
+					on.put("weight", rs.getFloat(10));
+					on.put("sleep", rs.getInt(11));
+					on.put("pp1", rs.getString(12));
+					on.put("pp2", rs.getString(13));
+					on.put("pp3", rs.getString(14));
+				}
 			}
 			transaction.commit();
 		} catch (Exception e) {
@@ -406,16 +422,18 @@ public class GoogleFitDS extends LinkedDS {
 	public boolean hasRecord(Wearable wearable, long dataDate) {
 
 		// insert record
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement(
-						"SELECT id FROM " + dataTableName + " WHERE wearable_id = ? AND data_date = ?;");) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			boolean hasRecord;
+			try (PreparedStatement stmt = connection.prepareStatement(
+					"SELECT id FROM " + dataTableName + " WHERE wearable_id = ? AND data_date = ?;");) {
 
-			stmt.setLong(1, wearable.getId());
-			stmt.setLong(2, dataDate);
-			ResultSet rs = stmt.executeQuery();
-
-			boolean hasRecord = rs.next() ? true : false;
+				stmt.setLong(1, wearable.getId());
+				stmt.setLong(2, dataDate);
+				try (ResultSet rs = stmt.executeQuery()) {
+					hasRecord = rs.next() ? true : false;
+				}
+			}
 			transaction.commit();
 
 			return hasRecord;

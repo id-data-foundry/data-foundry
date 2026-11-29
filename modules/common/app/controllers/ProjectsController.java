@@ -1694,8 +1694,7 @@ public class ProjectsController extends AbstractAsyncController {
 				// return zip file
 				TemporaryFile tf = lifeCycleService.exportProject(Optional.of(request), project, datasetsToExport);
 				String token = UUID.randomUUID().toString();
-				final String today = new SimpleDateFormat("yyyy-MM-dd").format(new Date());
-				final String downloadFileName = today + "_" + project.getName().replaceAll("[\\W_]+", "_") + ".zip";
+				final String downloadFileName = ProjectLifecycleService.buildExportBaseName(project) + ".zip";
 				cache.set("cachedTemporaryFile_" + token, tf.path().toFile().getAbsolutePath(), 1200);
 				cache.set("cachedTemporaryFileName_" + token, downloadFileName, 1200);
 				String downloadUrl = routes.DatasetsController.downloadTemporaryFile(token).url();

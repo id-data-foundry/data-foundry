@@ -163,7 +163,8 @@ public class DatabaseBackupService implements ScheduledService {
 			return;
 		}
 		try {
-			try (Transaction t = DB.beginTransaction(); Connection conn = t.connection();) {
+			try (Transaction t = DB.beginTransaction()) {
+				Connection conn = t.connection();
 				String url = conn.getMetaData().getURL();
 				if (url != null && url.contains(":mem:")) {
 					logger.error("Database is in-memory (" + url + "). Aborting SHUTDOWN COMPACT to prevent destruction of database contents!");
@@ -191,10 +192,12 @@ public class DatabaseBackupService implements ScheduledService {
 		}
 		try {
 			// zip db
-			try (Transaction t = DB.beginTransaction(); Connection conn = t.connection();) {
+			try (Transaction t = DB.beginTransaction()) {
+				Connection conn = t.connection();
 				String dbBackupLocation = "" + dateString + "_db.zip";
-				CallableStatement csbu = conn.prepareCall("BACKUP TO '" + dbBackupLocation + "';");
-				csbu.execute();
+				try (CallableStatement csbu = conn.prepareCall("BACKUP TO '" + dbBackupLocation + "';")) {
+					csbu.execute();
+				}
 				logger.info("Database backup: " + new File(dbBackupLocation).getAbsolutePath());
 				t.commit();
 			} catch (SQLException e) {
@@ -228,7 +231,7 @@ public class DatabaseBackupService implements ScheduledService {
 					// collect stats for project
 					on.put("id", project.getId());
 					on.put("name", project.getName());
-					on.put("owner", project.getOwner().getName());
+					on.put("owner", project.getOwner() != null ? project.getOwner().getName() : "");
 					on.put("active", project.isActive());
 					on.put("participants", project.getParticipants().size());
 					on.put("devices", project.getDevices().size());
@@ -237,10 +240,12 @@ public class DatabaseBackupService implements ScheduledService {
 					// collect stats for project datasets
 					ArrayNode datasets = on.putArray("datasets");
 					datasets.addAll(
-					        project.getDatasets().stream().filter(ds -> !ds.getRefId().isEmpty()).map(ds -> {
-						        LinkedDS lds = datasetConnector.getDatasetDS(ds);
-						        return lds.stats();
-					        }).collect(Collectors.toSet()));
+					        project.getDatasets().stream()
+					                .filter(ds -> ds.getRefId() != null && !ds.getRefId().isEmpty())
+					                .map(ds -> {
+						                LinkedDS lds = datasetConnector.getDatasetDS(ds);
+						                return lds.stats();
+					                }).collect(Collectors.toSet()));
 				});
 
 				// write out stats to a daily file

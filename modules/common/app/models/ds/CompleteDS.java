@@ -101,17 +101,17 @@ public class CompleteDS extends LinkedDS {
 		// ts timestamp
 
 		// create the actual database for the data
-		try (Transaction transaction = DB.beginTransaction(); Connection connection = transaction.connection();) {
-			connection.createStatement()
-					.execute("CREATE TABLE IF NOT EXISTS " + dataTableName + " ( id bigint auto_increment not null,"
-							+ "file_name varchar(255)," + "description varchar(255)," + "dataset_id bigint,"
-							+ "ts timestamp," + "PRIMARY KEY (id) );");
-			connection.createStatement()
-					.execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_fn_idx ON " + dataTableName
-							+ " (file_name);");
-			connection.createStatement()
-					.execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_ts_idx ON " + dataTableName
-							+ " (ts);");
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (java.sql.Statement stmt = connection.createStatement()) {
+				stmt.execute("CREATE TABLE IF NOT EXISTS " + dataTableName + " ( id bigint auto_increment not null,"
+						+ "file_name varchar(255)," + "description varchar(255)," + "dataset_id bigint,"
+						+ "ts timestamp," + "PRIMARY KEY (id) );");
+				stmt.execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_fn_idx ON " + dataTableName
+						+ " (file_name);");
+				stmt.execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_ts_idx ON " + dataTableName
+						+ " (ts);");
+			}
 
 			transaction.commit();
 		} catch (SQLException e) {
@@ -122,13 +122,19 @@ public class CompleteDS extends LinkedDS {
 
 	@Override
 	public void migrateDatasetSchema() {
-		try (Transaction transaction = DB.beginTransaction(); Connection connection = transaction.connection();) {
-			connection.createStatement()
-					.execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_fn_idx ON " + dataTableName
-							+ " (file_name);");
-			connection.createStatement()
-					.execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_ts_idx ON " + dataTableName
-							+ " (ts);");
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			if (!tableExists(connection, dataTableName)) {
+				logger.warn("Dataset table " + dataTableName + " does not exist; skipping schema migration.");
+				transaction.commit();
+				return;
+			}
+			try (java.sql.Statement stmt = connection.createStatement()) {
+				stmt.execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_fn_idx ON " + dataTableName
+						+ " (file_name);");
+				stmt.execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_ts_idx ON " + dataTableName
+						+ " (ts);");
+			}
 			transaction.commit();
 		} catch (Exception e) {
 			// index might already exist or not supported, ignore safely
@@ -143,16 +149,17 @@ public class CompleteDS extends LinkedDS {
 	public void addRecord(String fileName, String description, Date ts) {
 
 		// insert record
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement("INSERT INTO " + dataTableName
-						+ " ( file_name, description, dataset_id, ts )" + " VALUES (?, ?, ?, ?);");) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement("INSERT INTO " + dataTableName
+					+ " ( file_name, description, dataset_id, ts )" + " VALUES (?, ?, ?, ?);");) {
 
-			stmt.setString(1, nss(fileName, 255));
-			stmt.setString(2, nss(description, 255));
-			stmt.setLong(3, dataset.getId());
-			stmt.setTimestamp(4, new Timestamp(ts.getTime()));
-			stmt.executeUpdate();
+				stmt.setString(1, nss(fileName, 255));
+				stmt.setString(2, nss(description, 255));
+				stmt.setLong(3, dataset.getId());
+				stmt.setTimestamp(4, new Timestamp(ts.getTime()));
+				stmt.executeUpdate();
+			}
 			transaction.commit();
 
 			invalidateCache();
@@ -169,14 +176,15 @@ public class CompleteDS extends LinkedDS {
 	public void updateRecord(long fileId, String description) {
 
 		// update record
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection
-						.prepareStatement("UPDATE " + dataTableName + " SET description = ? WHERE id = ?;");) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection
+					.prepareStatement("UPDATE " + dataTableName + " SET description = ? WHERE id = ?;");) {
 
-			stmt.setString(1, nss(description, 255));
-			stmt.setLong(2, fileId);
-			stmt.executeUpdate();
+				stmt.setString(1, nss(description, 255));
+				stmt.setLong(2, fileId);
+				stmt.executeUpdate();
+			}
 
 			transaction.commit();
 
@@ -190,13 +198,14 @@ public class CompleteDS extends LinkedDS {
 	public void deleteRecord(String fileName) {
 
 		// delete record
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection
-						.prepareStatement("DELETE FROM " + dataTableName + " WHERE file_name = ?;");) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection
+					.prepareStatement("DELETE FROM " + dataTableName + " WHERE file_name = ?;");) {
 
-			stmt.setString(1, fileName);
-			stmt.executeUpdate();
+				stmt.setString(1, fileName);
+				stmt.executeUpdate();
+			}
 
 			transaction.commit();
 
@@ -210,13 +219,14 @@ public class CompleteDS extends LinkedDS {
 	public void deleteRecord(Long fileId) {
 
 		// delete record
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection
-						.prepareStatement("DELETE FROM " + dataTableName + " WHERE id = ?;");) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection
+					.prepareStatement("DELETE FROM " + dataTableName + " WHERE id = ?;");) {
 
-			stmt.setLong(1, fileId);
-			stmt.executeUpdate();
+				stmt.setLong(1, fileId);
+				stmt.executeUpdate();
+			}
 
 			transaction.commit();
 
@@ -740,45 +750,46 @@ public class CompleteDS extends LinkedDS {
 	public void export(SourceQueueWithComplete<ByteString> queue, Function<String, String> linkMapper, long limit,
 			long start, long end) {
 		// create the actual database for the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection
-						.prepareStatement("SELECT id, dataset_id, ts, file_name, description FROM "
-								+ maxIdJoinExpression(dataTableName) + timeFilterWhereClause(start, end)
-								+ " ORDER BY id ASC " + limitExpression(limit) + ";");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection
+					.prepareStatement("SELECT id, dataset_id, ts, file_name, description FROM "
+							+ maxIdJoinExpression(dataTableName) + timeFilterWhereClause(start, end)
+							+ " ORDER BY id ASC " + limitExpression(limit) + ";");
+					ResultSet rs = stmt.executeQuery();) {
 
-			// header
-			if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString("id,dataset_id,ts,link,description\n"))
-					.toCompletableFuture().get())) {
-				transaction.commit();
-				return;
-			}
-
-			// data
-			StringBuilder chunk = new StringBuilder();
-			int rowCount = 0;
-			while (rs.next()) {
-				chunk.append(rs.getLong("id")).append(",");
-				chunk.append(cf(rs.getString("dataset_id"))).append(",");
-				chunk.append(tsExportFormatter.format(rs.getTimestamp("ts"))).append(",");
-				chunk.append(cf(linkMapper.apply(nss(rs.getString("file_name"), 1000)))).append(",");
-				chunk.append(cf(rs.getString("description")));
-				chunk.append("\n");
-				rowCount++;
-
-				if (rowCount >= 256) {
-					if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
-						chunk.setLength(0);
-						break;
-					}
-					chunk.setLength(0);
-					rowCount = 0;
+				// header
+				if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString("id,dataset_id,ts,link,description\n"))
+						.toCompletableFuture().get())) {
+					transaction.commit();
+					return;
 				}
-			}
 
-			if (chunk.length() > 0) {
-				queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				// data
+				StringBuilder chunk = new StringBuilder();
+				int rowCount = 0;
+				while (rs.next()) {
+					chunk.append(rs.getLong("id")).append(",");
+					chunk.append(cf(rs.getString("dataset_id"))).append(",");
+					chunk.append(tsExportFormatter.format(rs.getTimestamp("ts"))).append(",");
+					chunk.append(cf(linkMapper.apply(nss(rs.getString("file_name"), 1000)))).append(",");
+					chunk.append(cf(rs.getString("description")));
+					chunk.append("\n");
+					rowCount++;
+
+					if (rowCount >= 256) {
+						if (!QueueOfferResult.enqueued().equals(queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get())) {
+							chunk.setLength(0);
+							break;
+						}
+						chunk.setLength(0);
+						rowCount = 0;
+					}
+				}
+
+				if (chunk.length() > 0) {
+					queue.offer(ByteString.fromString(chunk.toString())).toCompletableFuture().get();
+				}
 			}
 
 			transaction.commit();
@@ -795,24 +806,25 @@ public class CompleteDS extends LinkedDS {
 
 		List<ObjectNode> objects = new LinkedList<ObjectNode>();
 		// export the data
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement(
-						"SELECT id, ts, file_name, description FROM " + maxIdJoinExpression(dataTableName)
-								+ timeFilterWhereClause(start, end) + " ORDER BY id DESC" + limitExpression(limit) + ";");
-				ResultSet rs = stmt.executeQuery();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement(
+					"SELECT id, ts, file_name, description FROM " + maxIdJoinExpression(dataTableName)
+							+ timeFilterWhereClause(start, end) + " ORDER BY id DESC" + limitExpression(limit) + ";");
+					ResultSet rs = stmt.executeQuery();) {
 
-			while (rs.next()) {
+				while (rs.next()) {
 
-				// ObjectNode on = result.addObject();
-				ObjectNode on = Json.newObject();
-				objects.add(on);
+					// ObjectNode on = result.addObject();
+					ObjectNode on = Json.newObject();
+					objects.add(on);
 
-				// StringBuffer sb = new StringBuffer();
-				on.put("id", rs.getLong(1));
-				on.put("ts", tsExportFormatter.format(rs.getTimestamp(2)));
-				on.put("file_name", rs.getString(3));
-				on.put("description", rs.getString(4));
+					// StringBuffer sb = new StringBuffer();
+					on.put("id", rs.getLong(1));
+					on.put("ts", tsExportFormatter.format(rs.getTimestamp(2)));
+					on.put("file_name", rs.getString(3));
+					on.put("description", rs.getString(4));
+				}
 			}
 			transaction.commit();
 		} catch (Exception e) {

@@ -3,9 +3,11 @@ package models.ds;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.sql.Timestamp;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
@@ -85,6 +87,83 @@ public abstract class LinkedDS {
 		String typeName = res.getString(TYPE_NAME);
 		return TEXT.equals(typeName) || TEXT_H2_V2_CLOB.equals(typeName)
 				|| (TEXT_H2_V2_VARCHAR.equals(typeName) && res.getInt(COLUMN_SIZE) > LEGACY_VARCHAR_MAX_SIZE);
+	}
+
+	/**
+	 * check whether a dataset table currently exists in the database
+	 *
+	 * @param connection active JDBC connection
+	 * @param tableName table name (case-insensitive)
+	 * @return true if the table exists
+	 * @throws SQLException
+	 */
+	protected boolean tableExists(Connection connection, String tableName) throws SQLException {
+		if (tableName == null || tableName.isEmpty()) {
+			return false;
+		}
+		DatabaseMetaData dmd = connection.getMetaData();
+		try (ResultSet rs = dmd.getTables(null, null, tableName.toUpperCase(), new String[] { "TABLE" })) {
+			return rs.next();
+		}
+	}
+
+	/**
+	 * migrate a text/data column on {@link #dataTableName} to TEXT if the table exists and the column is not yet
+	 * migrated
+	 *
+	 * @param connection active JDBC connection
+	 * @param columnName column name (case-insensitive)
+	 * @return true if the column was migrated, false if the table is missing or already migrated
+	 * @throws SQLException
+	 */
+	protected boolean migrateTextColumnIfNeeded(Connection connection, String columnName) throws SQLException {
+		if (!tableExists(connection, dataTableName)) {
+			logger.warn("Dataset table " + dataTableName + " does not exist; skipping schema migration.");
+			return false;
+		}
+		DatabaseMetaData dmd = connection.getMetaData();
+		try (ResultSet res = dmd.getColumns(null, null, dataTableName.toUpperCase(), columnName.toUpperCase())) {
+			if (res.next() && isTextColumnMigrated(res)) {
+				return false;
+			}
+		}
+		try (Statement stmt = connection.createStatement()) {
+			stmt.execute("ALTER TABLE " + dataTableName + " ALTER COLUMN " + columnName + " TEXT;");
+		}
+		logger.info("Dataset table " + dataTableName + " migrated.");
+		return true;
+	}
+
+	/**
+	 * create raw-file and main-table indexes for media-style datasets if each respective table exists
+	 *
+	 * @param connection active JDBC connection
+	 * @param rawTableName raw files table name (*_mdrf / *_mvrf / *_esrf)
+	 * @throws SQLException
+	 */
+	protected void ensureMediaStyleIndexes(Connection connection, String rawTableName) throws SQLException {
+		if (!tableExists(connection, rawTableName)) {
+			logger.warn("Dataset table " + rawTableName + " does not exist; skipping schema migration.");
+		} else {
+			try (Statement stmt = connection.createStatement()) {
+				stmt.execute("CREATE INDEX IF NOT EXISTS " + rawTableName + "_pid_ts_idx ON "
+						+ rawTableName + " (participant_id, ts);");
+				stmt.execute("CREATE INDEX IF NOT EXISTS " + rawTableName + "_fn_idx ON "
+						+ rawTableName + " (file_name);");
+				stmt.execute("CREATE INDEX IF NOT EXISTS " + rawTableName + "_ts_idx ON "
+						+ rawTableName + " (ts);");
+			}
+		}
+		if (!tableExists(connection, dataTableName)) {
+			logger.warn("Dataset table " + dataTableName + " does not exist; skipping schema migration.");
+		} else {
+			try (Statement stmt = connection.createStatement()) {
+				stmt.execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_pid_ts_idx ON "
+						+ dataTableName + " (participant_id, ts);");
+				stmt.execute("CREATE INDEX IF NOT EXISTS " + dataTableName + "_ts_idx ON "
+						+ dataTableName + " (ts);");
+			}
+		}
 	}
 
 	/**
@@ -244,27 +323,30 @@ public abstract class LinkedDS {
 		output.append("day,events,\n");
 
 		// export timeseries data
-		try (Transaction transaction = DB.beginTransaction(); Connection connection = transaction.connection();) {
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
 
 			if (dataset.getCreation().toInstant().plus(30, ChronoUnit.DAYS).isBefore(Instant.now())) {
 				// use day resolution for timeseries output
-				PreparedStatement stmt = connection
+				try (PreparedStatement stmt = connection
 						.prepareStatement("SELECT TRUNCATE(ts) AS ts_day, count(*) as events FROM " + dataTableName
 								+ " GROUP BY ts_day ORDER BY ts_day ASC;");
-				ResultSet rs = stmt.executeQuery();
-				while (rs.next()) {
-					output.append(rs.getTimestamp(1).toString().substring(0, 10)).append(",");
-					output.append(rs.getLong(2)).append(",\n");
+						ResultSet rs = stmt.executeQuery();) {
+					while (rs.next()) {
+						output.append(rs.getTimestamp(1).toString().substring(0, 10)).append(",");
+						output.append(rs.getLong(2)).append(",\n");
+					}
 				}
 			} else {
 				// use hour resolution for timeseries output
-				PreparedStatement stmt = connection.prepareStatement(
+				try (PreparedStatement stmt = connection.prepareStatement(
 						"SELECT PARSEDATETIME(FORMATDATETIME(ts, 'yyyy-MM-dd HH'), 'yyyy-MM-dd HH') AS ts_day, count(*) as events FROM "
 								+ dataTableName + " GROUP BY ts_day ORDER BY ts_day ASC LIMIT 200;");
-				ResultSet rs = stmt.executeQuery();
-				while (rs.next()) {
-					output.append(tsExportFormatter.format(rs.getTimestamp(1))).append(",");
-					output.append(rs.getLong(2)).append(",\n");
+						ResultSet rs = stmt.executeQuery();) {
+					while (rs.next()) {
+						output.append(tsExportFormatter.format(rs.getTimestamp(1))).append(",");
+						output.append(rs.getLong(2)).append(",\n");
+					}
 				}
 			}
 
@@ -287,9 +369,11 @@ public abstract class LinkedDS {
 	}
 
 	public void dropTable() {
-		try (Transaction transaction = DB.beginTransaction(); Connection connection = transaction.connection();) {
-			PreparedStatement stmt = connection.prepareStatement("DROP TABLE IF EXISTS " + dataTableName + ";");
-			stmt.execute();
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement("DROP TABLE IF EXISTS " + dataTableName + ";")) {
+				stmt.execute();
+			}
 			transaction.commit();
 		} catch (Exception e) {
 			logger.error("Error in dropping database table.", e);
@@ -315,53 +399,47 @@ public abstract class LinkedDS {
 		long lastWeekItemCount = 0;
 		long thisWeekItemCount = 0;
 		String lastItem = "";
-		if (dataTableName != null && dataset.getRefId() != null) {
-			// all items
-			try (Transaction transaction = DB.beginTransaction();
-					Connection connection = transaction.connection();
-					PreparedStatement stmt = connection
+		if (dataTableName != null && dataset.getRefId() != null && !dataset.getRefId().isEmpty()) {
+			try (Transaction transaction = DB.beginTransaction()) {
+				Connection connection = transaction.connection();
+				if (!tableExists(connection, dataTableName)) {
+					logger.warn("Dataset table " + dataTableName + " does not exist; skipping stats.");
+				} else {
+					// all items
+					try (PreparedStatement stmt = connection
 							.prepareStatement("SELECT count(*) as items FROM " + dataTableName + ";");
-					ResultSet rs = stmt.executeQuery();) {
-
-				if (rs.next()) {
-					totalItemCount = rs.getLong(1);
-				}
-				transaction.commit();
-			} catch (Exception e) {
-				logger.error("Error in retrieving stats.", e);
-				Notifications.call("Exception", e.getLocalizedMessage());
-			}
-
-			// last week items
-			try (Transaction transaction = DB.beginTransaction();
-					Connection connection = transaction.connection();
-					PreparedStatement stmt = connection.prepareStatement(
-							"SELECT count(*) as items FROM " + dataTableName + " WHERE ts >= ? AND ts < ?;");) {
-				stmt.setTimestamp(1, new Timestamp(DateUtils.moveDays(new Date(), -14).getTime()));
-				stmt.setTimestamp(2, new Timestamp(DateUtils.moveDays(new Date(), -7).getTime()));
-				ResultSet rs = stmt.executeQuery();
-				if (rs.next()) {
-					lastWeekItemCount = rs.getLong(1);
-				}
-				transaction.commit();
-			} catch (Exception e) {
-				logger.error("Error in retrieving stats.", e);
-				Notifications.call("Exception", e.getLocalizedMessage());
-			}
-
-			// this week items
-			try (Transaction transaction = DB.beginTransaction();
-					Connection connection = transaction.connection();
-					PreparedStatement stmt = connection.prepareStatement(
-							"SELECT MAX(ts) AS ts, count(*) as items FROM " + dataTableName + " WHERE ts >= ?;");) {
-				stmt.setTimestamp(1, new Timestamp(DateUtils.moveDays(new Date(), -7).getTime()));
-				ResultSet rs = stmt.executeQuery();
-				if (rs.next()) {
-					Timestamp timestamp = rs.getTimestamp(1);
-					if (timestamp != null) {
-						lastItem = tsExportFormatter.format(timestamp);
+							ResultSet rs = stmt.executeQuery();) {
+						if (rs.next()) {
+							totalItemCount = rs.getLong(1);
+						}
 					}
-					thisWeekItemCount = rs.getLong(2);
+
+					// last week items
+					try (PreparedStatement stmt = connection.prepareStatement(
+							"SELECT count(*) as items FROM " + dataTableName + " WHERE ts >= ? AND ts < ?;");) {
+						stmt.setTimestamp(1, new Timestamp(DateUtils.moveDays(new Date(), -14).getTime()));
+						stmt.setTimestamp(2, new Timestamp(DateUtils.moveDays(new Date(), -7).getTime()));
+						try (ResultSet rs = stmt.executeQuery()) {
+							if (rs.next()) {
+								lastWeekItemCount = rs.getLong(1);
+							}
+						}
+					}
+
+					// this week items
+					try (PreparedStatement stmt = connection.prepareStatement(
+							"SELECT MAX(ts) AS ts, count(*) as items FROM " + dataTableName + " WHERE ts >= ?;");) {
+						stmt.setTimestamp(1, new Timestamp(DateUtils.moveDays(new Date(), -7).getTime()));
+						try (ResultSet rs = stmt.executeQuery()) {
+							if (rs.next()) {
+								Timestamp timestamp = rs.getTimestamp(1);
+								if (timestamp != null) {
+									lastItem = tsExportFormatter.format(timestamp);
+								}
+								thisWeekItemCount = rs.getLong(2);
+							}
+						}
+					}
 				}
 				transaction.commit();
 			} catch (Exception e) {
@@ -384,10 +462,11 @@ public abstract class LinkedDS {
 	 * @return
 	 */
 	public void resetDataset() {
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement("TRUNCATE TABLE " + dataTableName + ";");) {
-			stmt.execute();
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement("TRUNCATE TABLE " + dataTableName + ";")) {
+				stmt.execute();
+			}
 			transaction.commit();
 		} catch (SQLException e) {
 			logger.error("Error in resetting dataset table.", e);
@@ -420,12 +499,14 @@ public abstract class LinkedDS {
 			return 0;
 		}
 
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection
-						.prepareStatement("DELETE FROM " + dataTableName + " WHERE " + columnName + " = ?;");) {
-			stmt.setString(1, value);
-			int rows = stmt.executeUpdate();
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			int rows;
+			try (PreparedStatement stmt = connection
+					.prepareStatement("DELETE FROM " + dataTableName + " WHERE " + columnName + " = ?;")) {
+				stmt.setString(1, value);
+				rows = stmt.executeUpdate();
+			}
 			transaction.commit();
 			return rows;
 		} catch (SQLException e) {
@@ -452,11 +533,13 @@ public abstract class LinkedDS {
 			return 0;
 		}
 
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection
-						.prepareStatement("DELETE FROM " + dataTableName + whereClause + ";");) {
-			int rows = stmt.executeUpdate();
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			int rows;
+			try (PreparedStatement stmt = connection
+					.prepareStatement("DELETE FROM " + dataTableName + whereClause + ";")) {
+				rows = stmt.executeUpdate();
+			}
 			transaction.commit();
 			return rows;
 		} catch (SQLException e) {
@@ -534,16 +617,17 @@ public abstract class LinkedDS {
 			return;
 		}
 
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement("SELECT " + resourceColumnName + ", MAX(ts) FROM "
-						+ dataTableName + " GROUP BY " + resourceColumnName + ";");
-				ResultSet rs = stmt.executeQuery();) {
-			while (rs.next()) {
-				Long source_id = rs.getLong(1);
-				if (sourceUpdates.containsKey(source_id)) {
-					long newValue = rs.getTimestamp(2).getTime();
-					sourceUpdates.compute(source_id, (k, v) -> v < newValue ? newValue : v);
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement("SELECT " + resourceColumnName + ", MAX(ts) FROM "
+					+ dataTableName + " GROUP BY " + resourceColumnName + ";");
+					ResultSet rs = stmt.executeQuery();) {
+				while (rs.next()) {
+					Long source_id = rs.getLong(1);
+					if (sourceUpdates.containsKey(source_id)) {
+						long newValue = rs.getTimestamp(2).getTime();
+						sourceUpdates.compute(source_id, (k, v) -> v < newValue ? newValue : v);
+					}
 				}
 			}
 

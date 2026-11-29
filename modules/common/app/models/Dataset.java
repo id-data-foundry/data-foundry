@@ -631,12 +631,13 @@ public class Dataset extends Model {
 	private long internalGetItemCount(String dataTableName) {
 		// count rows in table
 		long result = 0;
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection.prepareStatement("SELECT count(*) FROM " + dataTableName + ";");) {
-			ResultSet rs = stmt.executeQuery();
-			if (rs.next()) {
-				result = rs.getLong(1);
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection.prepareStatement("SELECT count(*) FROM " + dataTableName + ";");
+					ResultSet rs = stmt.executeQuery();) {
+				if (rs.next()) {
+					result = rs.getLong(1);
+				}
 			}
 			transaction.commit();
 		} catch (SQLException e) {
@@ -676,15 +677,17 @@ public class Dataset extends Model {
 	private long internalGetItemQuantity(String dataTableName, Date monday) {
 		// count rows in table for given time span
 		long result = 0;
-		try (Transaction transaction = DB.beginTransaction();
-				Connection connection = transaction.connection();
-				PreparedStatement stmt = connection
-						.prepareStatement("SELECT count(*) FROM " + dataTableName + " WHERE ts >= ? AND ts < ?;");) {
-			stmt.setTimestamp(1, new Timestamp(DateUtils.startOfDay(DateUtils.thisMonday(monday)).getTime()));
-			stmt.setTimestamp(2, new Timestamp(DateUtils.startOfDay(DateUtils.toNextMonday(monday)).getTime()));
-			ResultSet rs = stmt.executeQuery();
-			if (rs.next()) {
-				result = rs.getLong(1);
+		try (Transaction transaction = DB.beginTransaction()) {
+			Connection connection = transaction.connection();
+			try (PreparedStatement stmt = connection
+					.prepareStatement("SELECT count(*) FROM " + dataTableName + " WHERE ts >= ? AND ts < ?;");) {
+				stmt.setTimestamp(1, new Timestamp(DateUtils.startOfDay(DateUtils.thisMonday(monday)).getTime()));
+				stmt.setTimestamp(2, new Timestamp(DateUtils.startOfDay(DateUtils.toNextMonday(monday)).getTime()));
+				try (ResultSet rs = stmt.executeQuery()) {
+					if (rs.next()) {
+						result = rs.getLong(1);
+					}
+				}
 			}
 			transaction.commit();
 		} catch (SQLException e) {

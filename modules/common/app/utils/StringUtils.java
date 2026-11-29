@@ -141,4 +141,26 @@ public class StringUtils {
 		return sanitized;
 	}
 
+	/**
+	 * sanitize and bound a string for safe use as a filesystem/archive name prefix
+	 *
+	 * @param value
+	 * @param maxLength
+	 * @param fallback
+	 * @return
+	 */
+	public static String safeFileName(String value, int maxLength, String fallback) {
+		String sanitized = nss(value).replaceAll("[\\W_]+", "_").replaceAll("^_+|_+$", "");
+		if (sanitized.isEmpty()) {
+			sanitized = nss(fallback);
+		}
+		if (maxLength > 0 && sanitized.length() > maxLength) {
+			sanitized = sanitized.substring(0, maxLength).replaceAll("_+$", "");
+			if (sanitized.isEmpty()) {
+				sanitized = nss(fallback);
+			}
+		}
+		return sanitized;
+	}
+
 }

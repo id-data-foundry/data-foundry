@@ -65,3 +65,4 @@ dist/documentation
 # vendor files
 modules/common/public/vendor/*/src
 modules/common/public/vendor/*/test
+modules/common/tmp/
