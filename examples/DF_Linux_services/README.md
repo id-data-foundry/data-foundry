@@ -18,9 +18,10 @@ curl -fsSL -o /home/data/scripts/database/com.h2database.h2-2.5.252.jar \
 ````
 
 > **Upgrading from H2 1.4.x (`v0.9.40` or earlier):**
-> Keep your old `/home/data/scripts/database/com.h2database.h2-1.4.199.jar` in place alongside `com.h2database.h2-2.5.252.jar`, stop both `foundry.service` and `h2.service`, and run `./tools/migrate_h2.sh /home/data/foundry/data/play /home/data/foundry/data/datafoundry` before starting the updated `h2.service`.
+> Keep your old `/home/data/scripts/database/com.h2database.h2-1.4.199.jar` in place alongside `com.h2database.h2-2.5.252.jar`, stop both `foundry.service` and `h2.service`, ensure ~3–4× the `.mv.db` size in free disk space, and run `./tools/h2-migration/migrate_h2.sh /home/data/foundry/data/play /home/data/foundry/data/datafoundry` (override JVM memory/stack via `JAVA_OPTS` if needed) before starting the updated `h2.service`.
 > In `/home/data/foundry/conf/application.conf`, update the TCP connection URL to:
 > `db.default.url="jdbc:h2:tcp://localhost/datafoundry;MODE=MySQL;NON_KEYWORDS=END"`
+> See `documentation/_Setup/Administrators/DatabaseAdministration.md` and `tools/h2-migration/README.md` for full details.
 
 ### Installing `h2.service`
 

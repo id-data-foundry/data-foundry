@@ -67,7 +67,7 @@ public class DatabaseBackupService implements ScheduledService {
 				logger.error("WARNING: The current H2 2.x database (" + url
 						+ ") is empty, while a legacy database file 'data/play.mv.db' exists on disk!");
 				logger.error("If you are upgrading from H2 1.4.x, stop the server and run:");
-				logger.error("  ./tools/migrate_h2.sh data/play data/datafoundry");
+				logger.error("  ./tools/h2-migration/migrate_h2.sh data/play data/datafoundry");
 				logger.error("to migrate your existing data into 'data/datafoundry.mv.db'.");
 				logger.error("================================================================================");
 			}
