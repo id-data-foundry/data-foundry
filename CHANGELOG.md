@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.0.0-rc1] - 2026-11-29
+### Added
+- **Breaking:** Upgrade H2 database engine from `1.4.199` to `2.5.252`, update default persistent URL to `./data/datafoundry;MODE=MySQL;NON_KEYWORDS=END`, add `DatabaseBackupService.checkUnmigratedLegacyDatabase()` startup safety guard, and update `examples/DF_Linux_services/h2.service` ([cc8bd11](https://github.com/id-data-foundry/data-foundry/commit/cc8bd1112ab5f56038b2a9480b8d20a657016bfa))
+- Add offline H2 `1.4.199` → `2.5.252` migration tool and admin README under `tools/h2-migration/` ([1a2ac55](https://github.com/id-data-foundry/data-foundry/commit/1a2ac55072b74849dfec4f8dd5f16981f1b99494))
+- Add multi-mode local AI Text Analysis tool (`/tools/textanalysis`) with Theme Extraction, Summarization, and Anonymization modes, plus "Analyze Transcript" handoff from Media Transcription ([e0f7f05](https://github.com/id-data-foundry/data-foundry/commit/e0f7f05f95fe4be947c7e0b02b7a51ad84a9c706))
+- Gate AI tools (`/tools`) and transcription handoff buttons by fine-grained STT and LLM availability ([cf213f3](https://github.com/id-data-foundry/data-foundry/commit/cf213f35cd88b6cb561f1056a99b7060f39d59a5))
+- Add "Show all" toggle for homepage web links beyond 9 items ([c302517](https://github.com/id-data-foundry/data-foundry/commit/c302517c77e84a635d856a39c984ccc7c2b79504))
+
+### Changed
+- Align raw SQL queries (`ts_day` alias, `limitExpression`), JDBC `CLOB`/`VARCHAR` column metadata checks (`LinkedDS.isTextColumnMigrated()`), and 41 JUnit test classes with H2 `2.5.252` ([d274697](https://github.com/id-data-foundry/data-foundry/commit/d274697e418a9708d50c05281495881b2f7346f2), [6941d6d](https://github.com/id-data-foundry/data-foundry/commit/6941d6d14eb7450213af327103c38043156a1130))
+- Update documentation submodule pointer with H2 `2.5.252` connection modes, administration guide, and downloadable `migrate_h2.sh` asset ([fd5fc0d](https://github.com/id-data-foundry/data-foundry/commit/fd5fc0d6673bda4a6aa376ae70857d67f7b027d5), [1a2ac55](https://github.com/id-data-foundry/data-foundry/commit/1a2ac55072b74849dfec4f8dd5f16981f1b99494))
+- Bump version to `1.0.0-rc1` in `build.sbt` and `StringUtils.VERSION`
+
+### Fixed
+- Harden `migrate_h2.sh` (`;ACCESS_MODE_DATA=r` read-only export, `-Xss16m` stack sizing, conditional `SYSTEM_LOB_STREAM` DDL patch, `-options from_1x`) and align `DatabaseBackupService` startup guard path ([1a2ac55](https://github.com/id-data-foundry/data-foundry/commit/1a2ac55072b74849dfec4f8dd5f16981f1b99494))
+- Harden nightly maintenance (`ProjectLifecycleService.refresh()`, `freezeProject()`, `DatabaseBackupService.performDatabaseStats()`), bound export filenames (`StringUtils.safeFileName()`), skip missing `DS_*` tables cleanly in `LinkedDS`, and refactor `try (Transaction; Connection)` across 17 source files ([ac9d59f](https://github.com/id-data-foundry/data-foundry/commit/ac9d59f186f2e975ec2df461d331f2ace6419ea1))
+
 ## [v0.9.40] - 2026-11-26
 ### Security
 - Harden participation JS base URL resolution and align dataset web entry points ([80134b4](https://github.com/id-data-foundry/data-foundry/commit/80134b4fddb4018b380d143b2f86f7ff981713f2))
@@ -1762,7 +1779,8 @@ Fixed: Improved text used in HostingTour ([42c6e02](https://gitlab.tue.nl/id-dep
 
 ---
 
-[v0.9.40]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.39...development
+[v1.0.0-rc1]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.40...development
+[v0.9.40]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.39...v0.9.40
 [v0.9.39]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.38...v0.9.39
 [v0.9.38]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.37...v0.9.38
 [v0.9.37]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.36...v0.9.37
