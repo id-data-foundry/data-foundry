@@ -38,9 +38,11 @@ import models.ds.LinkedDS;
 import models.ds.MediaDS;
 import models.ds.MovementDS;
 import models.sr.Cluster;
+import models.sr.Device;
 import models.sr.Participant;
 import models.sr.ParticipationStatus;
 import models.sr.TelegramSession;
+import models.sr.Wearable;
 import models.vm.TimedMedia;
 import play.Logger;
 import play.cache.SyncCacheApi;
@@ -133,10 +135,12 @@ public class ProjectLifecycleService implements ScheduledService {
 				if (p.isOutdated()) {
 					logger.info("Freeze project " + p.getName() + " (" + p.getId() + ").");
 					freezeProject(Optional.empty(), p);
-					// add lab notes entry about project freeze
-					LabNotesEntry.log(Dataset.class, LabNotesEntryType.CREATE, "Exported project archive", p);
-					LabNotesEntry.log(Dataset.class, LabNotesEntryType.DELETE, "Deleted project data (excl. archive)", p);
-					frozenCount++;
+					if (p.isFrozen()) {
+						// add lab notes entry about project freeze
+						LabNotesEntry.log(Dataset.class, LabNotesEntryType.CREATE, "Exported project archive", p);
+						LabNotesEntry.log(Dataset.class, LabNotesEntryType.DELETE, "Deleted project data (excl. archive)", p);
+						frozenCount++;
+					}
 				}
 			} catch (Exception e) {
 				logger.error("Error during project lifecycle check for project " + p.getId(), e);
@@ -365,8 +369,9 @@ public class ProjectLifecycleService implements ScheduledService {
 			// write license
 			String projectCollaborators = project.getCollaborators().stream().map(c -> c.getCollaborator().getName())
 					.collect(Collectors.joining(", "));
-			String projectTeam = (projectCollaborators.isEmpty() ? project.getOwner().getName()
-					: project.getOwner().getName() + ", " + projectCollaborators);
+			String ownerName = project.getOwner() != null ? project.getOwner().getName() : "";
+			String projectTeam = (projectCollaborators.isEmpty() ? ownerName
+					: (ownerName.isEmpty() ? projectCollaborators : ownerName + ", " + projectCollaborators));
 
 			// collect all licenses
 			String projectLicenseKey = project.getLicense();
@@ -408,7 +413,7 @@ public class ProjectLifecycleService implements ScheduledService {
 			});
 			AssetsHelper.zipString(zipOut, zipFileName + "/logbook.csv", logbook.toString());
 
-			// write datasets and dataset files (cluster with non-declined participants; null if project has no participants)
+			// write datasets and dataset files (transient filter cluster with non-declined participants, active devices, and active wearables; null if project has no participants)
 			Cluster cluster = null;
 			List<Participant> activeParticipants = null;
 			if (project.getParticipants() != null && !project.getParticipants().isEmpty()) {
@@ -416,8 +421,22 @@ public class ProjectLifecycleService implements ScheduledService {
 				activeParticipants = new ArrayList<>();
 				for (Participant p : project.getParticipants()) {
 					if (p.getStatus() != ParticipationStatus.DECLINE) {
-						cluster.add(p);
+						cluster.getParticipants().add(p);
 						activeParticipants.add(p);
+					}
+				}
+				if (project.getDevices() != null) {
+					for (Device d : project.getDevices()) {
+						if (isExportableForClusters(d.getClusters())) {
+							cluster.getDevices().add(d);
+						}
+					}
+				}
+				if (project.getWearables() != null) {
+					for (Wearable w : project.getWearables()) {
+						if (isExportableForClusters(w.getClusters())) {
+							cluster.getWearables().add(w);
+						}
 					}
 				}
 			}
@@ -433,10 +452,10 @@ public class ProjectLifecycleService implements ScheduledService {
 
 				final String pathPrefix = zipFileName + "/" + dsIndex + "_" + ds.getSlug();
 
-				// write dataset data both in JSON and CSV
+				// write dataset data both in JSON and CSV (copy filter cluster so DatasetUtils.fillClusterSlots cannot mutate it across iterations)
 				TemporaryFile tempFileJSON = Files.singletonTemporaryFileCreator().create("data", "json");
 				try (FileWriter fw = new FileWriter(tempFileJSON.path().toFile());) {
-					datasetConnector.getDatasetDS(ds).exportProjectedToFile(fw, cluster, -1l, -1l, -1l);
+					datasetConnector.getDatasetDS(ds).exportProjectedToFile(fw, copyFilterCluster(cluster), -1l, -1l, -1l);
 				} catch (Exception e) {
 					logger.error("Error exporting dataset " + ds.getName() + " to JSON during project export", e);
 				}
@@ -445,7 +464,7 @@ public class ProjectLifecycleService implements ScheduledService {
 
 				TemporaryFile tempFileCSV = Files.singletonTemporaryFileCreator().create("data", "csv");
 				try (FileWriter fw = new FileWriter(tempFileCSV.path().toFile());) {
-					datasetConnector.getDatasetDS(ds).exportToFile(fw, cluster, -1l, -1l, -1l);
+					datasetConnector.getDatasetDS(ds).exportToFile(fw, copyFilterCluster(cluster), -1l, -1l, -1l);
 				} catch (Exception e) {
 					logger.error("Error exporting dataset " + ds.getName() + " to CSV during project export", e);
 				}
@@ -613,6 +632,36 @@ public class ProjectLifecycleService implements ScheduledService {
 
 		notificationService.sendMail(project.getOwner().getEmail(), textBody, htmlBody, projectViewLink,
 				"[ID Data Foundry] Notification", "Project page link: " + projectViewLink);
+	}
+
+	private static boolean isExportableForClusters(List<Cluster> clusters) {
+		if (clusters == null || clusters.isEmpty()) {
+			return true;
+		}
+		boolean hasAnyParticipant = false;
+		for (Cluster c : clusters) {
+			if (c.getParticipants() != null && !c.getParticipants().isEmpty()) {
+				hasAnyParticipant = true;
+				for (Participant p : c.getParticipants()) {
+					if (p.getStatus() != ParticipationStatus.DECLINE) {
+						return true;
+					}
+				}
+			}
+		}
+		return !hasAnyParticipant;
+	}
+
+	private static Cluster copyFilterCluster(Cluster source) {
+		if (source == null) {
+			return null;
+		}
+		Cluster copy = new Cluster(source.getName());
+		copy.setId(source.getId());
+		copy.getParticipants().addAll(source.getParticipants());
+		copy.getDevices().addAll(source.getDevices());
+		copy.getWearables().addAll(source.getWearables());
+		return copy;
 	}
 
 	private String getProjectViewLink(Project project) {

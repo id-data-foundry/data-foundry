@@ -6,11 +6,14 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -30,11 +33,22 @@ import org.pac4j.play.PlayWebContext;
 import datasets.DatasetConnector;
 import models.Dataset;
 import models.DatasetType;
+import models.LabNotesEntry;
 import models.Person;
 import models.Project;
+import models.ds.DiaryDS;
+import models.ds.EntityDS;
+import models.ds.FitbitDS;
+import models.ds.TimeseriesDS;
+import models.sr.Cluster;
+import models.sr.Device;
+import models.sr.Participant;
+import models.sr.ParticipationStatus;
+import models.sr.Wearable;
 import play.Application;
 import play.cache.SyncCacheApi;
 import play.inject.guice.GuiceApplicationBuilder;
+import play.libs.Json;
 import play.mvc.Http;
 import play.mvc.Result;
 import play.test.Helpers;
@@ -242,5 +256,189 @@ public class ProjectExportTest extends WithApplication {
 		lifecycleService.refresh();
 		project.refresh();
 		assertTrue("Outdated project with long HTML name should be frozen", project.isFrozen());
+	}
+
+	@Test
+	public void testExportAndFreezeProjectWithActiveAndDeclinedParticipants() throws Exception {
+		Person owner = createPerson("lifecycle_" + UUID.randomUUID().toString().substring(0, 8) + "@example.com");
+		Project project = Project.create("Lifecycle Participants Project", owner, "Intro", false, false);
+		project.setStart(DateUtils.moveMonths(new Date(), -30));
+		project.setEnd(DateUtils.moveMonths(new Date(), -25));
+		project.save();
+
+		Participant activeParticipant = Participant.createInstance("Active", "User",
+				"active_" + UUID.randomUUID().toString().substring(0, 8) + "@example.com", project);
+		activeParticipant.setStatus(ParticipationStatus.ACCEPT);
+		activeParticipant.save();
+		project.getParticipants().add(activeParticipant);
+
+		Participant declinedParticipant = Participant.createInstance("Declined", "User",
+				"declined_" + UUID.randomUUID().toString().substring(0, 8) + "@example.com", project);
+		declinedParticipant.setStatus(ParticipationStatus.DECLINE);
+		declinedParticipant.save();
+		project.getParticipants().add(declinedParticipant);
+
+		Device activeDevice = new Device();
+		activeDevice.setName("ActiveDevice");
+		activeDevice.setProject(project);
+		activeDevice.create();
+		activeDevice.save();
+		project.getDevices().add(activeDevice);
+
+		Device declinedDevice = new Device();
+		declinedDevice.setName("DeclinedDevice");
+		declinedDevice.setProject(project);
+		declinedDevice.create();
+		declinedDevice.save();
+		project.getDevices().add(declinedDevice);
+
+		Wearable activeWearable = new Wearable();
+		activeWearable.setName("ActiveFitbit");
+		activeWearable.setBrand(Wearable.FITBIT);
+		activeWearable.setUserId("1001");
+		activeWearable.setProject(project);
+		activeWearable.create();
+		activeWearable.save();
+		project.getWearables().add(activeWearable);
+
+		Wearable declinedWearable = new Wearable();
+		declinedWearable.setName("DeclinedFitbit");
+		declinedWearable.setBrand(Wearable.FITBIT);
+		declinedWearable.setUserId("1002");
+		declinedWearable.setProject(project);
+		declinedWearable.create();
+		declinedWearable.save();
+		project.getWearables().add(declinedWearable);
+
+		Cluster declinedCluster = new Cluster("DeclinedCluster");
+		declinedCluster.create();
+		declinedCluster.setProject(project);
+		declinedCluster.getParticipants().add(declinedParticipant);
+		declinedCluster.getDevices().add(declinedDevice);
+		declinedCluster.getWearables().add(declinedWearable);
+		declinedCluster.save();
+		project.getClusters().add(declinedCluster);
+
+		Date pastStart = DateUtils.moveMonths(new Date(), -30);
+		Date pastEnd = DateUtils.moveMonths(new Date(), -25);
+
+		Dataset diaryDs = datasetConnector.create("Diary DS", DatasetType.DIARY, project, "Diary", "", "", "MIT");
+		diaryDs.setStart(pastStart);
+		diaryDs.setEnd(pastEnd);
+		diaryDs.save();
+		project.getDatasets().add(diaryDs);
+
+		Dataset tsDs = datasetConnector.create("Timeseries DS", DatasetType.IOT, project, "TS", "", "", "MIT");
+		tsDs.setStart(pastStart);
+		tsDs.setEnd(pastEnd);
+		tsDs.save();
+		project.getDatasets().add(tsDs);
+
+		Dataset fitbitDs = datasetConnector.create("Fitbit DS", DatasetType.FITBIT, project, "Fitbit", "", "", "MIT");
+		fitbitDs.setStart(pastStart);
+		fitbitDs.setEnd(pastEnd);
+		fitbitDs.save();
+		project.getDatasets().add(fitbitDs);
+
+		Dataset entityDs = datasetConnector.create("Entity DS", DatasetType.ENTITY, project, "Entity", "", "", "MIT");
+		entityDs.setStart(pastStart);
+		entityDs.setEnd(pastEnd);
+		entityDs.save();
+		project.getDatasets().add(entityDs);
+
+		project.setStart(pastStart);
+		project.setEnd(pastEnd);
+		project.update();
+
+		DiaryDS dds = datasetConnector.getTypedDatasetDS(diaryDs);
+		dds.addRecord(activeParticipant, new Date(), "ActiveDiaryTitle", "active diary text");
+		dds.addRecord(declinedParticipant, new Date(), "DeclinedDiaryTitle", "declined diary text");
+
+		TimeseriesDS tds = datasetConnector.getTypedDatasetDS(tsDs);
+		tds.internalAddRecord(activeDevice, new Date(), "reading", "{\"marker\":\"active_ts\"}");
+		tds.internalAddRecord(declinedDevice, new Date(), "reading", "{\"marker\":\"declined_ts\"}");
+		TimeseriesDS.flushQueue();
+
+		FitbitDS fds = datasetConnector.getTypedDatasetDS(fitbitDs);
+		fds.addRecord(activeWearable, "steps", Json.parse("{\"value\":4321}"), System.currentTimeMillis());
+		fds.addRecord(declinedWearable, "steps", Json.parse("{\"value\":9999}"), System.currentTimeMillis());
+
+		EntityDS eds = datasetConnector.getTypedDatasetDS(entityDs);
+		eds.addItem(activeParticipant.getRefId(), Optional.empty(), "{\"marker\":\"active_entity\"}");
+		eds.addItem(declinedParticipant.getRefId(), Optional.empty(), "{\"marker\":\"declined_entity\"}");
+
+		project.refresh();
+		int clusterCountBefore = project.getClusters().size();
+
+		play.libs.Files.TemporaryFile tf = lifecycleService.exportProject(Optional.empty(), project);
+		assertNotNull(tf);
+		File zipFile = tf.path().toFile();
+		assertTrue("Exported zip must exist", zipFile.exists());
+		assertTrue("Exported zip must not be empty", zipFile.length() > 0);
+
+		Map<String, String> zipContents = new HashMap<>();
+		try (ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFile))) {
+			ZipEntry entry;
+			byte[] buffer = new byte[4096];
+			while ((entry = zis.getNextEntry()) != null) {
+				ByteArrayOutputStream baos = new ByteArrayOutputStream();
+				int len;
+				while ((len = zis.read(buffer)) > 0) {
+					baos.write(buffer, 0, len);
+				}
+				zipContents.put(entry.getName(), baos.toString(StandardCharsets.UTF_8));
+				zis.closeEntry();
+			}
+		} finally {
+			zipFile.delete();
+		}
+
+		// Verify export did not persist transient clusters or log cluster mutation lab notes
+		project.refresh();
+		assertEquals("Export must not create persisted clusters", clusterCountBefore, project.getClusters().size());
+		List<LabNotesEntry> notes = LabNotesEntry.findByProject(project.getId());
+		assertFalse("Export must not log cluster mutation lab notes",
+				notes.stream().anyMatch(n -> n.toString().contains("added to cluster data")));
+
+		String diaryJson = findEntryContent(zipContents, "Diary_DS.json");
+		String diaryCsv = findEntryContent(zipContents, "Diary_DS.csv");
+		assertTrue(diaryJson.contains("ActiveDiaryTitle"));
+		assertFalse(diaryJson.contains("DeclinedDiaryTitle"));
+		assertTrue(diaryCsv.contains("ActiveDiaryTitle"));
+		assertFalse(diaryCsv.contains("DeclinedDiaryTitle"));
+
+		String tsJson = findEntryContent(zipContents, "Timeseries_DS.json");
+		String tsCsv = findEntryContent(zipContents, "Timeseries_DS.csv");
+		assertTrue("Timeseries JSON must preserve active device data", tsJson.contains("active_ts"));
+		assertFalse("Timeseries JSON must exclude declined device data", tsJson.contains("declined_ts"));
+		assertTrue("Timeseries CSV must preserve active device data", tsCsv.contains("active_ts"));
+		assertFalse("Timeseries CSV must exclude declined device data", tsCsv.contains("declined_ts"));
+
+		String fitbitJson = findEntryContent(zipContents, "Fitbit_DS.json");
+		String fitbitCsv = findEntryContent(zipContents, "Fitbit_DS.csv");
+		assertTrue("Fitbit JSON must preserve active wearable data", fitbitJson.contains("4321"));
+		assertFalse("Fitbit JSON must exclude declined wearable data", fitbitJson.contains("9999"));
+		assertTrue("Fitbit CSV must preserve active wearable data", fitbitCsv.contains("4321"));
+		assertFalse("Fitbit CSV must exclude declined wearable data", fitbitCsv.contains("9999"));
+
+		String entityJson = findEntryContent(zipContents, "Entity_DS.json");
+		String entityCsv = findEntryContent(zipContents, "Entity_DS.csv");
+		assertTrue(entityJson.contains("active_entity"));
+		assertFalse(entityJson.contains("declined_entity"));
+		assertTrue(entityCsv.contains("active_entity"));
+		assertFalse(entityCsv.contains("declined_entity"));
+
+		// Verify lifecycle refresh freezes the project without EntityNotFoundException
+		lifecycleService.refresh();
+		project.refresh();
+		assertTrue("Outdated project with participants must be frozen by lifecycle refresh", project.isFrozen());
+	}
+
+	private String findEntryContent(Map<String, String> zipContents, String suffix) {
+		return zipContents.entrySet().stream()
+				.filter(e -> e.getKey().endsWith(suffix))
+				.map(Map.Entry::getValue)
+				.findFirst()
+				.orElseThrow(() -> new AssertionError("Missing zip entry ending with " + suffix + " in " + zipContents.keySet()));
 	}
 }
