@@ -4,10 +4,12 @@ import java.io.File;
 import java.time.Duration;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -84,6 +86,7 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 	private final int failureThreshold;
 	private final boolean alertOnOffline;
 	private final boolean alertOnRecovery;
+	private final ConcurrentHashMap<String, CompletableFuture<Void>> inFlightWarmups = new ConcurrentHashMap<>();
 
 	// generate an internal API key on every start
 	private final String internalDocumentationAPIKey = "df-internal-"
@@ -512,7 +515,16 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 	}
 
 	private CompletionStage<Source<ByteString, ?>> doOpenStream(RemoteApiRequest request, AutoCloseable permit) {
-		final long start = System.currentTimeMillis();
+		return doOpenStream(request, permit, true, System.currentTimeMillis());
+	}
+
+	private CompletionStage<Source<ByteString, ?>> doOpenStream(RemoteApiRequest request, AutoCloseable permit,
+			boolean allowColdLoadRetry, long start) {
+		if (request.isCanceled()) {
+			closeQuietly(permit);
+			request.setOutcome(Outcome.TIMEOUT);
+			return CompletableFuture.completedFuture(Source.single(sseError("Request canceled or timed out.")));
+		}
 		final AtomicInteger tokens = new AtomicInteger(0);
 
 		ObjectNode params = request.getParams();
@@ -522,27 +534,28 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 
 		WSRequest wsReq = prepareWSRequest(request.getPath(), streamMaxDuration);
 		if (wsReq == null) {
-			try {
-				permit.close();
-			} catch (Exception ex) {
-				// ignore
-			}
+			closeQuietly(permit);
 			return CompletableFuture.completedFuture(Source.single(sseError("WSClient is not available")));
 		}
 
 		return wsReq.setMethod(REQUEST_METHOD_POST).setBody(params)
 				.addHeader(ApiServiceConstants.X_API_MODEL, nss(request.getModel())).stream().thenCompose(res -> {
 					if (res.getStatus() != Http.Status.OK) {
-						try {
-							permit.close();
-						} catch (Exception ex) {
-							// ignore
-						}
-						request.setOutcome(Outcome.UPSTREAM_ERROR);
 						return res.getBody(WSBodyReadables.instance.source()).take(4)
 								.runFold(ByteString.emptyByteString(), ByteString::concat, materializer)
-								.thenApply(bs -> {
+								.thenCompose(bs -> {
 									String errBody = bs.utf8String();
+									if (allowColdLoadRetry
+											&& shouldWarmUpUnloadedModel(request, res.getStatus(), errBody)) {
+										logger.info(
+												"ai.request id={} model={} rejected with status {} while unloaded with response_format; warming up model before retry",
+												request.getId(), request.getModel(), res.getStatus());
+										return warmUpModel(request.getModel(), remainingTimeout(request)).thenCompose(
+												ignored -> doOpenStream(request, permit, false, start));
+									}
+
+									closeQuietly(permit);
+									request.setOutcome(Outcome.UPSTREAM_ERROR);
 									String errMsg = extractErrorMessageIfPresent(errBody);
 									String fullMsg = "upstream returned status " + res.getStatus()
 											+ (errMsg != null && !errMsg.isEmpty() ? ": " + errMsg
@@ -556,7 +569,7 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 											request.getId(), request.getLane(), request.getModel(), request.getUsername(),
 											request.getQueueDurationMs(), request.getUpstreamDurationMs(),
 											request.getTotalDurationMs(), request.getOutcome());
-									return Source.single(sseError(fullMsg));
+									return CompletableFuture.completedFuture(Source.single(sseError(fullMsg)));
 								});
 					}
 					Source<ByteString, ?> streamSource = res.getBody(WSBodyReadables.instance.source())
@@ -576,11 +589,7 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 							// log the REAL outcome (must sit above recover)
 							.watchTermination((mat, done) -> {
 								done.whenComplete((d, e) -> {
-									try {
-										permit.close();
-									} catch (Exception ex) {
-										// ignore
-									}
+									closeQuietly(permit);
 									if (e != null) {
 										request.setOutcome(Outcome.UPSTREAM_ERROR);
 									}
@@ -601,11 +610,7 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 							.recover(Throwable.class, () -> sseError("stream ended early"));
 					return CompletableFuture.completedFuture(streamSource);
 				}).exceptionally(e -> {
-					try {
-						permit.close();
-					} catch (Exception ex) {
-						// ignore
-					}
+					closeQuietly(permit);
 					request.setOutcome(Outcome.UPSTREAM_ERROR);
 					logModelInvocation(request, request.getModel(), mapTaskToType(request.getType()),
 							request.getRequestedTokens(), false, e.getLocalizedMessage(),
@@ -777,8 +782,14 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 	}
 
 	private CompletionStage<Void> runApiRequest(RemoteApiRequest request) {
-		// check if we have enough time to submit the request
-		long start = System.currentTimeMillis();
+		return runApiRequest(request, true, System.currentTimeMillis());
+	}
+
+	private CompletionStage<Void> runApiRequest(RemoteApiRequest request, boolean allowColdLoadRetry, long start) {
+		if (request.isCanceled()) {
+			request.setOutcome(Outcome.TIMEOUT);
+			return CompletableFuture.completedFuture(null);
+		}
 		CompletionStage<WSResponse> requestCompletionStage;
 
 		// check request method
@@ -886,6 +897,13 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 			// 1. Check for non-200 status codes
 			if (res.getStatus() != Http.Status.OK) {
 				String errorMsg = res.getBody();
+				if (allowColdLoadRetry && shouldWarmUpUnloadedModel(request, res.getStatus(), errorMsg)) {
+					logger.info(
+							"ai.request id={} model={} rejected with status {} while unloaded with response_format; warming up model before retry",
+							request.getId(), request.getModel(), res.getStatus());
+					return warmUpModel(request.getModel(), remainingTimeout(request))
+							.thenCompose(ignored -> runApiRequest(request, false, start));
+				}
 				logger.warn("ai.request id={} upstream failed with status {}: {}", request.getId(), res.getStatus(),
 						errorMsg);
 				request.setOutcome(Outcome.UPSTREAM_ERROR);
@@ -993,6 +1011,118 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 			}
 			return null;
 		});
+	}
+
+	/**
+	 * Determines whether an upstream error looks like an inference backend (specifically LM Studio)
+	 * rejecting an unloaded model because structured output ({@code response_format}) was requested
+	 * on a cold start.
+	 *
+	 * <p><strong>Why this happens:</strong> LM Studio's {@code /v1/chat/completions} endpoint supports
+	 * Just-In-Time (JIT) loading of unloaded models on plain chat requests (such as the Local AI
+	 * documentation examples). However, when {@code response_format} (e.g. {@code json_schema} used by
+	 * the Text Analysis tool) is present while the target model is not yet loaded in memory, LM Studio
+	 * validates structured-output/grammar state before JIT loading completes and rejects the request as
+	 * "not loaded" or "model not found", which Data Foundry surfaces as HTTP 502.
+	 *
+	 * <p><strong>How we recover:</strong> When this signature is detected on a structured-output chat
+	 * completion, {@link #warmUpModel(String, Duration)} sends one minimal plain {@code /chat/completions}
+	 * request (no {@code response_format}, {@code max_tokens: 1}) for the same model and {@code X-API-Model}
+	 * routing header to trigger JIT loading, and the caller retries the original request exactly once.
+	 */
+	protected boolean shouldWarmUpUnloadedModel(RemoteApiRequest request, int status, String errorBody) {
+		if (request == null || !request.isChatCompletionRequest()) {
+			return false;
+		}
+		String model = request.getModel();
+		if (model == null || model.trim().isEmpty()) {
+			return false;
+		}
+		ObjectNode params = request.getParams();
+		if (params == null || !params.hasNonNull("response_format")) {
+			return false;
+		}
+		// Never retry auth/rate-limit errors; only intercept unloaded-model rejections.
+		if (status != Http.Status.BAD_REQUEST && status != Http.Status.NOT_FOUND && status < 500) {
+			return false;
+		}
+		return isUnloadedModelErrorMessage(errorBody);
+	}
+
+	private static boolean isUnloadedModelErrorMessage(String errorBody) {
+		if (errorBody == null || errorBody.trim().isEmpty()) {
+			return false;
+		}
+		String lower = errorBody.toLowerCase(Locale.ROOT);
+		return lower.contains("not loaded")
+				|| lower.contains("no models loaded")
+				|| lower.contains("model_not_found")
+				|| lower.contains("model not found")
+				|| lower.contains("does not exist");
+	}
+
+	/**
+	 * Sends a minimal plain {@code /chat/completions} request (without {@code response_format}) to
+	 * trigger LM Studio JIT loading for {@code modelId}. Concurrent cold-start callers for the same
+	 * model share a single in-flight warm-up future so the backend is not stampeded.
+	 */
+	protected CompletableFuture<Void> warmUpModel(String modelId, Duration timeout) {
+		CompletableFuture<Void> created = new CompletableFuture<>();
+		CompletableFuture<Void> existing = inFlightWarmups.putIfAbsent(modelId, created);
+		if (existing != null) {
+			return existing;
+		}
+
+		WSRequest warmUpReq = prepareWSRequest("/chat/completions", timeout);
+		if (warmUpReq == null) {
+			inFlightWarmups.remove(modelId, created);
+			created.completeExceptionally(new IllegalStateException("WSClient is not available"));
+			return created;
+		}
+
+		ObjectNode warmUpPayload = buildWarmUpPayload(modelId);
+		// Preserve X-API-Model so nginx/dispatchers route the warm-up to the exact same backend pool.
+		warmUpReq.addHeader(ApiServiceConstants.X_API_MODEL, nss(modelId))
+				.post(warmUpPayload)
+				.whenComplete((res, err) -> {
+					inFlightWarmups.remove(modelId, created);
+					if (err != null) {
+						logger.warn("ai.warmup model={} failed: {}", modelId, err.getMessage());
+						created.completeExceptionally(err);
+					} else {
+						logger.info("ai.warmup model={} completed with status {}", modelId, res.getStatus());
+						created.complete(null);
+					}
+				});
+
+		return created;
+	}
+
+	private static ObjectNode buildWarmUpPayload(String modelId) {
+		ObjectNode payload = Json.newObject();
+		payload.put(REQUEST_MODEL, modelId);
+		payload.putArray(REQUEST_MESSAGES).addObject()
+				.put("role", "user")
+				.put("content", "hi");
+		payload.put(REQUEST_MAX_TOKENS, 1);
+		payload.put(REQUEST_STREAM, false);
+		return payload;
+	}
+
+	private static Duration remainingTimeout(RemoteApiRequest request) {
+		long elapsedMs = Math.max(0L, System.currentTimeMillis() - request.getCreatedAt());
+		long remainingMs = Math.max(1000L, request.getMsTimeout() - elapsedMs);
+		return Duration.ofMillis(remainingMs);
+	}
+
+	private static void closeQuietly(AutoCloseable resource) {
+		if (resource != null) {
+			try {
+				resource.close();
+			} catch (Exception ignored) {
+				// ignore
+			}
+		}
 	}
 
 	public AiLaneLimiter getLaneLimiter() {
