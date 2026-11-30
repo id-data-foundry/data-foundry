@@ -8,8 +8,8 @@ Because H2 `2.x` cannot open `.mv.db` files created by H2 `1.4.x` directly, exis
 
 1. **Stop DataFoundry** (and `h2.service` if running H2 as a standalone TCP server). Verify no `.lock.db` files remain.
 2. **Free disk space:** Ensure at least **3–4× the size of your source `.mv.db` file** is available on the target filesystem (for the safety backup in `data/backups/`, the exported SQL script, the patched SQL script when LOBs are present, and the compacted target database).
-3. **Java runtime:** `java` on `PATH` (Java 11+ / 25).
-4. **H2 JARs:** The script automatically locates `1.4.199` and `2.5.252` JARs in `lib/`, `/home/data/foundry/current/lib/`, `/home/data/scripts/database/`, or `~/.cache/coursier` / `~/.ivy2` / `~/.m2`, or downloads them from Maven Central into `tools/h2-migration/.h2-migration-jars/`.
+3. **Java runtime:** `java` on `PATH` (Java 11+ / 25), **or Docker / Podman** if using the provided `Dockerfile` (no host Java required).
+4. **H2 JARs:** When running directly on the host, the script automatically locates `1.4.199` and `2.5.252` JARs in `lib/`, `/home/data/foundry/current/lib/`, `/home/data/scripts/database/`, or `~/.cache/coursier` / `~/.ivy2` / `~/.m2`, or downloads them from Maven Central into `tools/h2-migration/.h2-migration-jars/`. The Docker image pre-caches both JARs at build time so migrations run offline.
 
 ## Usage
 
@@ -28,6 +28,76 @@ From the repository root:
 # Override JVM heap/stack flags for very large databases (default: -Xms256m -Xmx2048m -Xss16m)
 JAVA_OPTS="-Xms512m -Xmx4096m -Xss16m" ./tools/h2-migration/migrate_h2.sh /home/data/foundry/data/play /home/data/foundry/data/datafoundry
 ```
+
+## Container Usage: Docker / Podman (No Host Java Required)
+
+If the server does not have Java installed, you can build and run the migration inside a container using [Dockerfile](./Dockerfile). The image includes Java 25 JRE and pre-caches both H2 JARs (`1.4.199` and `2.5.252`).
+
+> **Mount the directory containing your `.mv.db` file** (not only the single `.mv.db` file) so the container can write the migrated `datafoundry.mv.db` file and the `backups/` directory back to the host.
+
+### Using Docker
+
+1. **Build the image** (from the repository root):
+   ```bash
+   docker build -t datafoundry-h2-migration tools/h2-migration
+   ```
+
+2. **Run the migration:**
+   ```bash
+   # Option A: Mount your data directory containing play.mv.db to /app/data (uses defaults: data/play -> data/datafoundry)
+   docker run --rm \
+     --user "$(id -u):$(id -g)" \
+     -v /path/to/data:/app/data \
+     datafoundry-h2-migration
+
+   # Option B: Mount a directory to /data and pass explicit source/target database prefixes
+   docker run --rm \
+     --user "$(id -u):$(id -g)" \
+     -v /home/data/foundry/data:/data \
+     datafoundry-h2-migration /data/play /data/datafoundry
+
+   # With custom credentials and JVM memory settings
+   docker run --rm \
+     --user "$(id -u):$(id -g)" \
+     -e JAVA_OPTS="-Xms512m -Xmx4096m -Xss16m" \
+     -v /var/df/data:/data \
+     datafoundry-h2-migration /data/play /data/datafoundry --user myuser --password mypass
+   ```
+
+### Using Podman
+
+1. **Build the image** (from the repository root):
+   ```bash
+   podman build -t datafoundry-h2-migration tools/h2-migration
+   ```
+
+2. **Run the migration (rootless Podman):**
+   In rootless Podman, container `root` maps to your host user, so omit `--user` (or pass `--userns=keep-id`) so the container can write to the mounted directory and keep your host file ownership:
+   ```bash
+   # Option A: Mount your data directory containing play.mv.db to /app/data (uses defaults: data/play -> data/datafoundry)
+   podman run --rm \
+     --userns=keep-id \
+     -v /path/to/data:/app/data \
+     datafoundry-h2-migration
+
+   # Option B: Mount a directory to /data and pass explicit source/target database prefixes
+   podman run --rm \
+     --userns=keep-id \
+     -v /home/data/foundry/data:/data \
+     datafoundry-h2-migration /data/play /data/datafoundry
+
+   # With custom credentials and JVM memory settings
+   podman run --rm \
+     --userns=keep-id \
+     -e JAVA_OPTS="-Xms512m -Xmx4096m -Xss16m" \
+     -v /var/df/data:/data \
+     datafoundry-h2-migration /data/play /data/datafoundry --user myuser --password mypass
+   ```
+
+   - **SELinux (Fedora / RHEL / Rocky / Alma):** Append `:Z` to the volume mount (e.g., `-v /path/to/data:/app/data:Z`) if you hit `Permission denied` when accessing the mounted directory.
+   - **Rootful Podman (`sudo podman`):** Use `--user "$(id -u):$(id -g)"` (just like Docker) instead of `--userns=keep-id`.
+
+> **File permissions:** If DataFoundry runs under a dedicated service account (e.g. `foundry`), ensure that account owns or can read/write the resulting `datafoundry.mv.db` file and `backups/` directory.
 
 ## What `migrate_h2.sh` Does
 
