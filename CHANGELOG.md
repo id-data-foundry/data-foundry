@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.0.0-rc2] - 2026-11-30
+### Added
+- Add Zenodo source packaging script (`tools/package_zenodo.sh`), citation metadata (`CITATION.cff`), `THIRD_PARTY_LICENSES.md`, `.gitattributes`, and ViperIDE VFS assets (`tools_vfs.tar.gz`, `vm_vfs.tar.gz`) ([ca1dfb9](https://github.com/id-data-foundry/data-foundry/commit/ca1dfb90a291ecf6b746b3eb2e7453a7fd74257d))
+- Add `tools/h2-migration/Dockerfile` and Docker/Podman instructions in `tools/h2-migration/README.md` ([1b67b48](https://github.com/id-data-foundry/data-foundry/commit/1b67b48156df36b0ede5df30a322765d397dc9f0))
+- Link web link card title and dataset name to the dataset page (`webLinkCard.scala.html`, `main.scss`, `ProjectsIndexViewTest`) ([dbeb2de](https://github.com/id-data-foundry/data-foundry/commit/dbeb2def5de12f5adfb904227f268198839c41c2))
+
+### Changed
+- Update documentation submodule pointer ([bd41756](https://github.com/id-data-foundry/data-foundry/commit/bd417563d80036198c92a78baad08091d902677c))
+- Update `.gitignore` rules (`RUNNING_PID`, `/clients/build/*`, Python, and coding agent ignores) ([6e8d8ba](https://github.com/id-data-foundry/data-foundry/commit/6e8d8baddb0588f57cb41a501c7ab99db0666eb5))
+- Bump version to `1.0.0-rc2` in `build.sbt` and `StringUtils.VERSION`
+
+### Fixed
+- Warm up unloaded models on structured-output cold-start failures across buffered and streaming `/chat/completions` paths (`UnmanagedAIApiServiceColdLoadTest`) ([b3ad098](https://github.com/id-data-foundry/data-foundry/commit/b3ad098a6b2bf9842a295c0535f214408b16005c))
+- Fix `ProjectLifecycleService.exportProject()` transient `Cluster.add()` `EntityNotFoundException`, preserve active device/wearable exports, guard `project.getOwner()` and freeze lab notes, and add `ProjectExportTest` ([6c30bc0](https://github.com/id-data-foundry/data-foundry/commit/6c30bc038b558d873fbdf27f2ebbbd6a0f635920))
+
 ## [v1.0.0-rc1] - 2026-11-29
 ### Added
 - **Breaking:** Upgrade H2 database engine from `1.4.199` to `2.5.252`, update default persistent URL to `./data/datafoundry;MODE=MySQL;NON_KEYWORDS=END`, add `DatabaseBackupService.checkUnmigratedLegacyDatabase()` startup safety guard, and update `examples/DF_Linux_services/h2.service` ([cc8bd11](https://github.com/id-data-foundry/data-foundry/commit/cc8bd1112ab5f56038b2a9480b8d20a657016bfa))
@@ -1779,7 +1794,8 @@ Fixed: Improved text used in HostingTour ([42c6e02](https://gitlab.tue.nl/id-dep
 
 ---
 
-[v1.0.0-rc1]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.40...development
+[v1.0.0-rc2]: https://github.com/id-data-foundry/data-foundry/compare/v1.0.0-rc1...development
+[v1.0.0-rc1]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.40...v1.0.0-rc1
 [v0.9.40]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.39...v0.9.40
 [v0.9.39]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.38...v0.9.39
 [v0.9.38]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.37...v0.9.38
