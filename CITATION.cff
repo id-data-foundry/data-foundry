@@ -1,0 +1,60 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata from this file."
+title: "Data Foundry"
+abstract: >-
+  Data Foundry is an open-source data infrastructure platform built for the
+  Eindhoven University of Technology Department of Industrial Design. It
+  contains the main Play Framework web server component and provides tools
+  for versatile data collection, real-time messaging, IoT timeseries,
+  interactive notebooks, and prototyping aimed at design research and
+  education.
+
+  With Data Foundry, we aim to ease data collection and processing, making it
+  easy to connect various data sources and combine all data into a single
+  platform that encourages new forms of design research, mashing up, making
+  and hacking.
+type: software
+authors:
+  - family-names: "Funk"
+    given-names: "Mathias"
+    affiliation: "Eindhoven University of Technology"
+    email: "m.funk@tue.nl"
+    orcid: "https://orcid.org/0000-0001-5877-2802"
+  - family-names: "Chiang"
+    given-names: "Eden"
+    affiliation: "Eindhoven University of Technology"
+    email: "i.chiang@tue.nl"
+    orcid: "https://orcid.org/0009-0008-1735-3300"
+  - name-particle: "van der"
+    family-names: "Born"
+    given-names: "Eva"
+    affiliation: "Eindhoven University of Technology"
+  - name-particle: "van"
+    family-names: "Marle"
+    given-names: "Diede"
+    affiliation: "Eindhoven University of Technology"
+    email: "d.v.marle@tue.nl"
+    orcid: "https://orcid.org/0009-0002-0513-2937"
+version: "1.0.0"
+date-released: "2026-11-30"
+doi: "10.5281/zenodo.24689970"
+license: "AGPL-3.0-only"
+license-url: "https://www.gnu.org/licenses/agpl-3.0.html"
+repository-code: "https://github.com/id-data-foundry/data-foundry"
+url: "https://data-foundry.net"
+keywords:
+  - "data-foundry"
+  - "data-infrastructure"
+  - "design-research"
+  - "iot"
+  - "timeseries"
+  - "prototyping"
+  - "fair-data"
+  - "play-framework"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.24689970"
+    description: "Zenodo software archive"
+  - type: doi
+    value: "10.61686/WKVTQ62126"
+    description: "NWO TDCC-NES funding scheme (Open Design Data Infrastructure / ODeDaI)"

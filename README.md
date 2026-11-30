@@ -65,10 +65,11 @@ The easiest way to get DataFoundry up and running is with Docker. Internally we 
 **1. Clone the Repository**
 ```bash
 # Clone this repository
-git clone https://github.com/data-foundry-id/data-foundry.git
+git clone https://github.com/id-data-foundry/data-foundry.git
 cd data-foundry
 
-# Initialize and update submodules
+# Initialize and update submodules (skip if building from a Zenodo source archive,
+# where the documentation/ directory is already included)
 git submodule init
 git submodule update
 ```
@@ -109,7 +110,7 @@ podman manifest push datafoundrydocker:latest ghcr.io/id-data-foundry/data-found
 You can also run the application directly on your host machine.
 
 *   **Prerequisites:** Java 25+, sbt
-*   **Configure:** Edit `conf/application.conf` with your desired settings. For more information on configuration options, see the [Configuration Documentation](docs/Configuration.md).
+*   **Configure:** Edit `conf/application.conf` with your desired settings. For more information on configuration options, see [Configuring DataFoundry](documentation/_Setup/Configuration/ConfiguringDF.md) and the [Configuration Reference](documentation/_Setup/Configuration/ConfigurationReference.md).
 *   **Run:**
     ```bash
     sbt run
@@ -132,13 +133,29 @@ Contributions from the community are welcome! Whether it's reporting a bug, prop
 
 Please see our [`CONTRIBUTING.md`](CONTRIBUTING.md) file for detailed guidelines.
 
+## How to Cite
+
+If you use DataFoundry in academic work, design research, or education, please cite the software archive on Zenodo (DOI: [`10.5281/zenodo.24689970`](https://doi.org/10.5281/zenodo.24689970)):
+
+```bibtex
+@software{funk_datafoundry,
+  author       = {Funk, Mathias and Chiang, Eden and van der Born, Eva and van Marle, Diede},
+  title        = {Data Foundry},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.24689970},
+  url          = {https://doi.org/10.5281/zenodo.24689970}
+}
+```
+
+Machine-readable citation metadata is also available in [`CITATION.cff`](CITATION.cff).
+
 ## License
 
 This project is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**.
 
 In short, this means you are free to use, study, share, and modify the software. If you run a modified version of this software on a network server and let other users interact with it, you must also make your modified source code available to them.
 
-For the full license text, see the `LICENSE` file.
+For the full license text, see the [`LICENSE`](LICENSE) file. For bundled third-party tools and frontend libraries, see [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 
 ## Team
 

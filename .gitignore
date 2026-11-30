@@ -17,6 +17,7 @@
 *.ear
 *.zip
 *.tar.gz
+!modules/common/public/vendor/viper-ide/assets/*.tar.gz
 *.rar
 
 # virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
@@ -52,6 +53,8 @@ test/utils/data
 
 # deployment files
 dist/domain/google*
+dist/datafoundry-*
+dist/zenodo*
 
 # generated documentation artifacts
 dist/documentation

@@ -1,0 +1,14 @@
+# Exclude sourcemap files from release archives to save size (~56MB)
+*.map export-ignore
+
+# Exclude OS-specific metadata and local development configs
+.DS_Store export-ignore
+dist/domain/testfile1234567890.htm export-ignore
+
+# Exclude unreferenced unminified duplicates (minified *.min.js equivalents are used)
+modules/common/public/javascripts/p5.js export-ignore
+modules/common/public/javascripts/materialize.js export-ignore
+modules/common/public/javascripts/qrcode.js export-ignore
+
+# Exclude legacy unused JS kept in repo only for backwards compatibility
+modules/common/public/javascripts/hark.bundle.js export-ignore
