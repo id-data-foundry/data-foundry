@@ -351,6 +351,19 @@ project .card .card-title {
 		text-overflow: ellipsis;
 	}
 
+	& .weblink-dataset-link {
+		display: block;
+		min-width: 0;
+		text-decoration: none;
+
+		&:hover .weblink-title,
+		&:focus-visible .weblink-title,
+		&:hover .weblink-dataset,
+		&:focus-visible .weblink-dataset {
+			text-decoration: underline;
+		}
+	}
+
 	& .weblink-title {
 		display: block;
 		font-family: 'Rubik', Helvetica, Arial, sans-serif;

@@ -1,16 +1,26 @@
 @(link : utils.DatasetUtils.ProjectWebLink)
 
+@infoContent = {
+    <span class="weblink-title truncate" title="@link.projectName()">
+        @link.projectName()
+    </span>
+    @if(link.showDatasetName()) {
+    <p class="weblink-dataset grey-text text-darken-1 truncate" title="@link.datasetName()">
+        @link.datasetName()
+    </p>
+    }
+}
+
 <div class="col s12 m6 xl4 weblink-item">
     <div class="card white weblink-card">
         <div class="card-content">
             <div class="weblink-info">
-                <span class="weblink-title truncate" title="@link.projectName()">
-                    @link.projectName()
-                </span>
-                @if(link.showDatasetName()) {
-                <p class="weblink-dataset grey-text text-darken-1 truncate" title="@link.datasetName()">
-                    @link.datasetName()
-                </p>
+                @if(link.datasetId() != null) {
+                <a class="weblink-dataset-link black-text" href="@routes.DatasetsController.view(link.datasetId())">
+                    @infoContent
+                </a>
+                } else {
+                    @infoContent
                 }
             </div>
             <a class="btn-small" href="@link.url()" target="_blank" rel="noopener noreferrer" title="Open link in new tab">

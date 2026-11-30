@@ -132,6 +132,33 @@ public class ProjectsIndexViewTest extends WithApplication {
 		assertTrue(html.contains("Dashboard View"));
 		assertTrue(html.contains("Survey View"));
 
+		// Project name and dataset name link directly to each linked dataset page
+		String soloDatasetHref = controllers.routes.DatasetsController.view(soloDs.getId()).url();
+		String firstDatasetHref = controllers.routes.DatasetsController.view(firstDs.getId()).url();
+		String secondDatasetHref = controllers.routes.DatasetsController.view(secondDs.getId()).url();
+		assertTrue(html.contains("class=\"weblink-dataset-link black-text\" href=\"" + soloDatasetHref + "\""));
+		assertTrue(html.contains("class=\"weblink-dataset-link black-text\" href=\"" + firstDatasetHref + "\""));
+		assertTrue(html.contains("class=\"weblink-dataset-link black-text\" href=\"" + secondDatasetHref + "\""));
+
+		int soloLinkStart = html.indexOf("href=\"" + soloDatasetHref + "\"");
+		int soloLinkEnd = html.indexOf("</a>", soloLinkStart);
+		assertTrue(soloLinkStart > -1 && soloLinkEnd > soloLinkStart);
+		assertTrue(html.substring(soloLinkStart, soloLinkEnd).contains("Solo Site Project"));
+
+		int firstLinkStart = html.indexOf("href=\"" + firstDatasetHref + "\"");
+		int firstLinkEnd = html.indexOf("</a>", firstLinkStart);
+		assertTrue(firstLinkStart > -1 && firstLinkEnd > firstLinkStart);
+		String firstLinkHtml = html.substring(firstLinkStart, firstLinkEnd);
+		assertTrue(firstLinkHtml.contains("Multi Site Project"));
+		assertTrue(firstLinkHtml.contains("Dashboard View"));
+
+		int secondLinkStart = html.indexOf("href=\"" + secondDatasetHref + "\"");
+		int secondLinkEnd = html.indexOf("</a>", secondLinkStart);
+		assertTrue(secondLinkStart > -1 && secondLinkEnd > secondLinkStart);
+		String secondLinkHtml = html.substring(secondLinkStart, secondLinkEnd);
+		assertTrue(secondLinkHtml.contains("Multi Site Project"));
+		assertTrue(secondLinkHtml.contains("Survey View"));
+
 		// Open-in-new-tab and copy buttons use root web access URLs excluding concrete files
 		String expectedSoloUrl = utils.DatasetUtils.getWebUrl(soloDs, request);
 		String expectedMultiOneUrl = utils.DatasetUtils.getWebUrl(firstDs, request);
