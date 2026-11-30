@@ -49,6 +49,7 @@ target/
 data/
 logs/
 generated.keystore
+RUNNING_PID
 test/utils/data
 
 # deployment files
@@ -63,9 +64,40 @@ dist/documentation
 /clients/java
 /clients/python
 /clients/js
-/clients/build/.*
+/clients/build/*
+!/clients/build/generateAPIClients.xml
 
 # vendor files
 modules/common/public/vendor/*/src
 modules/common/public/vendor/*/test
 modules/common/tmp/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Coding agents
+.gemini/
+.geminiignore
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+.codex/
+/AGENTS.md
+AGENTS.override.md
+.github/copilot-instructions.md
+.github/instructions/
+.copilot/
+.cursor/
+.cursorignore
+.cursorrules
+.windsurf/
+.windsurfrules
+.clinerules
+.roorules
+.continue/
+.aider*
