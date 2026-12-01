@@ -254,7 +254,7 @@ public class CodingAgentUtilsTest {
 		// IoT / Timeseries routes
 		ObjectNode iotRoutes = CodingAgentUtils.getDatasetApiRoutes(DatasetType.IOT, 101L);
 		assertNotNull(iotRoutes);
-		assertEquals("POST /api/v1/datasets/ts/101", iotRoutes.get("log").asText());
+		assertEquals("POST /api/v1/datasets/iot/101", iotRoutes.get("log").asText());
 		assertEquals("GET /datasets/download/json/101", iotRoutes.get("downloadJson").asText());
 		assertEquals("GET /datasets/download/101", iotRoutes.get("downloadCsv").asText());
 
@@ -350,5 +350,9 @@ public class CodingAgentUtilsTest {
 		String filesKnowledge = views.html.tools.codingagent.knowledge.files.render().body();
 		assertTrue(filesKnowledge.contains("/api/v1/datasets/files/"));
 		assertTrue(filesKnowledge.contains("/datasets/files/downloadLatest/"));
+
+		String iotKnowledge = views.html.tools.codingagent.knowledge.iot.render().body();
+		assertTrue(iotKnowledge.contains("/api/v1/datasets/iot/"));
+		assertTrue(iotKnowledge.contains("/api/v1/datasets/ts/"));
 	}
 }

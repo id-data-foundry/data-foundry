@@ -276,6 +276,23 @@ public class DatasetApiControllerTest extends WithApplication {
 				authenticatedRequest(POST, "/api/v2/datasets/iot/" + ds.getId(), user.getAccesscode())
 						.bodyJson(record));
 		assertEquals(OK, result.status());
+
+		// Also accept a nested JSON object for `data`
+		ObjectNode nestedRecord = Json.newObject();
+		nestedRecord.put("source_id", "device_1");
+		nestedRecord.put("activity", "test_nested");
+		nestedRecord.set("data", Json.newObject().put("val", 456));
+
+		Result nestedResult = route(app,
+				authenticatedRequest(POST, "/api/v2/datasets/iot/" + ds.getId(), user.getAccesscode())
+						.bodyJson(nestedRecord));
+		assertEquals(OK, nestedResult.status());
+
+		// Also accept the /api/v2/datasets/ts/:id alias
+		Result tsAliasResult = route(app,
+				authenticatedRequest(POST, "/api/v2/datasets/ts/" + ds.getId(), user.getAccesscode())
+						.bodyJson(nestedRecord));
+		assertEquals(OK, tsAliasResult.status());
 	}
 
 	@Test

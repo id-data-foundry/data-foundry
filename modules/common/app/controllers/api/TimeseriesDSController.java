@@ -499,6 +499,18 @@ public class TimeseriesDSController extends AbstractDSController {
 	}
 
 	/**
+	 * header-based submission of log request for an entire CSV file which is included in the POST request body (API
+	 * version)
+	 * 
+	 * @param request
+	 * @param id
+	 * @return
+	 */
+	public CompletionStage<Result> logFileApi(Request request, final Long id) {
+		return logFile(request, id);
+	}
+
+	/**
 	 * header-based submission of log request for an entire CSV file which is included in the POST request body
 	 * 
 	 * @param request

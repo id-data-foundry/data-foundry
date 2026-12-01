@@ -87,6 +87,7 @@ GET 		/tour/stop											controllers.HomeController.stopTour(request: Request)
 GET 		/tour/:tourName										controllers.HomeController.startTour(request: Request, tourName: String)
 
 GET			/docs												controllers.HomeController.documentation()
+GET			/api/docs											controllers.Default.redirect(to = "/api/v2/docs/datafoundry.html")
 GET			/tools												controllers.HomeController.tools()
 GET			/support											controllers.HomeController.support(request: Request)
 
@@ -583,7 +584,10 @@ GET			/tools/lanes										controllers.api2.UnmanagedAIApiController.laneStats(
 
 # v1 Dataset API
 
+POST		/api/v1/datasets/iot/:id								controllers.api.TimeseriesDSController.logApi(request: Request, id: Long, activity: String ?= "")
 POST		/api/v1/datasets/ts/:id								controllers.api.TimeseriesDSController.logApi(request: Request, id: Long, activity: String ?= "")
+POST		/api/v1/datasets/iot/:id/csv							controllers.api.TimeseriesDSController.logFileApi(request: Request, id: Long)
+POST		/api/v1/datasets/ts/:id/csv							controllers.api.TimeseriesDSController.logFileApi(request: Request, id: Long)
 # @deprecated
 POST		/api/v1/datasets/ts/:id/:dsApiToken					controllers.api.TimeseriesDSController.recordApi(request: Request, id: Long, dsApiToken: String)
 

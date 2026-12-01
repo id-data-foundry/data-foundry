@@ -2,6 +2,9 @@
 <p>
   Warning: Do NOT use email passwords or school account data in this kind of database. Do make this clear to all users of this Entity dataset.
 </p>
+<p class="grey-text text-darken-1" style="font-size: 0.92em;">
+  These examples use the <b>v1 Dataset Token API</b> (<code>/api/v1/datasets/entity/@id</code>) with the dataset's <code>api_token</code> header and per-item <code>resource_id</code> / <code>token</code> headers. For user-authenticated project/dataset management, see the <a href="/api/v2/docs/datafoundry.html" target="_blank">Platform OpenAPI (v2)</a>.
+</p>
 <ul class="collapsible">
   <li class="">
     <div class="collapsible-header">Javascript</div>
@@ -223,7 +226,7 @@ HEADERS = {
   'token': 'token_for_identifier'
 }
 # use dict for data items to be stored by the API 
-PARAMS = {'data_item1': 'DATA 1 v2', 'data_item3': true} 
+PARAMS = {'data_item1': 'DATA 1 v2', 'data_item3': True} 
 # post request 
 r = requests.put(url = URL, headers= HEADERS, json = PARAMS)</code>
       </pre>

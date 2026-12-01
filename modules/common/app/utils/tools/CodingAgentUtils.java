@@ -327,7 +327,7 @@ public class CodingAgentUtils {
 		switch (type) {
 		case IOT:
 		case TIMESERIES:
-			routes.put("log", "POST /api/v1/datasets/ts/" + datasetId);
+			routes.put("log", "POST /api/v1/datasets/iot/" + datasetId);
 			routes.put("downloadJson", "GET /datasets/download/json/" + datasetId);
 			routes.put("downloadCsv", "GET /datasets/download/" + datasetId);
 			break;

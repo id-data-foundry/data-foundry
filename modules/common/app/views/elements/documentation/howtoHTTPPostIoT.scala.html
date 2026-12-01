@@ -1,5 +1,9 @@
 @(dataset : Dataset)(implicit request: Http.Request)
 
+<p class="grey-text text-darken-1" style="font-size: 0.92em;">
+	These examples use the <b>v1 Dataset Token API</b> (<code>/api/v1/datasets/iot/@dataset.getId()</code>) authenticated with the dataset's <code>api_token</code> header. Legacy <code>/api/v1/datasets/ts/...</code> and <code>/datasets/ts/logFile/...</code> endpoints remain supported. For user-authenticated project/dataset management, see the <a href="/api/v2/docs/datafoundry.html" target="_blank">Platform OpenAPI (v2)</a>.
+</p>
+
 <ul class="collapsible">
 	<li>
 		<div class="collapsible-header">JavaScript</div>
@@ -72,7 +76,7 @@ response = requests.post("@api.routes.TimeseriesDSController.logApi(dataset.getI
 		<div class="collapsible-header">Java</div>
 		<div class="collapsible-body">
 			<p>
-				We have a Java library that simplifies accessing the Entity dataset. Download the <a href="@routes.Assets.versioned("code/lib/java/DataFoundry.jar")">precompiled binary</a> (jar file) or check out the <a href="@routes.Assets.versioned("code/lib/java/DataFoundry.zip")">source bundle</a>.
+				We have a Java library that simplifies accessing the IoT dataset. Download the <a href="@routes.Assets.versioned("code/lib/java/DataFoundry.jar")">precompiled binary</a> (jar file) or check out the <a href="@routes.Assets.versioned("code/lib/java/DataFoundry.zip")">source bundle</a>.
 			</p>
 			<p>
 				Depending on your Java programming environment, for instance, Processing or an IDE like Eclipse or IntelliJ, you need to import the library first before you can use it. In Processing, you need to download the jar file linked above and then put it into a "code" folder next to the Processing pde file that you want to use the library with. After that restart Processing (for safe measure) and use the library in your code.
@@ -175,7 +179,7 @@ response = requests.post("@api.routes.TimeseriesDSController.logApi(dataset.getI
 	<b>Batch Data Upload (CSV)</b>
 </p>
 <p>
-	You can upload an entire CSV file at once using the <code>logFile</code> endpoint. This is useful for importing large amounts of data. The CSV file must have a header row, and an optional <code>activity</code> column. Other columns will be stored as data.
+	You can upload an entire CSV file at once using the CSV batch endpoint (<code>@api.routes.TimeseriesDSController.logFileApi(dataset.getId()).url</code>). This is useful for importing large amounts of data. The CSV file must have a header row, and an optional <code>activity</code> column. Other columns will be stored as data.
 </p>
 <ul class="collapsible">
 	<li>
@@ -183,7 +187,7 @@ response = requests.post("@api.routes.TimeseriesDSController.logApi(dataset.getI
 		<div class="collapsible-body">
 			<pre class="language-js"><code class="language-js">
 var csvData = "activity,parameter1,parameter2\nWALKING,1,2\nRUNNING,3,4";
-fetch('@api.routes.TimeseriesDSController.logFile(dataset.getId()).absoluteURL(true, request.host())', {
+fetch('@api.routes.TimeseriesDSController.logFileApi(dataset.getId()).absoluteURL(true, request.host())', {
     method: 'POST',
     mode: 'cors',
     headers: {
@@ -203,7 +207,7 @@ fetch('@api.routes.TimeseriesDSController.logFile(dataset.getId()).absoluteURL(t
 		<div class="collapsible-body">
 			<pre class="language-bash">
 				  <code class="language-bash">
-curl -X POST -H "Content-Type: text/plain" -H "api_token: @dataset.configuration(Dataset.API_TOKEN, "TOKEN")" -H "source_id: DEVICE_ID" --data-binary @@filename.csv @api.routes.TimeseriesDSController.logFile(dataset.getId()).absoluteURL(true, request.host())</code>
+curl -X POST -H "Content-Type: text/plain" -H "api_token: @dataset.configuration(Dataset.API_TOKEN, "TOKEN")" -H "source_id: DEVICE_ID" --data-binary @@filename.csv @api.routes.TimeseriesDSController.logFileApi(dataset.getId()).absoluteURL(true, request.host())</code>
 			</pre>
 			<p>
 				Use <code>--data-binary @@filename.csv</code> to upload a file from your local machine. Replace DEVICE_ID by the refId attribute of any device in the project.
@@ -217,7 +221,7 @@ curl -X POST -H "Content-Type: text/plain" -H "api_token: @dataset.configuration
 				  <code class="language-python">
 import requests
 
-url = "@api.routes.TimeseriesDSController.logFile(dataset.getId()).absoluteURL(true, request.host())"
+url = "@api.routes.TimeseriesDSController.logFileApi(dataset.getId()).absoluteURL(true, request.host())"
 headers = {
     "Content-Type": "text/plain",
     "api_token": "@dataset.configuration(Dataset.API_TOKEN, "TOKEN")",

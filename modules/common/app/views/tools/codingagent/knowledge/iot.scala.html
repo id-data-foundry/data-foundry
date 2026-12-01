@@ -4,14 +4,14 @@
 Think of an IoT dataset as a **log for data collection**. It is perfect for storing a timeline of events, like sensor readings over time or a history of button presses.
 
 ## How to log data
-- **Endpoint**: `POST /api/v1/datasets/ts/{dataset_id}`
+- **Endpoint**: `POST /api/v1/datasets/iot/{dataset_id}` (legacy `/api/v1/datasets/ts/{dataset_id}` alias also supported)
 - **What to send**: You need to provide a `source_id` (like your device's name) and `api_token` in headers, and the actual `data` in the JSON request body.
 
 ## Example: Logging sensor data (JavaScript)
 ```javascript
 const datasetId = 12345;
 const apiToken = 'df-xxxxxxxxxxxxxxxxxxxx';
-const url = `/api/v1/datasets/ts/${datasetId}?activity=reading`; // activity is optional
+const url = `/api/v1/datasets/iot/${datasetId}?activity=reading`; // activity is optional
 
 fetch(url, {
     method: 'POST',

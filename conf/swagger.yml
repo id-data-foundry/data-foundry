@@ -1,7 +1,10 @@
 swagger: "2.0"
 info: 
   title: "Data Foundry API"
-  description: "Data Foundry API"
+  description: |
+    Platform / User OpenAPI (`v2`, base path `/api/v2`), authenticated with `X-API-Key` and `X-API-Token` headers for managing projects, datasets, participants, devices, scripts, and user-level dataset operations.
+
+    **Note on Dataset Token API (`v1`):** For direct device/client data ingestion and dataset-scoped CRUD using a per-dataset `api_token` header (as shown in each dataset's *Configuration -> HTTP data upload* tab), use the `v1` Dataset Token API endpoints (`POST /api/v1/datasets/iot/{id}`, `POST /api/v1/datasets/iot/{id}/csv`, `POST /api/v1/datasets/files/{id}`, `GET/POST/PUT/DELETE /api/v1/datasets/entity/{id}`, `GET/POST/PUT /api/v1/datasets/media/{id}`; legacy `/api/v1/datasets/ts/...` and `/api/v1/datasets/existing/...` aliases remain active). See `/documentation/Reference/DFapi.html` for the full API overview.
   version: "2.0.0"
   contact:
     email: "m.funk@tue.nl"

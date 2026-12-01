@@ -815,7 +815,7 @@ public class DatasetApiController extends AbstractApiController {
 
 		// check id
 		Dataset ds = Dataset.find.byId(id);
-		if (ds == null || ds.getDsType() != DatasetType.IOT) {
+		if (ds == null || (ds.getDsType() != DatasetType.IOT && ds.getDsType() != DatasetType.TIMESERIES)) {
 			return badRequest(errorJSONResponseObject(
 					"No or invalid dataset ID given. Only IoT dataset is available for this request."));
 		} else if (!ds.canAppend()) {
@@ -829,20 +829,31 @@ public class DatasetApiController extends AbstractApiController {
 			return forbidden(errorJSONResponseObject("Project not accessible for user."));
 		}
 
-		// check data
-		DynamicForm df = formFactory.form().bindFromRequest(request);
-		if (df == null) {
-			return badRequest(errorJSONResponseObject("Expecting some data"));
+		// check data (accept both JSON body with nested object or stringified JSON, and form-encoded payloads)
+		final String sourceId, activity, data;
+		JsonNode jn = request.body().asJson();
+		if (jn != null && jn.isObject()) {
+			sourceId = nss(jn.hasNonNull("source_id") ? jn.get("source_id").asText("") : "");
+			activity = nss(jn.hasNonNull("activity") ? jn.get("activity").asText("") : "");
+			if (jn.hasNonNull("data")) {
+				JsonNode dataNode = jn.get("data");
+				data = (dataNode.isObject() || dataNode.isArray()) ? dataNode.toString() : dataNode.asText("");
+			} else {
+				data = "";
+			}
+		} else {
+			DynamicForm df = formFactory.form().bindFromRequest(request);
+			if (df == null) {
+				return badRequest(errorJSONResponseObject("Expecting some data"));
+			}
+			sourceId = nss(df.get("source_id"));
+			activity = nss(df.get("activity"));
+			data = nss(df.get("data"));
 		}
 
-		String sourceId = nss(df.get("source_id"));
 		if (!ds.isOpenParticipation() && sourceId.isEmpty()) {
 			return notFound(errorJSONResponseObject("Source device not found"));
 		}
-
-		// record the information in the database for this data set
-		final String activity = nss(df.get("activity"));
-		final String data = nss(df.get("data"));
 
 		final TimeseriesDS tssc = (TimeseriesDS) datasetConnector.getDatasetDS(ds);
 

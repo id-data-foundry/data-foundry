@@ -119,7 +119,7 @@ GET       /search                         controllers.swagger.DatasetApiControll
  #      schema:
  #        type: object
  #        properties:
- #          datsets:
+ #          datasets:
  #            description: "Ids of datasets fit the condition"
  #            type: array
  #            items:
@@ -164,7 +164,7 @@ GET       /search/:filter                 controllers.swagger.DatasetApiControll
  #        type: object
  #        required:
  #          - "dataset_name"
- #          - "dataset_id"
+ #          - "project_id"
  #          - "dataset_type"
  #          - "description"
  #          - "start-date"
@@ -184,7 +184,7 @@ GET       /search/:filter                 controllers.swagger.DatasetApiControll
  #            type: "string"
  #          target_object:
  #            type: "string"
- #            description: "For Fitbit and GoogleFit dataset, target_object keeps the scopes in lower case to request data, such as step, calories, etc., check here: https://df-staging.id.tue.nl/documentation/datasets#wearable-dataset-types; for other datasets, target_object is the description for target subjects in this dataset."
+ #            description: "For Fitbit and GoogleFit dataset, target_object keeps the scopes in lower case to request data, such as step, calories, etc. (see Data Foundry Wearable dataset documentation); for other datasets, target_object is the description for target subjects in this dataset."
  #          start-date:
  #            type: "string"
  #            description: "yyyy-mm-dd"
@@ -250,7 +250,7 @@ POST      /add                            controllers.swagger.DatasetApiControll
  #            type: "string"
  #          target_object:
  #            type: "string"
- #            description: "For Fitbit and GoogleFit dataset, target_object keeps the scopes in lower case to request data, such as step, calories, etc., check here: https://df-staging.id.tue.nl/documentation/datasets#wearable-dataset-types; for other datasets, target_object is the description for target subjects in this dataset."
+ #            description: "For Fitbit and GoogleFit dataset, target_object keeps the scopes in lower case to request data, such as step, calories, etc. (see Data Foundry Wearable dataset documentation); for other datasets, target_object is the description for target subjects in this dataset."
  #          start-date:
  #            type: "string"
  #            description: "yyyy-mm-dd"
@@ -474,8 +474,8 @@ GET       /download/:id.json              controllers.swagger.DatasetApiControll
 GET       /download/:id/:filename         controllers.swagger.DatasetApiController.downloadDatasetFile(request: Request, id : Long, filename : String)
 
 ###
- #  summary: add a new record to an IOT dataset
- #  description: Add a new record to an IOT dataset.
+ #  summary: add a new record to an IoT dataset
+ #  description: "Add a new record to an IoT (or Time-series) dataset using user API credentials (X-API-Key + X-API-Token). Accepts either a nested JSON object or an escaped JSON string in `data`. For per-dataset `api_token` device ingestion with flat JSON payloads, use `POST /api/v1/datasets/iot/{id}` instead."
  #  parameters:
  #    - name: "id"
  #      in: "path"
@@ -500,9 +500,9 @@ GET       /download/:id/:filename         controllers.swagger.DatasetApiControll
  #            type: "string"
  #            example: "air quality"
  #          data:
- #            type: string
- #            description: Data as JSON structure, and use '\' to escape the reserved characters.
- #            example: "{\"parameter1\": 2, \"parameter2\": 5}"
+ #            type: object
+ #            description: "Data payload as a JSON object (or an escaped JSON string for backwards compatibility)."
+ #            example: {"parameter1": 2, "parameter2": 5}
  #  responses:
  #    200:
  #      description: success
@@ -512,6 +512,46 @@ GET       /download/:id/:filename         controllers.swagger.DatasetApiControll
  #      description: User or api-token is not valid or user can't access the dataset.
  ###
 POST      /iot/:id                        controllers.swagger.DatasetApiController.addIoTRecord(request: Request, id : Long)
+
+###
+ #  summary: add a new record to a Time-series / IoT dataset (alias for /iot/{id})
+ #  description: "Alias for `POST /api/v2/datasets/iot/{id}`. Accepts either a JSON object or an escaped JSON string in `data`. For per-dataset `api_token` device ingestion with flat JSON payloads, use `POST /api/v1/datasets/iot/{id}`."
+ #  parameters:
+ #    - name: "id"
+ #      in: "path"
+ #      description: "Dataset id"
+ #      required: true
+ #      type: "integer"
+ #      format: "int64"
+ #    - name: "body"
+ #      in: "body"
+ #      required: true
+ #      schema:
+ #        type: object
+ #        required:
+ #          - "source_id"
+ #          - "activity"
+ #          - "data"
+ #        properties:
+ #          source_id:
+ #            type: "string"
+ #            description: "Reference id of the device to get data"
+ #          activity:
+ #            type: "string"
+ #            example: "air quality"
+ #          data:
+ #            type: object
+ #            description: "Data payload as a JSON object (or an escaped JSON string for backwards compatibility)."
+ #            example: {"parameter1": 2, "parameter2": 5}
+ #  responses:
+ #    200:
+ #      description: success
+ #    400:
+ #      description: Not valid user.
+ #    403:
+ #      description: User or api-token is not valid or user can't access the dataset.
+ ###
+POST      /ts/:id                         controllers.swagger.DatasetApiController.addIoTRecord(request: Request, id : Long)
 
 ###
  #  summary: get a specific item from an ENTITY dataset
