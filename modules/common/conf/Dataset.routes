@@ -515,6 +515,7 @@ POST      /iot/:id                        controllers.swagger.DatasetApiControll
 
 ###
  #  summary: add a new record to a Time-series / IoT dataset (alias for /iot/{id})
+ #  operationId: addTsRecord
  #  description: "Alias for `POST /api/v2/datasets/iot/{id}`. Accepts either a JSON object or an escaped JSON string in `data`. For per-dataset `api_token` device ingestion with flat JSON payloads, use `POST /api/v1/datasets/iot/{id}`."
  #  parameters:
  #    - name: "id"

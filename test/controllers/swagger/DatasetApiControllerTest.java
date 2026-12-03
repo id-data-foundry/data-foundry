@@ -3,6 +3,7 @@ package controllers.swagger;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static play.mvc.Http.Status.BAD_REQUEST;
 import static play.mvc.Http.Status.FORBIDDEN;
 import static play.mvc.Http.Status.NOT_FOUND;
 import static play.mvc.Http.Status.OK;
@@ -13,6 +14,7 @@ import static play.test.Helpers.PUT;
 import static play.test.Helpers.contentAsString;
 import static play.test.Helpers.route;
 
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.Before;
@@ -26,6 +28,7 @@ import models.Dataset;
 import models.DatasetType;
 import models.Person;
 import models.Project;
+import models.sr.Device;
 import play.Application;
 import play.inject.guice.GuiceApplicationBuilder;
 import play.libs.Json;
@@ -293,6 +296,64 @@ public class DatasetApiControllerTest extends WithApplication {
 				authenticatedRequest(POST, "/api/v2/datasets/ts/" + ds.getId(), user.getAccesscode())
 						.bodyJson(nestedRecord));
 		assertEquals(OK, tsAliasResult.status());
+	}
+
+	@Test
+	public void testIoTRecordBackwardsCompat() {
+		Person user = createUser("IoTCompatUser", "iotcompat@example.com");
+		Project p = createProject(user, "IoT Compat Project");
+		Dataset ds = createDataset(p, "IoT Compat DS", DatasetType.IOT);
+		ds.setOpenParticipation(false);
+		ds.update();
+
+		Device device = new Device();
+		device.setProject(p);
+		device.create();
+		device.setName("Compat Device");
+		device.setRefId("dev_qs_1");
+		device.save();
+
+		// Non-open-participation dataset with a registered device: stringified JSON, nested JSON, and form-encoded payloads
+		ObjectNode stringifiedBody = Json.newObject();
+		stringifiedBody.put("source_id", "dev_qs_1");
+		stringifiedBody.put("activity", "str_act");
+		stringifiedBody.put("data", "{\"val\": 111}");
+
+		Result strResult = route(app,
+				authenticatedRequest(POST, "/api/v2/datasets/iot/" + ds.getId(), user.getAccesscode())
+						.bodyJson(stringifiedBody));
+		assertEquals(OK, strResult.status());
+
+		ObjectNode nestedBody = Json.newObject();
+		nestedBody.put("source_id", "dev_qs_1");
+		nestedBody.put("activity", "nested_act");
+		nestedBody.set("data", Json.newObject().put("val", 789));
+
+		Result nestedResult = route(app,
+				authenticatedRequest(POST, "/api/v2/datasets/iot/" + ds.getId(), user.getAccesscode())
+						.bodyJson(nestedBody));
+		assertEquals(OK, nestedResult.status());
+
+		// Form-encoded payload
+		Result formResult = route(app,
+				authenticatedRequest(POST, "/api/v2/datasets/iot/" + ds.getId(), user.getAccesscode())
+						.bodyForm(Map.of("source_id", "dev_qs_1", "activity", "form_act", "data", "{\"val\": 321}")));
+		assertEquals(OK, formResult.status());
+
+		// TIMESERIES dataset should also be accepted
+		Dataset tsDs = createDataset(p, "TS Compat DS", DatasetType.TIMESERIES);
+		Result tsResult = route(app,
+				authenticatedRequest(POST, "/api/v2/datasets/iot/" + tsDs.getId(), user.getAccesscode())
+						.bodyJson(nestedBody));
+		assertEquals(OK, tsResult.status());
+
+		// Non-IoT dataset should return 400 with updated message mentioning Time-series
+		Dataset entityDs = createDataset(p, "Entity Reject DS", DatasetType.ENTITY);
+		Result wrongTypeResult = route(app,
+				authenticatedRequest(POST, "/api/v2/datasets/iot/" + entityDs.getId(), user.getAccesscode())
+						.bodyJson(nestedBody));
+		assertEquals(BAD_REQUEST, wrongTypeResult.status());
+		assertTrue(contentAsString(wrongTypeResult).contains("Time-series"));
 	}
 
 	@Test

@@ -817,7 +817,7 @@ public class DatasetApiController extends AbstractApiController {
 		Dataset ds = Dataset.find.byId(id);
 		if (ds == null || (ds.getDsType() != DatasetType.IOT && ds.getDsType() != DatasetType.TIMESERIES)) {
 			return badRequest(errorJSONResponseObject(
-					"No or invalid dataset ID given. Only IoT dataset is available for this request."));
+					"No or invalid dataset ID given. Only IoT or Time-series datasets are supported for this request."));
 		} else if (!ds.canAppend()) {
 			return forbidden(errorJSONResponseObject("Dataset is closed (adjust start and end dates to open)."));
 		}
@@ -829,27 +829,14 @@ public class DatasetApiController extends AbstractApiController {
 			return forbidden(errorJSONResponseObject("Project not accessible for user."));
 		}
 
-		// check data (accept both JSON body with nested object or stringified JSON, and form-encoded payloads)
-		final String sourceId, activity, data;
-		JsonNode jn = request.body().asJson();
-		if (jn != null && jn.isObject()) {
-			sourceId = nss(jn.hasNonNull("source_id") ? jn.get("source_id").asText("") : "");
-			activity = nss(jn.hasNonNull("activity") ? jn.get("activity").asText("") : "");
-			if (jn.hasNonNull("data")) {
-				JsonNode dataNode = jn.get("data");
-				data = (dataNode.isObject() || dataNode.isArray()) ? dataNode.toString() : dataNode.asText("");
-			} else {
-				data = "";
-			}
-		} else {
-			DynamicForm df = formFactory.form().bindFromRequest(request);
-			if (df == null) {
-				return badRequest(errorJSONResponseObject("Expecting some data"));
-			}
-			sourceId = nss(df.get("source_id"));
-			activity = nss(df.get("activity"));
-			data = nss(df.get("data"));
+		// check data (original form binding: form, multipart, and JSON body)
+		DynamicForm df = formFactory.form().bindFromRequest(request);
+		if (df == null) {
+			return badRequest(errorJSONResponseObject("Expecting some data"));
 		}
+		final String sourceId = nss(df.get("source_id"));
+		final String activity = nss(df.get("activity"));
+		final String data = resolveIoTData(request, nss(df.get("data")));
 
 		if (!ds.isOpenParticipation() && sourceId.isEmpty()) {
 			return notFound(errorJSONResponseObject("Source device not found"));
@@ -884,6 +871,25 @@ public class DatasetApiController extends AbstractApiController {
 
 		// response
 		return ok(okJSONResponseObject("Record added."));
+	}
+
+	/**
+	 * Returns the form-bound {@code data} value if present. Otherwise, if the JSON body contains {@code data} as a
+	 * nested object or array (which Play's form binding splits into {@code data.x} keys), returns it serialized as a
+	 * JSON string.
+	 */
+	private static String resolveIoTData(Request request, String formData) {
+		if (!formData.isEmpty()) {
+			return formData;
+		}
+		JsonNode jn = request.body().asJson();
+		if (jn != null && jn.isObject() && jn.hasNonNull("data")) {
+			JsonNode dataNode = jn.get("data");
+			if (dataNode.isObject() || dataNode.isArray()) {
+				return dataNode.toString();
+			}
+		}
+		return formData;
 	}
 
 	///////////////////////////////////////////////////////////////////////////////////////////////////////////////////

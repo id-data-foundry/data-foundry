@@ -3,6 +3,9 @@ package controllers.api;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static play.mvc.Http.Status.BAD_REQUEST;
+import static play.mvc.Http.Status.FORBIDDEN;
+import static play.mvc.Http.Status.NOT_FOUND;
 import static play.mvc.Http.Status.OK;
 import static play.mvc.Http.Status.SEE_OTHER;
 import static play.test.Helpers.GET;
@@ -11,6 +14,7 @@ import static play.test.Helpers.contentAsString;
 import static play.test.Helpers.route;
 
 import java.util.Collections;
+import java.util.Date;
 import java.util.UUID;
 
 import org.junit.Before;
@@ -161,5 +165,94 @@ public class DatasetApiAlignmentTest extends WithApplication {
 		String docsHtml = views.html.home.documentation.render().body();
 		assertTrue(docsHtml.contains("/api/v2/docs/datafoundry.html"));
 		assertTrue(docsHtml.contains("/documentation/Reference/DFapi.html"));
+	}
+
+	@Test
+	public void testV1ApiErrorResponses() {
+		ObjectNode jsonPayload = Json.newObject().put("temperature", 22.5);
+		String csvBody = "activity,temperature\nWALKING,21.0\n";
+
+		// Missing dataset -> 404 on v1 API endpoints (both /iot/ and /ts/ aliases)
+		for (String uri : new String[] {
+				"/api/v1/datasets/iot/999999",
+				"/api/v1/datasets/ts/999999"
+		}) {
+			Result res = route(app, new Http.RequestBuilder()
+					.method(POST).uri(uri)
+					.header("api_token", apiToken)
+					.header("source_id", "sensor-01")
+					.bodyJson(jsonPayload));
+			assertEquals("Missing dataset should return 404 for " + uri, NOT_FOUND, res.status());
+		}
+		for (String uri : new String[] {
+				"/api/v1/datasets/iot/999999/csv",
+				"/api/v1/datasets/ts/999999/csv"
+		}) {
+			Result res = route(app, new Http.RequestBuilder()
+					.method(POST).uri(uri)
+					.header("Content-Type", "text/plain")
+					.header("api_token", apiToken)
+					.header("source_id", "sensor-01")
+					.bodyText(csvBody));
+			assertEquals("Missing dataset CSV upload should return 404 for " + uri, NOT_FOUND, res.status());
+		}
+
+		// Non-IoT dataset -> 400 (instead of ClassCastException 500)
+		Dataset entityDs = datasetConnector.create("Entity Test DS", DatasetType.ENTITY, project, "Desc", "Items", null);
+		entityDs.save();
+		String entityToken = tokenResolverUtil.getDatasetToken(entityDs.getId());
+
+		Result wrongTypeJson = route(app, new Http.RequestBuilder()
+				.method(POST).uri("/api/v1/datasets/iot/" + entityDs.getId())
+				.header("api_token", entityToken)
+				.header("source_id", "sensor-01")
+				.bodyJson(jsonPayload));
+		assertEquals(BAD_REQUEST, wrongTypeJson.status());
+
+		Result wrongTypeCsv = route(app, new Http.RequestBuilder()
+				.method(POST).uri("/api/v1/datasets/iot/" + entityDs.getId() + "/csv")
+				.header("Content-Type", "text/plain")
+				.header("api_token", entityToken)
+				.header("source_id", "sensor-01")
+				.bodyText(csvBody));
+		assertEquals(BAD_REQUEST, wrongTypeCsv.status());
+
+		// Closed IoT dataset -> 403
+		Dataset closedDs = datasetConnector.create("Closed IoT DS", DatasetType.IOT, project, "Closed", "Sensors", null);
+		closedDs.setStart(new Date(System.currentTimeMillis() - 86400000L * 10));
+		closedDs.setEnd(new Date(System.currentTimeMillis() - 86400000L * 2));
+		closedDs.save();
+		String closedToken = tokenResolverUtil.getDatasetToken(closedDs.getId());
+
+		Result closedJson = route(app, new Http.RequestBuilder()
+				.method(POST).uri("/api/v1/datasets/iot/" + closedDs.getId())
+				.header("api_token", closedToken)
+				.header("source_id", "sensor-01")
+				.bodyJson(jsonPayload));
+		assertEquals(FORBIDDEN, closedJson.status());
+
+		Result closedCsv = route(app, new Http.RequestBuilder()
+				.method(POST).uri("/api/v1/datasets/iot/" + closedDs.getId() + "/csv")
+				.header("Content-Type", "text/plain")
+				.header("api_token", closedToken)
+				.header("source_id", "sensor-01")
+				.bodyText(csvBody));
+		assertEquals(FORBIDDEN, closedCsv.status());
+
+		// Legacy web routes keep their 303 redirect behaviour
+		Result legacyLog = route(app, new Http.RequestBuilder()
+				.method(POST).uri("/datasets/ts/log/999999")
+				.header("api_token", apiToken)
+				.header("source_id", "sensor-01")
+				.bodyJson(jsonPayload));
+		assertEquals(SEE_OTHER, legacyLog.status());
+
+		Result legacyLogFile = route(app, new Http.RequestBuilder()
+				.method(POST).uri("/datasets/ts/logFile/999999")
+				.header("Content-Type", "text/plain")
+				.header("api_token", apiToken)
+				.header("source_id", "sensor-01")
+				.bodyText(csvBody));
+		assertEquals(SEE_OTHER, legacyLogFile.status());
 	}
 }

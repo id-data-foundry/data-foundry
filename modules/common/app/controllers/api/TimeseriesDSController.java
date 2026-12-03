@@ -356,6 +356,26 @@ public class TimeseriesDSController extends AbstractDSController {
 	}
 
 	/**
+	 * Validate dataset existence, type, and appendability for v1 token API ingestion endpoints.
+	 *
+	 * @param id dataset ID
+	 * @return an error Result if validation fails, or empty if valid
+	 */
+	private CompletionStage<Optional<Result>> validateApiDataset(final Long id) {
+		return CompletableFuture.supplyAsync(() -> {
+			Dataset ds = Dataset.find.byId(id);
+			if (ds == null) {
+				return Optional.of((Result) notFound("Dataset not found."));
+			} else if (ds.getDsType() != DatasetType.IOT && ds.getDsType() != DatasetType.TIMESERIES) {
+				return Optional.of((Result) badRequest("Only IoT or Time-series datasets are supported."));
+			} else if (!ds.canAppend()) {
+				return Optional.of((Result) forbidden("Dataset is closed (adjust start and end dates to open)."));
+			}
+			return Optional.empty();
+		}, dbExecutor());
+	}
+
+	/**
 	 * header-based submission of log request for a single line / event (API version)
 	 * 
 	 * @param request
@@ -364,7 +384,8 @@ public class TimeseriesDSController extends AbstractDSController {
 	 * @return
 	 */
 	public CompletionStage<Result> logApi(Request request, final Long id, final String activity) {
-		return log(request, id, activity);
+		return validateApiDataset(id).thenCompose(
+				err -> err.isPresent() ? CompletableFuture.completedFuture(err.get()) : log(request, id, activity));
 	}
 
 	/**
@@ -507,7 +528,8 @@ public class TimeseriesDSController extends AbstractDSController {
 	 * @return
 	 */
 	public CompletionStage<Result> logFileApi(Request request, final Long id) {
-		return logFile(request, id);
+		return validateApiDataset(id).thenCompose(
+				err -> err.isPresent() ? CompletableFuture.completedFuture(err.get()) : logFile(request, id));
 	}
 
 	/**
