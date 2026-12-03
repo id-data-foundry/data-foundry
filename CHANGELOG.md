@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.0.0-rc3] - 2026-12-03
+### Added
+- Promote `/iot/` primary routes for IoT / Time-series datasets across v1 (`POST /api/v1/datasets/iot/:id`, `POST /api/v1/datasets/iot/:id/csv`, `TimeseriesDSController.logFileApi`) and v2 (`Dataset.routes`, `DatasetApiController`), keeping `/ts/` routes as active aliases ([4cbcbc3](https://github.com/id-data-foundry/data-foundry/commit/4cbcbc35ad95f69cf3438537a59aafaff5c7e9ab))
+- Add API route and alignment regression test suites (`DatasetApiAlignmentTest`, `DatasetApiControllerTest`, `CodingAgentUtilsTest`) ([4cbcbc3](https://github.com/id-data-foundry/data-foundry/commit/4cbcbc35ad95f69cf3438537a59aafaff5c7e9ab), [0c1923d](https://github.com/id-data-foundry/data-foundry/commit/0c1923dcc716eacca3ba951469d00e49377327b0))
+
+### Changed
+- Clarify v1 Dataset Token API vs. v2 Platform / User OpenAPI across `conf/swagger.yml`, in-app HTTP upload guides (`howtoHTTPPostIoT`, `howtoHTTPPostComplete`, `howtoHTTPPostEntity`, `howtoHTTPPostMedia`), documentation overview, and coding-agent IoT knowledge ([4cbcbc3](https://github.com/id-data-foundry/data-foundry/commit/4cbcbc35ad95f69cf3438537a59aafaff5c7e9ab))
+- Update documentation submodule pointer with v1/v2 API tier guides and landing page citation, team/funding/license cards, and header/footer updates ([4cbcbc3](https://github.com/id-data-foundry/data-foundry/commit/4cbcbc35ad95f69cf3438537a59aafaff5c7e9ab), [0c1923d](https://github.com/id-data-foundry/data-foundry/commit/0c1923dcc716eacca3ba951469d00e49377327b0))
+- Bump version to `1.0.0-rc3` in `build.sbt` and `StringUtils.VERSION`
+
+### Fixed
+- Restore `DynamicForm.bindFromRequest` in `DatasetApiController.addIoTRecord()` with `resolveIoTData` fallback for nested JSON payloads and update dataset type error message ([0c1923d](https://github.com/id-data-foundry/data-foundry/commit/0c1923dcc716eacca3ba951469d00e49377327b0))
+- Add shared `validateApiDataset(id)` helper in `TimeseriesDSController` for `logApi` and `logFileApi` to return HTTP `404`/`400`/`403` responses instead of redirects or `500` ([0c1923d](https://github.com/id-data-foundry/data-foundry/commit/0c1923dcc716eacca3ba951469d00e49377327b0))
+- Set explicit `operationId: addTsRecord` on `POST /ts/:id` in `Dataset.routes` to disambiguate Swagger operation IDs ([0c1923d](https://github.com/id-data-foundry/data-foundry/commit/0c1923dcc716eacca3ba951469d00e49377327b0))
+
 ## [v1.0.0-rc2] - 2026-11-30
 ### Added
 - Add Zenodo source packaging script (`tools/package_zenodo.sh`), citation metadata (`CITATION.cff`), `THIRD_PARTY_LICENSES.md`, `.gitattributes`, and ViperIDE VFS assets (`tools_vfs.tar.gz`, `vm_vfs.tar.gz`) ([ca1dfb9](https://github.com/id-data-foundry/data-foundry/commit/ca1dfb90a291ecf6b746b3eb2e7453a7fd74257d))
@@ -1794,7 +1809,8 @@ Fixed: Improved text used in HostingTour ([42c6e02](https://gitlab.tue.nl/id-dep
 
 ---
 
-[v1.0.0-rc2]: https://github.com/id-data-foundry/data-foundry/compare/v1.0.0-rc1...development
+[v1.0.0-rc3]: https://github.com/id-data-foundry/data-foundry/compare/v1.0.0-rc2...v1.0.0-rc3
+[v1.0.0-rc2]: https://github.com/id-data-foundry/data-foundry/compare/v1.0.0-rc1...v1.0.0-rc2
 [v1.0.0-rc1]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.40...v1.0.0-rc1
 [v0.9.40]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.39...v0.9.40
 [v0.9.39]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.38...v0.9.39
