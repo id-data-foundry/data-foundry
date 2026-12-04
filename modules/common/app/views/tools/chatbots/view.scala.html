@@ -543,6 +543,15 @@
             Include this token in the <code>Authorization: Bearer YOUR_API_KEY</code> HTTP header.
           </div>
 
+          <p style="font-size: 0.95rem; margin-bottom: 16px;">
+            <b>Multi-turn conversations.</b> Leave out <code>conversationId</code> on the first message.
+            The response contains a <code>conversationId</code> (with <code>newConversation: true</code>);
+            send that same <code>conversationId</code> with every following message so the chatbot remembers
+            the conversation. Don't send <code>null</code> or an empty string to continue a session, and use
+            the same API key (and <code>user</code> value, if you set one) for the whole conversation. If you
+            generate your own ID, use 1–64 letters, digits, <code>_</code> or <code>-</code> (a UUID works).
+          </p>
+
           <div class="row">
             <div class="col s12">
               <ul class="tabs" id="api-code-tabs">
@@ -555,10 +564,18 @@
             <!-- cURL -->
             <div id="curl-doc" class="col s12" style="margin-top: 15px;">
               <p><b>Chat API (OpenAI Compatible)</b></p>
-              <pre><code class="api-snippet">curl -X POST "[HOST]/api/v1/chatbots/@dataset.getId()/chat" \
+              <pre><code class="api-snippet"># 1st message: omit conversationId
+curl -X POST "[HOST]/api/v1/chatbots/@dataset.getId()/chat" \
      -H "Authorization: Bearer YOUR_API_KEY" \
      -H "Content-Type: application/json" \
-     -d '{"message": "Hello!", "conversationId": "optional-id"}'</code></pre>
+     -d '{"message": "Hello!"}'
+# -> response contains "conversationId": "3f0c...", "newConversation": true
+
+# following messages: send the returned conversationId back
+curl -X POST "[HOST]/api/v1/chatbots/@dataset.getId()/chat" \
+     -H "Authorization: Bearer YOUR_API_KEY" \
+     -H "Content-Type: application/json" \
+     -d '{"message": "And what about...?", "conversationId": "3f0c..."}'</code></pre>
 
               <p style="margin-top: 15px;"><b>Upload Knowledge Base File</b></p>
               <pre><code class="api-snippet">curl -X POST "[HOST]/api/v1/chatbots/@dataset.getId()/file" \
@@ -573,17 +590,22 @@
               <pre><code class="api-snippet">import requests
 
 url = "[HOST]/api/v1/chatbots/@dataset.getId()/chat"
-headers = {
-    "Authorization": "Bearer YOUR_API_KEY",
-    "Content-Type": "application/json"
-}
-data = {
-    "message": "Hello!",
-    "conversationId": "optional-id"
-}
+headers = {"Authorization": "Bearer YOUR_API_KEY", "Content-Type": "application/json"}
+conversation_id = None
 
-response = requests.post(url, headers=headers, json=data)
-print(response.json())</code></pre>
+def send(message):
+    global conversation_id
+    data = {"message": message}
+    if conversation_id:                     # only include once known
+        data["conversationId"] = conversation_id
+    r = requests.post(url, headers=headers, json=data)
+    r.raise_for_status()
+    body = r.json()
+    conversation_id = body["conversationId"]  # keep for the next turn
+    return body["choices"][0]["message"]["content"]
+
+print(send("Hello!"))
+print(send("And what about...?"))</code></pre>
 
               <p style="margin-top: 15px;"><b>Upload Knowledge Base File</b></p>
               <pre><code class="api-snippet">import requests
@@ -600,19 +622,26 @@ print(response.json())</code></pre>
             <!-- JavaScript -->
             <div id="js-doc" class="col s12" style="margin-top: 15px;">
               <p><b>Chat API (OpenAI Compatible)</b></p>
-              <pre><code class="api-snippet">fetch("[HOST]/api/v1/chatbots/@dataset.getId()/chat", {
-  method: "POST",
-  headers: {
-    "Authorization": "Bearer YOUR_API_KEY",
-    "Content-Type": "application/json"
-  },
-  body: JSON.stringify({
-    message: "Hello!",
-    conversationId: "optional-id"
-  })
-})
-.then(res => res.json())
-.then(console.log);</code></pre>
+              <pre><code class="api-snippet">let conversationId; // undefined until the first reply
+
+async function send(message) {
+  const body = { message };
+  if (conversationId) body.conversationId = conversationId;
+  const res = await fetch("[HOST]/api/v1/chatbots/@dataset.getId()/chat", {
+    method: "POST",
+    headers: { "Authorization": "Bearer YOUR_API_KEY", "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(`${res.status}: ${data.error} ${data.hint ?? ""}`);
+  conversationId = data.conversationId;
+  return data.choices[0].message.content;
+}
+
+(async () => {
+  console.log(await send("Hello!"));
+  console.log(await send("And what about...?"));
+})();</code></pre>
 
               <p style="margin-top: 15px;"><b>Upload Knowledge Base File</b></p>
               <pre><code class="api-snippet">const formData = new FormData();

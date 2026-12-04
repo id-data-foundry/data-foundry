@@ -133,8 +133,115 @@ public class ChatbotController extends AbstractAsyncController {
 		return lower.endsWith("@api.local") || lower.endsWith("@participant.local");
 	}
 
+	static final String CONVERSATION_NOT_ACCESSIBLE = "Conversation is not accessible.";
+
+	/** Values clients commonly send when they mean "no identifier yet". */
+	private static final Set<String> PLACEHOLDER_IDS = Set.of("null", "undefined", "none", "nil");
+
+	/** Outcome of reading the optional conversationId from an API request body. */
+	record ConversationIdResolution(String id, boolean newConversation, String error) {
+		static ConversationIdResolution of(String id, boolean newConversation) {
+			return new ConversationIdResolution(id, newConversation, null);
+		}
+
+		static ConversationIdResolution invalid(String error) {
+			return new ConversationIdResolution(null, false, error);
+		}
+
+		boolean isValid() {
+			return error == null;
+		}
+	}
+
+	/** Outcome of reading an optional end-user identifier ("user" / "userId") from an API request body. */
+	record EndUserIdResolution(String id, String error) {
+		static EndUserIdResolution empty() {
+			return new EndUserIdResolution("", null);
+		}
+
+		static EndUserIdResolution of(String id) {
+			return new EndUserIdResolution(id, null);
+		}
+
+		static EndUserIdResolution invalid(String error) {
+			return new EndUserIdResolution("", error);
+		}
+
+		boolean isValid() {
+			return error == null;
+		}
+	}
+
+	private enum ExtractedValueState {
+		PRESENT, ABSENT, INVALID_TYPE
+	}
+
+	private record ExtractedStringValue(ExtractedValueState state, String value) {
+	}
+
+	/**
+	 * Extract a trimmed non-placeholder string from the first present, non-null field among {@code fieldNames}.
+	 * Accepts JSON strings and integral numbers for backwards compatibility.
+	 */
+	private static ExtractedStringValue extractOptionalApiIdentifier(JsonNode json, String... fieldNames) {
+		if (json == null) {
+			return new ExtractedStringValue(ExtractedValueState.ABSENT, null);
+		}
+		for (String fieldName : fieldNames) {
+			JsonNode node = json.get(fieldName);
+			if (node == null || node.isNull() || node.isMissingNode()) {
+				continue;
+			}
+			if (!node.isTextual() && !node.isIntegralNumber()) {
+				return new ExtractedStringValue(ExtractedValueState.INVALID_TYPE, fieldName);
+			}
+			String raw = node.asText().trim();
+			if (raw.isEmpty() || PLACEHOLDER_IDS.contains(raw.toLowerCase(java.util.Locale.ROOT))) {
+				continue;
+			}
+			return new ExtractedStringValue(ExtractedValueState.PRESENT, raw);
+		}
+		return new ExtractedStringValue(ExtractedValueState.ABSENT, null);
+	}
+
 	public static boolean isValidConversationId(String conversationId) {
 		return conversationId != null && conversationId.matches("^[a-zA-Z0-9_-]{1,64}$");
+	}
+
+	/**
+	 * Resolve the conversationId for an API chat request.
+	 * Missing, null, blank or placeholder values start a new conversation;
+	 * otherwise the value must match isValidConversationId.
+	 */
+	static ConversationIdResolution resolveApiConversationId(JsonNode json) {
+		ExtractedStringValue extracted = extractOptionalApiIdentifier(json, "conversationId");
+		if (extracted.state() == ExtractedValueState.ABSENT) {
+			return ConversationIdResolution.of(UUID.randomUUID().toString(), true);
+		}
+		if (extracted.state() == ExtractedValueState.INVALID_TYPE) {
+			return ConversationIdResolution.invalid("conversationId must be a string");
+		}
+		if (!isValidConversationId(extracted.value())) {
+			return ConversationIdResolution.invalid(
+					"conversationId must be 1-64 characters: letters, digits, '_' or '-'");
+		}
+		return ConversationIdResolution.of(extracted.value(), false);
+	}
+
+	/**
+	 * Resolve the optional end-user identifier ("user" or "userId") for an API chat request.
+	 * Missing, null, blank or placeholder values resolve to empty (no end-user override).
+	 */
+	static EndUserIdResolution resolveApiEndUserId(JsonNode json) {
+		ExtractedStringValue extracted = extractOptionalApiIdentifier(json, "user", "userId");
+		if (extracted.state() == ExtractedValueState.ABSENT) {
+			return EndUserIdResolution.empty();
+		}
+		if (extracted.state() == ExtractedValueState.INVALID_TYPE
+				|| !ChatbotMemoryUtils.isValidEndUserId(extracted.value())) {
+			return EndUserIdResolution.invalid("Invalid user identifier format");
+		}
+		return EndUserIdResolution.of(extracted.value());
 	}
 
 	@Inject
@@ -1688,24 +1795,25 @@ public class ChatbotController extends AbstractAsyncController {
 				return badRequest(Json.newObject().put("error", "Expecting JSON with 'message' field"));
 			}
 			String message = json.get("message").asText();
-			String conversationId = json.has("conversationId") ? json.get("conversationId").asText()
-					: UUID.randomUUID().toString();
-			if (!isValidConversationId(conversationId)) {
-				return badRequest(Json.newObject().put("error", "Invalid conversationId format"));
+			ConversationIdResolution convRes = resolveApiConversationId(json);
+			if (!convRes.isValid()) {
+				return badRequest(Json.newObject()
+						.put("error", "Invalid conversationId format")
+						.put("code", "invalid_conversation_id")
+						.put("detail", convRes.error())
+						.put("hint", "Omit conversationId on the first message and reuse the conversationId "
+								+ "returned in the response for the following messages."));
 			}
+			String conversationId = convRes.id();
 
-			String endUserId = "";
-			if (json.has("user") && !json.get("user").asText().trim().isEmpty()) {
-				endUserId = json.get("user").asText().trim();
-			} else if (json.has("userId") && !json.get("userId").asText().trim().isEmpty()) {
-				endUserId = json.get("userId").asText().trim();
+			EndUserIdResolution endUserRes = resolveApiEndUserId(json);
+			if (!endUserRes.isValid()) {
+				return badRequest(Json.newObject().put("error", endUserRes.error()));
 			}
+			String endUserId = endUserRes.id();
 			if (!endUserId.isEmpty()) {
 				if (isParticipantToken) {
 					return forbidden(Json.newObject().put("error", "Participant tokens cannot override end-user identity"));
-				}
-				if (!ChatbotMemoryUtils.isValidEndUserId(endUserId)) {
-					return badRequest(Json.newObject().put("error", "Invalid user identifier format"));
 				}
 				callerPerson = new Person();
 				callerPerson.setEmail("api_user_" + endUserId + "@project_" + ds.getProject().getId() + ".api");
@@ -1720,8 +1828,17 @@ public class ChatbotController extends AbstractAsyncController {
 			if (resultFragment.response() == null) {
 				return internalServerError(Json.newObject().put("error", "Failed to generate response"));
 			}
-			if ("Conversation is not accessible.".equals(resultFragment.response().renderedContent())) {
-				return forbidden(Json.newObject().put("error", "Conversation is not accessible"));
+			if (CONVERSATION_NOT_ACCESSIBLE.equals(resultFragment.response().renderedContent())) {
+				logger.info("Chatbot API: conversation {} on dataset {} not accessible for caller {}",
+						conversationId, ds.getId(), callerPerson != null ? callerPerson.getEmail() : "unknown");
+				return forbidden(Json.newObject()
+						.put("error", "Conversation is not accessible")
+						.put("code", "conversation_not_accessible")
+						.put("conversationId", conversationId)
+						.put("hint", "This conversationId belongs to a different caller (another API key, "
+								+ "participant token or 'user' value), or was created before the November 2026 "
+								+ "security update. Omit conversationId to start a new conversation, then reuse "
+								+ "the returned conversationId with the same key and 'user' value."));
 			}
 
 			// 6. Format response (OpenAI-compatible)
@@ -1731,6 +1848,7 @@ public class ChatbotController extends AbstractAsyncController {
 			response.put("created", System.currentTimeMillis() / 1000);
 			response.put("model", ds.configuration(Dataset.CHATBOT_MODEL, "unknown"));
 			response.put("conversationId", conversationId);
+			response.put("newConversation", convRes.newConversation());
 			if (!endUserId.isEmpty()) {
 				response.put("user", endUserId);
 			}
@@ -1912,7 +2030,7 @@ public class ChatbotController extends AbstractAsyncController {
 		}
 		if (chOpt.isPresent() && !isConversationAccessibleBy(chOpt.get(), cpds, ds, user)) {
 			return new ConversationFragment(new ConversationItem("user", "", "", ""),
-					new ConversationItem("assistant", "", "", "Conversation is not accessible."));
+					new ConversationItem("assistant", "", "", CONVERSATION_NOT_ACCESSIBLE));
 		}
 		if (!chOpt.isPresent()) {
 			ch = new ConversationHistory(conversationId, new CopyOnWriteArrayList<ConversationItem>(),

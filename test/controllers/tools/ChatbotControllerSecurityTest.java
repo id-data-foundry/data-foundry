@@ -2,6 +2,7 @@ package controllers.tools;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static play.mvc.Http.Status.BAD_REQUEST;
@@ -42,7 +43,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import controllers.tools.ChatbotController.ConversationHistory;
+import controllers.tools.ChatbotController.ConversationIdResolution;
 import controllers.tools.ChatbotController.ConversationItem;
+import controllers.tools.ChatbotController.EndUserIdResolution;
 import datasets.DatasetConnector;
 import models.Dataset;
 import models.DatasetType;
@@ -110,13 +113,15 @@ public class ChatbotControllerSecurityTest extends WithApplication {
 		project.save();
 
 		completeDataset = datasetConnector.create("Chatbot KB", DatasetType.COMPLETE, project, "Complete KB", "Target", "true");
-		completeDataset.getConfiguration().put(Dataset.API_TOKEN, tokenResolver.getDatasetToken(completeDataset.getId()));
 		completeDataset.getConfiguration().put(Dataset.CHATBOT_MODEL, "gpt-4");
 		completeDataset.save();
+		completeDataset.getConfiguration().put(Dataset.API_TOKEN, tokenResolver.getDatasetToken(completeDataset.getId()));
+		completeDataset.update();
 
 		timeseriesDataset = datasetConnector.create("Sensor Timeseries", DatasetType.TIMESERIES, project, "Timeseries DS", "Target", "true");
-		timeseriesDataset.getConfiguration().put(Dataset.API_TOKEN, tokenResolver.getDatasetToken(timeseriesDataset.getId()));
 		timeseriesDataset.save();
+		timeseriesDataset.getConfiguration().put(Dataset.API_TOKEN, tokenResolver.getDatasetToken(timeseriesDataset.getId()));
+		timeseriesDataset.update();
 	}
 
 	private Http.Request createAuthenticatedRequest(String method, String uri, Person user) {
@@ -1085,6 +1090,241 @@ public class ChatbotControllerSecurityTest extends WithApplication {
 		assertEquals(FORBIDDEN, res.status());
 		String content = play.test.Helpers.contentAsString(res);
 		assertTrue(content.contains("Conversation is not accessible"));
+		JsonNode errJson = Json.parse(content);
+		assertEquals("Conversation is not accessible", errJson.path("error").asText());
+		assertEquals("conversation_not_accessible", errJson.path("code").asText());
+		assertEquals(ownerConvId, errJson.path("conversationId").asText());
+		assertFalse(errJson.path("hint").asText().isEmpty());
+		assertFalse("403 response must not leak conversation owner email",
+				content.contains(ownerUser.getEmail()));
+	}
+
+	@Test
+	public void testResolveApiConversationIdNormalizationAndValidation() {
+		// 1. Omitted -> generates UUID, newConversation=true
+		ConversationIdResolution omitted = ChatbotController.resolveApiConversationId(Json.newObject().put("message", "x"));
+		assertTrue(omitted.isValid());
+		assertTrue(omitted.newConversation());
+		assertTrue(ChatbotController.isValidConversationId(omitted.id()));
+		UUID.fromString(omitted.id());
+
+		// 2. JSON null -> generates distinct UUIDs, never "null"
+		ObjectNode nullBody = Json.newObject().put("message", "x");
+		nullBody.putNull("conversationId");
+		ConversationIdResolution nullRes1 = ChatbotController.resolveApiConversationId(nullBody);
+		ConversationIdResolution nullRes2 = ChatbotController.resolveApiConversationId(nullBody);
+		assertTrue(nullRes1.isValid());
+		assertTrue(nullRes1.newConversation());
+		assertNotEquals("null", nullRes1.id());
+		assertNotEquals(nullRes1.id(), nullRes2.id());
+
+		// 3. Blank and placeholder strings -> generate UUID, newConversation=true
+		for (String placeholder : List.of("", "   ", "null", "NULL", "undefined", "None", "nil")) {
+			ObjectNode body = Json.newObject().put("message", "x").put("conversationId", placeholder);
+			ConversationIdResolution res = ChatbotController.resolveApiConversationId(body);
+			assertTrue("Placeholder should be accepted as new conversation: " + placeholder, res.isValid());
+			assertTrue(res.newConversation());
+			assertNotEquals("null", res.id());
+			assertNotEquals(placeholder.trim(), res.id());
+		}
+
+		// 4. Valid explicit IDs (trimmed, integers) -> newConversation=false
+		ConversationIdResolution valid = ChatbotController.resolveApiConversationId(
+				Json.newObject().put("message", "x").put("conversationId", "abc_DEF-123"));
+		assertTrue(valid.isValid());
+		assertFalse(valid.newConversation());
+		assertEquals("abc_DEF-123", valid.id());
+
+		ConversationIdResolution padded = ChatbotController.resolveApiConversationId(
+				Json.newObject().put("message", "x").put("conversationId", "  abc  "));
+		assertTrue(padded.isValid());
+		assertFalse(padded.newConversation());
+		assertEquals("abc", padded.id());
+
+		ConversationIdResolution numeric = ChatbotController.resolveApiConversationId(
+				Json.newObject().put("message", "x").put("conversationId", 12345));
+		assertTrue(numeric.isValid());
+		assertFalse(numeric.newConversation());
+		assertEquals("12345", numeric.id());
+
+		// 5. Invalid string/decimal formats
+		for (String bad : List.of("a.b", "2026-12-04T10:00", "a".repeat(65))) {
+			ConversationIdResolution res = ChatbotController.resolveApiConversationId(
+					Json.newObject().put("message", "x").put("conversationId", bad));
+			assertFalse("Should reject invalid conversationId: " + bad, res.isValid());
+		}
+		ConversationIdResolution floatRes = ChatbotController.resolveApiConversationId(
+				Json.newObject().put("message", "x").put("conversationId", 12.34));
+		assertFalse(floatRes.isValid());
+
+		// 6. Non-string, non-integer types
+		ObjectNode objBody = Json.newObject().put("message", "x");
+		objBody.set("conversationId", Json.newObject());
+		ConversationIdResolution objRes = ChatbotController.resolveApiConversationId(objBody);
+		assertFalse(objRes.isValid());
+		assertTrue(objRes.error().contains("must be a string"));
+
+		ObjectNode arrBody = Json.newObject().put("message", "x");
+		arrBody.set("conversationId", Json.newArray());
+		assertFalse(ChatbotController.resolveApiConversationId(arrBody).isValid());
+
+		ConversationIdResolution boolRes = ChatbotController.resolveApiConversationId(
+				Json.newObject().put("message", "x").put("conversationId", true));
+		assertFalse(boolRes.isValid());
+		assertTrue(boolRes.error().contains("must be a string"));
+	}
+
+	@Test
+	public void testResolveApiEndUserIdNormalizationAndValidation() {
+		// Omitted, null, blank, and placeholders resolve to empty
+		assertEquals("", ChatbotController.resolveApiEndUserId(Json.newObject().put("message", "x")).id());
+
+		ObjectNode nullUserBody = Json.newObject().put("message", "x");
+		nullUserBody.putNull("user");
+		EndUserIdResolution nullRes = ChatbotController.resolveApiEndUserId(nullUserBody);
+		assertTrue(nullRes.isValid());
+		assertEquals("", nullRes.id());
+
+		for (String placeholder : List.of("", "   ", "null", "NULL", "undefined", "None", "nil")) {
+			EndUserIdResolution res = ChatbotController.resolveApiEndUserId(
+					Json.newObject().put("message", "x").put("user", placeholder));
+			assertTrue(res.isValid());
+			assertEquals("", res.id());
+		}
+
+		// Falls back to userId when user is null
+		ObjectNode fallbackBody = Json.newObject().put("message", "x");
+		fallbackBody.putNull("user");
+		fallbackBody.put("userId", "  alice_01  ");
+		EndUserIdResolution fallbackRes = ChatbotController.resolveApiEndUserId(fallbackBody);
+		assertTrue(fallbackRes.isValid());
+		assertEquals("alice_01", fallbackRes.id());
+
+		// Invalid formats and non-string types are rejected
+		assertFalse(ChatbotController.resolveApiEndUserId(
+				Json.newObject().put("message", "x").put("user", "../traversal")).isValid());
+		assertFalse(ChatbotController.resolveApiEndUserId(
+				Json.newObject().put("message", "x").put("user", true)).isValid());
+	}
+
+	@Test
+	public void testChatApiInvalidConversationIdReturns400WithCodeAndHint() throws Exception {
+		String ownerToken = tokenResolver.getParticipationToken(project.getId(), ownerUser.getId());
+		ObjectNode body = Json.newObject().put("message", "Hello").put("conversationId", "a.b");
+		Http.Request req = new Http.RequestBuilder()
+				.method(POST)
+				.uri("/api/v1/chatbots/" + completeDataset.getId() + "/chat")
+				.header("Authorization", "Bearer " + ownerToken)
+				.bodyJson(body)
+				.build();
+
+		Result res = chatbotController.chatApi(req, completeDataset.getId())
+				.toCompletableFuture().get(5, TimeUnit.SECONDS);
+		assertEquals(BAD_REQUEST, res.status());
+		JsonNode json = Json.parse(play.test.Helpers.contentAsString(res));
+		assertEquals("Invalid conversationId format", json.path("error").asText());
+		assertEquals("invalid_conversation_id", json.path("code").asText());
+		assertFalse(json.path("detail").asText().isEmpty());
+		assertFalse(json.path("hint").asText().isEmpty());
+	}
+
+	@Test
+	public void testChatApiNullConversationIdStartsNewSessionWithoutSharedNullCache() throws Exception {
+		String ownerToken = tokenResolver.getParticipationToken(project.getId(), ownerUser.getId());
+		ObjectNode body = Json.newObject().put("message", "Hello");
+		body.putNull("conversationId");
+		Http.Request req = new Http.RequestBuilder()
+				.method(POST)
+				.uri("/api/v1/chatbots/" + completeDataset.getId() + "/chat")
+				.header("Authorization", "Bearer " + ownerToken)
+				.bodyJson(body)
+				.build();
+
+		Result res = chatbotController.chatApi(req, completeDataset.getId())
+				.toCompletableFuture().get(5, TimeUnit.SECONDS);
+		assertEquals(OK, res.status());
+		JsonNode json = Json.parse(play.test.Helpers.contentAsString(res));
+		String returnedId = json.path("conversationId").asText();
+		assertNotEquals("null", returnedId);
+		assertTrue(ChatbotController.isValidConversationId(returnedId));
+		assertTrue(json.path("newConversation").asBoolean());
+		assertFalse("Shared 'null' cache key must not be populated",
+				cache.get("ChatController_chat_" + completeDataset.getId() + "_null").isPresent());
+	}
+
+	@Test
+	public void testChatApiSameCallerCanContinueAndDifferentEndUserIsRejected() throws Exception {
+		// 1. Dataset token can continue its own api_dataset_<id>@api.local conversation
+		String datasetToken = completeDataset.configuration(Dataset.API_TOKEN, "");
+		String dsConvId = "ds-conv-" + UUID.randomUUID();
+		String dsCallerEmail = "api_dataset_" + completeDataset.getId() + "@api.local";
+		List<ConversationItem> dsItems = new ArrayList<>();
+		dsItems.add(new ConversationItem(ConversationItem.USER, "Turn 1", Collections.emptyList(), "<p>Turn 1</p>"));
+		cache.set("ChatController_chat_" + completeDataset.getId() + "_" + dsConvId,
+				new ConversationHistory(dsConvId, dsItems, dsCallerEmail), 3600);
+
+		Http.Request dsContinueReq = new Http.RequestBuilder()
+				.method(POST)
+				.uri("/api/v1/chatbots/" + completeDataset.getId() + "/chat")
+				.header("Authorization", "Bearer " + datasetToken)
+				.bodyJson(Json.newObject().put("message", "Turn 2").put("conversationId", dsConvId))
+				.build();
+		Result dsRes = chatbotController.chatApi(dsContinueReq, completeDataset.getId())
+				.toCompletableFuture().get(5, TimeUnit.SECONDS);
+		assertEquals(OK, dsRes.status());
+		JsonNode dsJson = Json.parse(play.test.Helpers.contentAsString(dsRes));
+		assertEquals(dsConvId, dsJson.path("conversationId").asText());
+		assertFalse(dsJson.path("newConversation").asBoolean());
+
+		// 2. Different end-user ("bob") cannot continue alice's conversation -> 403
+		String ownerToken = tokenResolver.getParticipationToken(project.getId(), ownerUser.getId());
+		String aliceConvId = "alice-conv-" + UUID.randomUUID();
+		String aliceEmail = "api_user_alice@project_" + project.getId() + ".api";
+		List<ConversationItem> aliceItems = new ArrayList<>();
+		aliceItems.add(new ConversationItem(ConversationItem.USER, "Alice turn 1", Collections.emptyList(),
+				"<p>Alice turn 1</p>"));
+		cache.set("ChatController_chat_" + completeDataset.getId() + "_" + aliceConvId,
+				new ConversationHistory(aliceConvId, aliceItems, aliceEmail), 3600);
+
+		Http.Request bobReq = new Http.RequestBuilder()
+				.method(POST)
+				.uri("/api/v1/chatbots/" + completeDataset.getId() + "/chat")
+				.header("Authorization", "Bearer " + ownerToken)
+				.bodyJson(Json.newObject().put("message", "Bob hijack").put("conversationId", aliceConvId)
+						.put("user", "bob"))
+				.build();
+		Result bobRes = chatbotController.chatApi(bobReq, completeDataset.getId())
+				.toCompletableFuture().get(5, TimeUnit.SECONDS);
+		assertEquals(FORBIDDEN, bobRes.status());
+		JsonNode bobJson = Json.parse(play.test.Helpers.contentAsString(bobRes));
+		assertEquals("conversation_not_accessible", bobJson.path("code").asText());
+	}
+
+	@Test
+	public void testChatApiNullUserDoesNotFailParticipantToken() throws Exception {
+		completeDataset.getConfiguration().put(Dataset.CHATBOT_PUBLIC, "true");
+		completeDataset.update();
+
+		models.sr.Participant studyParticipant = new models.sr.Participant("study_part_" + UUID.randomUUID());
+		studyParticipant.save();
+		project.getParticipants().add(studyParticipant);
+		project.update();
+		String studyPartToken = tokenResolver.getParticipationToken(project.getId(), studyParticipant.getId());
+
+		ObjectNode body = Json.newObject().put("message", "Hello");
+		body.putNull("user");
+		Http.Request req = new Http.RequestBuilder()
+				.method(POST)
+				.uri("/api/v1/chatbots/" + completeDataset.getId() + "/chat")
+				.header("Authorization", "Bearer " + studyPartToken)
+				.bodyJson(body)
+				.build();
+
+		Result res = chatbotController.chatApi(req, completeDataset.getId())
+				.toCompletableFuture().get(5, TimeUnit.SECONDS);
+		assertEquals(OK, res.status());
+		JsonNode json = Json.parse(play.test.Helpers.contentAsString(res));
+		assertFalse("Null user must not populate user field", json.has("user"));
 	}
 
 	@Test
