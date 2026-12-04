@@ -1,4 +1,5 @@
 @import services.maintenance.HealthCheckService.AdminHealthSnapshot
+@import services.notifications.NotificationLevel
 @(snapshot: AdminHealthSnapshot)
 @administrator("System health", "health") {
 <style>
@@ -10,7 +11,7 @@
 	.health-card .card-content {
 		padding: 20px 24px;
 	}
-	.health-card .card-title {
+	.card.health-card .card-content .card-title {
 		font-size: 1.2rem;
 		font-weight: 600;
 		color: #2c3e50;
@@ -20,6 +21,26 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.card.health-card .card-content .card-title .badge {
+		float: none;
+		margin-left: auto;
+		height: auto;
+		line-height: 1.4;
+		padding: 3px 10px;
+		font-weight: 500;
+	}
+	.card.health-card.notifications-card {
+		border-top: 3px solid #546e7a;
+		background: #fafbfc;
+	}
+	.card.health-card.notifications-card table span.badge {
+		float: none;
+		display: inline-block;
+		margin-left: 0;
+		margin-right: 4px;
 	}
 	.status-ribbon {
 		display: flex;
@@ -71,7 +92,7 @@
 	<div class="col s12" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
 		<div>
 			<h4>System Health</h4>
-			<p class="grey-text">Live readiness diagnostics, storage checks, and cached external service status.</p>
+			<p class="grey-text">Live readiness diagnostics, storage checks, cached external service status, and recent alerts.</p>
 		</div>
 		<div>
 			<button id="refreshHealthBtn" type="button" class="btn waves-effect waves-light" onclick="refreshHealthData()">
@@ -139,6 +160,74 @@
 	</div>
 </div>
 
+<div class="row">
+	<div class="col s12">
+		<div class="card health-card notifications-card">
+			<div class="card-content">
+				<span class="card-title">
+					<span>Recent System Notifications &amp; Alerts</span>
+					<span class="badge blue-grey lighten-5 blue-grey-text text-darken-2" style="font-size: 0.8rem; border-radius: 4px;">Last 50 events</span>
+				</span>
+				<p class="grey-text">In-memory log of recent system notifications and alerts.</p>
+				<div id="notificationsContainer">
+				@if(snapshot.recentNotifications().isEmpty()) {
+					<p class="grey-text" style="margin-top: 15px;"><i>No notifications recorded in memory yet.</i></p>
+				} else {
+					<table class="striped responsive-table" style="margin-top: 15px;">
+						<thead>
+							<tr>
+								<th>Time</th>
+								<th>Severity</th>
+								<th>Title</th>
+								<th>Message</th>
+								<th>Channels</th>
+								<th>Status</th>
+							</tr>
+						</thead>
+						<tbody>
+						@for(record <- snapshot.recentNotifications()) {
+							<tr>
+								<td style="white-space: nowrap;"><small>@record.getFormattedTime()</small></td>
+								<td>
+									@if(record.getLevel() == NotificationLevel.CRITICAL) {
+										<span class="new badge red darken-2" data-badge-caption="CRITICAL"></span>
+									} else { @if(record.getLevel() == NotificationLevel.ERROR) {
+										<span class="new badge red" data-badge-caption="ERROR"></span>
+									} else { @if(record.getLevel() == NotificationLevel.WARNING) {
+										<span class="new badge orange" data-badge-caption="WARN"></span>
+									} else {
+										<span class="new badge blue" data-badge-caption="INFO"></span>
+									}}}
+								</td>
+								<td><b>@record.getTitle()</b></td>
+								<td><small>@record.getMessage()</small></td>
+								<td>
+									@if(record.getTargetChannels().isEmpty()) {
+										<span class="grey-text">none</span>
+									} else {
+										@for(ch <- record.getTargetChannels()) {
+											<span class="badge" data-badge-caption="@ch"></span>
+										}
+									}
+								</td>
+								<td>
+									@if(record.isSuccess()) {
+										<span class="green-text">✅ Delivered</span>
+									} else {
+										<span class="grey-text">⚪ None</span>
+									}
+								</td>
+							</tr>
+						}
+						</tbody>
+					</table>
+				}
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+
 <script type="text/javascript">
 	function setChip(id, text, cls) {
 		var el = document.getElementById(id);
@@ -150,6 +239,105 @@
 	function setText(id, text) {
 		var el = document.getElementById(id);
 		if (el) el.textContent = text;
+	}
+
+	function renderNotifications(records) {
+		var container = document.getElementById("notificationsContainer");
+		if (!container) return;
+		container.textContent = "";
+		if (!records || records.length === 0) {
+			var emptyP = document.createElement("p");
+			emptyP.className = "grey-text";
+			emptyP.style.marginTop = "15px";
+			var emptyI = document.createElement("i");
+			emptyI.textContent = "No notifications recorded in memory yet.";
+			emptyP.appendChild(emptyI);
+			container.appendChild(emptyP);
+			return;
+		}
+		var table = document.createElement("table");
+		table.className = "striped responsive-table";
+		table.style.marginTop = "15px";
+		var thead = document.createElement("thead");
+		var headRow = document.createElement("tr");
+		["Time", "Severity", "Title", "Message", "Channels", "Status"].forEach(function(h) {
+			var th = document.createElement("th");
+			th.textContent = h;
+			headRow.appendChild(th);
+		});
+		thead.appendChild(headRow);
+		table.appendChild(thead);
+
+		var tbody = document.createElement("tbody");
+		records.forEach(function(rec) {
+			var tr = document.createElement("tr");
+
+			var tdTime = document.createElement("td");
+			tdTime.style.whiteSpace = "nowrap";
+			var smTime = document.createElement("small");
+			smTime.textContent = rec.time || "";
+			tdTime.appendChild(smTime);
+			tr.appendChild(tdTime);
+
+			var tdLevel = document.createElement("td");
+			var lvlBadge = document.createElement("span");
+			var lvl = (rec.level || "INFO").toUpperCase();
+			if (lvl === "CRITICAL") {
+				lvlBadge.className = "new badge red darken-2";
+				lvlBadge.setAttribute("data-badge-caption", "CRITICAL");
+			} else if (lvl === "ERROR") {
+				lvlBadge.className = "new badge red";
+				lvlBadge.setAttribute("data-badge-caption", "ERROR");
+			} else if (lvl === "WARNING") {
+				lvlBadge.className = "new badge orange";
+				lvlBadge.setAttribute("data-badge-caption", "WARN");
+			} else {
+				lvlBadge.className = "new badge blue";
+				lvlBadge.setAttribute("data-badge-caption", "INFO");
+			}
+			tdLevel.appendChild(lvlBadge);
+			tr.appendChild(tdLevel);
+
+			var tdTitle = document.createElement("td");
+			var bTitle = document.createElement("b");
+			bTitle.textContent = rec.title || "";
+			tdTitle.appendChild(bTitle);
+			tr.appendChild(tdTitle);
+
+			var tdMsg = document.createElement("td");
+			var smMsg = document.createElement("small");
+			smMsg.textContent = rec.message || "";
+			tdMsg.appendChild(smMsg);
+			tr.appendChild(tdMsg);
+
+			var tdChannels = document.createElement("td");
+			var chs = rec.channels || [];
+			if (chs.length === 0) {
+				var noneSpan = document.createElement("span");
+				noneSpan.className = "grey-text";
+				noneSpan.textContent = "none";
+				tdChannels.appendChild(noneSpan);
+			} else {
+				chs.forEach(function(ch) {
+					var chBadge = document.createElement("span");
+					chBadge.className = "badge";
+					chBadge.setAttribute("data-badge-caption", ch);
+					tdChannels.appendChild(chBadge);
+				});
+			}
+			tr.appendChild(tdChannels);
+
+			var tdStatus = document.createElement("td");
+			var stSpan = document.createElement("span");
+			stSpan.className = rec.success ? "green-text" : "grey-text";
+			stSpan.textContent = rec.success ? "✅ Delivered" : "⚪ None";
+			tdStatus.appendChild(stSpan);
+			tr.appendChild(tdStatus);
+
+			tbody.appendChild(tr);
+		});
+		table.appendChild(tbody);
+		container.appendChild(table);
 	}
 
 	function refreshHealthData() {
@@ -193,6 +381,7 @@
 				var maxMb = Math.round((jvm.heapMaxBytes || 0) / (1024 * 1024));
 				setText("valHeap", usedMb + " MB / " + maxMb + " MB");
 				setText("valUptime", Math.round((jvm.uptimeMs || 0) / 1000) + " s");
+				renderNotifications(data.notifications);
 				setText("healthUpdatedAt", "Updated " + new Date().toLocaleTimeString());
 			})
 			.catch(function(err) {

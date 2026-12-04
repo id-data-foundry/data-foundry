@@ -747,6 +747,23 @@ public class AdminController extends AbstractAsyncController {
 		jvmNode.put("uptimeMs", s.jvmUptimeMs());
 		root.set("jvm", jvmNode);
 
+		com.fasterxml.jackson.databind.node.ArrayNode notificationsNode = Json.newArray();
+		for (services.notifications.NotificationRecord rec : s.recentNotifications()) {
+			ObjectNode item = Json.newObject();
+			item.put("time", rec.getFormattedTime());
+			item.put("level", rec.getLevel() != null ? rec.getLevel().name() : "INFO");
+			item.put("title", rec.getTitle());
+			item.put("message", rec.getMessage());
+			com.fasterxml.jackson.databind.node.ArrayNode channels = Json.newArray();
+			for (String ch : rec.getTargetChannels()) {
+				channels.add(ch);
+			}
+			item.set("channels", channels);
+			item.put("success", rec.isSuccess());
+			notificationsNode.add(item);
+		}
+		root.set("notifications", notificationsNode);
+
 		return root;
 	}
 

@@ -13,7 +13,7 @@
 	.config-card .card-content {
 		padding: 20px 24px;
 	}
-	.config-card .card-title {
+	.card.config-card .card-content .card-title {
 		font-size: 1.25rem;
 		font-weight: 600;
 		color: #2c3e50;
@@ -23,6 +23,16 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.card.config-card .card-content .card-title .badge {
+		float: none;
+		margin-left: auto;
+		height: auto;
+		line-height: 1.4;
+		padding: 3px 10px;
+		font-weight: 500;
 	}
 	.config-card .section-subtitle {
 		font-size: 0.95rem;
@@ -262,6 +272,9 @@
 					@configOption(ConfigurationUtils.DF_NOTIFICATIONS_PUSHOVER_USER)
 					@configOption(ConfigurationUtils.DF_NOTIFICATIONS_PUSHOVER_DEVICE)
 				</div>
+				<p class="desc" style="margin-top: 12px;">
+					<a href="@routes.AdminController.health()">View recent notifications &amp; alerts on System Health &rarr;</a>
+				</p>
 			</div>
 		</div>
 	</div>
@@ -355,66 +368,6 @@
 				</div>
 			</div>
 		</div>
-	</div>
-</div>
-
-<!-- Card 7: Recent System Notifications & Alerts Table -->
-<div class="card config-card">
-	<div class="card-content">
-		<span class="card-title">Recent System Notifications & Alerts</span>
-		<p class="grey-text">In-memory log of recent system notifications and alerts (last 50).</p>
-		@if(config.getRecentNotifications().isEmpty()) {
-			<p class="grey-text" style="margin-top: 15px;"><i>No notifications recorded in memory yet.</i></p>
-		} else {
-			<table class="striped responsive-table" style="margin-top: 15px;">
-				<thead>
-					<tr>
-						<th>Time</th>
-						<th>Severity</th>
-						<th>Title</th>
-						<th>Message</th>
-						<th>Channels</th>
-						<th>Status</th>
-					</tr>
-				</thead>
-				<tbody>
-				@for(record <- config.getRecentNotifications()) {
-					<tr>
-						<td style="white-space: nowrap;"><small>@record.getFormattedTime()</small></td>
-						<td>
-							@if(record.getLevel() == services.notifications.NotificationLevel.CRITICAL) {
-								<span class="new badge red darken-2" data-badge-caption="CRITICAL"></span>
-							} else { @if(record.getLevel() == services.notifications.NotificationLevel.ERROR) {
-								<span class="new badge red" data-badge-caption="ERROR"></span>
-							} else { @if(record.getLevel() == services.notifications.NotificationLevel.WARNING) {
-								<span class="new badge orange" data-badge-caption="WARN"></span>
-							} else {
-								<span class="new badge blue" data-badge-caption="INFO"></span>
-							}}}
-						</td>
-						<td><b>@record.getTitle()</b></td>
-						<td><small>@record.getMessage()</small></td>
-						<td>
-							@if(record.getTargetChannels().isEmpty()) {
-								<span class="grey-text">none</span>
-							} else {
-								@for(ch <- record.getTargetChannels()) {
-									<span class="badge" data-badge-caption="@ch"></span>
-								}
-							}
-						</td>
-						<td>
-							@if(record.isSuccess()) {
-								<span class="green-text">✅ Delivered</span>
-							} else {
-								<span class="grey-text">⚪ None</span>
-							}
-						</td>
-					</tr>
-				}
-				</tbody>
-			</table>
-		}
 	</div>
 </div>
 

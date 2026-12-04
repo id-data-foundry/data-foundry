@@ -25,6 +25,8 @@ import play.inject.ApplicationLifecycle;
 import services.api.ai.LocalModelMetadata;
 import services.api.ai.UnmanagedAIApiService;
 import services.inlets.OOCSIService;
+import services.notifications.NotificationRecord;
+import services.notifications.Notifications;
 import utils.concurrent.DatabaseExecutionContext;
 import utils.conf.ConfigurationUtils;
 
@@ -71,7 +73,8 @@ public class HealthCheckService {
 			boolean datasetMigrationCompleted,
 			long jvmHeapUsedBytes,
 			long jvmHeapMaxBytes,
-			long jvmUptimeMs) {
+			long jvmUptimeMs,
+			java.util.List<NotificationRecord> recentNotifications) {
 	}
 
 	public record DbProbeResult(boolean up, long latencyMs) {
@@ -190,6 +193,7 @@ public class HealthCheckService {
 			long heapUsed = rt.totalMemory() - rt.freeMemory();
 			long heapMax = rt.maxMemory();
 			long uptime = ManagementFactory.getRuntimeMXBean().getUptime();
+			java.util.List<NotificationRecord> recentNotifications = Notifications.getRecentNotifications();
 
 			return new AdminHealthSnapshot(
 					readiness,
@@ -210,7 +214,8 @@ public class HealthCheckService {
 					migrationDone,
 					heapUsed,
 					heapMax,
-					uptime);
+					uptime,
+					recentNotifications != null ? recentNotifications : java.util.Collections.emptyList());
 		});
 	}
 

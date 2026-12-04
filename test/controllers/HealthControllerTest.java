@@ -282,6 +282,7 @@ public class HealthControllerTest extends WithApplication {
 		String html = Helpers.contentAsString(adminPage);
 		assertTrue(html.contains("System Health"));
 		assertTrue(html.contains("/admin/health/data"));
+		assertTrue(html.contains("Recent System Notifications"));
 
 		Result adminJson = adminController.healthData(buildAuthenticatedRequest("GET", "/admin/health/data", admin))
 				.toCompletableFuture().get(3, TimeUnit.SECONDS);
@@ -295,6 +296,20 @@ public class HealthControllerTest extends WithApplication {
 		assertEquals("probing", json.get("ai").get("status").asText());
 		assertTrue(json.has("oocsi"));
 		assertTrue(json.has("jvm"));
+		assertTrue(json.has("notifications"));
+		assertTrue(json.get("notifications").isArray());
+
+		utils.conf.Configurator cfgForView = new utils.conf.Configurator(
+				app.injector().instanceOf(play.Environment.class),
+				ConfigFactory.parseString("df.processing.ai.baseurl = \"http://localhost:9191/v1\""));
+		String configHtml = views.html.admin.configuration.render(cfgForView).body();
+		assertTrue(configHtml.contains("AI Gateway: Configured"));
+		assertFalse(configHtml.contains("AI Gateway: Online"));
+		assertTrue(configHtml.contains("Dual STT Active"));
+		assertTrue(configHtml.contains(".card.config-card .card-content .card-title"));
+		assertTrue(configHtml.contains("/admin/health"));
+		assertFalse("Notifications table should be moved to System Health",
+				configHtml.contains("Recent System Notifications & Alerts"));
 	}
 
 	@Test
