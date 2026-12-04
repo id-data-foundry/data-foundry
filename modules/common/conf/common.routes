@@ -19,6 +19,8 @@ POST		/dev/data											controllers.DBController.generateData(request: Request
 
 GET 		/.well-known/security.txt							controllers.HomeController.securityTxt(request: Request)
 GET 		/security.txt										controllers.HomeController.securityTxt(request: Request)
+GET 		/healthz											controllers.HealthController.healthz(request: Request)
+GET 		/readyz												controllers.HealthController.readyz(request: Request)
 
 # icons -------------------------------------------------------------------------------------------------------------------
 
@@ -60,6 +62,8 @@ GET			/admin/users											controllers.AdminController.users(request: Request)
 GET			/admin/projects										controllers.AdminController.projects(request: Request)
 GET			/admin/api											controllers.AdminController.api(request: Request)
 GET			/admin/database										controllers.AdminController.database(request: Request)
+GET			/admin/health										controllers.AdminController.health(request: Request)
+GET			/admin/health/data									controllers.AdminController.healthData(request: Request)
 GET			/admin/configuration									controllers.AdminController.configuration(request: Request)
 GET			/admin/publicDatasets									controllers.AdminController.publicDatasets(request: Request, type: String ?= "", page: Int ?= 0)
 GET			/admin/publicWebsites									controllers.AdminController.publicWebsites(request: Request, page: Int ?= 0)

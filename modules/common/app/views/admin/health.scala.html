@@ -1,0 +1,203 @@
+@import services.maintenance.HealthCheckService.AdminHealthSnapshot
+@(snapshot: AdminHealthSnapshot)
+@administrator("System health", "health") {
+<style>
+	.health-card {
+		border-radius: 8px;
+		margin-bottom: 24px;
+		box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+	}
+	.health-card .card-content {
+		padding: 20px 24px;
+	}
+	.health-card .card-title {
+		font-size: 1.2rem;
+		font-weight: 600;
+		color: #2c3e50;
+		border-bottom: 1px solid #edf2f7;
+		padding-bottom: 10px;
+		margin-bottom: 16px;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.status-ribbon {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+		align-items: center;
+		margin-bottom: 20px;
+	}
+	.status-chip {
+		display: inline-flex;
+		align-items: center;
+		padding: 4px 12px;
+		border-radius: 16px;
+		font-size: 0.85rem;
+		font-weight: 500;
+		background: #eceff1;
+		color: #455a64;
+	}
+	.status-chip.active {
+		background: #e8f5e9;
+		color: #2e7d32;
+	}
+	.status-chip.warning {
+		background: #fff3e0;
+		color: #e65100;
+	}
+	.status-chip.error {
+		background: #ffebee;
+		color: #c62828;
+	}
+	.health-metric {
+		margin-bottom: 10px;
+		display: flex;
+		justify-content: space-between;
+		border-bottom: 1px dashed #eceff1;
+		padding-bottom: 6px;
+	}
+	.health-metric .label {
+		color: #546e7a;
+		font-weight: 500;
+	}
+	.health-metric .value {
+		color: #263238;
+		font-family: monospace;
+	}
+</style>
+
+<div class="row" style="margin-bottom: 8px;">
+	<div class="col s12" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+		<div>
+			<h4>System Health</h4>
+			<p class="grey-text">Live readiness diagnostics, storage checks, and cached external service status.</p>
+		</div>
+		<div>
+			<button id="refreshHealthBtn" type="button" class="btn waves-effect waves-light" onclick="refreshHealthData()">
+				Refresh
+			</button>
+		</div>
+	</div>
+</div>
+
+<div class="row">
+	<div class="col s12">
+		<div class="status-ribbon" id="healthStatusRibbon">
+			<span id="chipOverall" class="status-chip @if(snapshot.readiness().ready()){active}else{error}">
+				Platform: @if(snapshot.readiness().ready()){Ready}else{Unavailable}
+			</span>
+			<span id="chipDb" class="status-chip @if(snapshot.readiness().databaseUp()){active}else{error}">
+				Database: @if(snapshot.readiness().databaseUp()){OK (@{snapshot.readiness().databaseLatencyMs()} ms)}else{Down}
+			</span>
+			<span id="chipStorage" class="status-chip @if(snapshot.readiness().storageWritable()){active}else{error}">
+				Storage: @if(snapshot.readiness().storageWritable()){Writable}else{Not Writable}
+			</span>
+			<span id="chipAi" class="status-chip @if("online".equals(snapshot.aiStatus())){active}else if("offline".equals(snapshot.aiStatus())){warning}">
+				AI Backend: @if("unconfigured".equals(snapshot.aiStatus())){Unconfigured}else if("online".equals(snapshot.aiStatus())){Online}else if("offline".equals(snapshot.aiStatus())){Offline}else{Probing...}
+			</span>
+			<span id="chipOocsi" class="status-chip @if(!snapshot.oocsiConfigured()){}else if(snapshot.oocsiConnected()){active}else{warning}">
+				OOCSI: @if(!snapshot.oocsiConfigured()){Unconfigured}else if(snapshot.oocsiConnected()){Connected}else{Disconnected}
+			</span>
+			<small id="healthUpdatedAt" class="grey-text" style="margin-left: auto;">
+				Cached probe (3s TTL)
+			</small>
+		</div>
+	</div>
+</div>
+
+<div class="row">
+	<div class="col s12 m6">
+		<div class="card health-card">
+			<div class="card-content">
+				<span class="card-title">Core Readiness (<code>/readyz</code>)</span>
+				<div class="health-metric"><span class="label">Shutting Down</span><span class="value" id="valShuttingDown">@snapshot.readiness().shuttingDown()</span></div>
+				<div class="health-metric"><span class="label">Evolutions Up To Date</span><span class="value" id="valEvolutions">@snapshot.readiness().evolutionsUpToDate()</span></div>
+				<div class="health-metric"><span class="label">Database Status</span><span class="value" id="valDbUp">@snapshot.readiness().databaseUp()</span></div>
+				<div class="health-metric"><span class="label">Database Latency</span><span class="value" id="valDbLatency">@snapshot.readiness().databaseLatencyMs() ms</span></div>
+				<div class="health-metric"><span class="label">Dataset Migration Completed</span><span class="value" id="valMigration">@snapshot.datasetMigrationCompleted()</span></div>
+				<div class="health-metric"><span class="label">Upload Directory</span><span class="value" id="valStoragePath">@snapshot.readiness().storagePath()</span></div>
+				<div class="health-metric"><span class="label">Upload Directory Writable</span><span class="value" id="valStorageWritable">@snapshot.readiness().storageWritable()</span></div>
+			</div>
+		</div>
+	</div>
+
+	<div class="col s12 m6">
+		<div class="card health-card">
+			<div class="card-content">
+				<span class="card-title">Runtime &amp; Soft Dependencies</span>
+				<div class="health-metric"><span class="label">AI Text-to-Text</span><span class="value" id="valAiT2t">@snapshot.aiTextToText()</span></div>
+				<div class="health-metric"><span class="label">AI Image Generation</span><span class="value" id="valAiT2i">@snapshot.aiTextToImage()</span></div>
+				<div class="health-metric"><span class="label">AI Speech-to-Text (Batch / Live)</span><span class="value" id="valAiStt">@snapshot.aiStt() / @snapshot.aiSttRealtime()</span></div>
+				<div class="health-metric"><span class="label">AI Text-to-Speech</span><span class="value" id="valAiTts">@snapshot.aiTts()</span></div>
+				<div class="health-metric"><span class="label">AI Consecutive Failures</span><span class="value" id="valAiFailures">@snapshot.aiConsecutiveFailures()</span></div>
+				<div class="health-metric"><span class="label">OOCSI Connected / Last Ping</span><span class="value" id="valOocsi">@snapshot.oocsiConnected() (@{snapshot.oocsiLastPingAgeMs()} ms ago)</span></div>
+				<div class="health-metric"><span class="label">JVM Heap (Used / Max)</span><span class="value" id="valHeap">@{(snapshot.jvmHeapUsedBytes() / (1024 * 1024))} MB / @{(snapshot.jvmHeapMaxBytes() / (1024 * 1024))} MB</span></div>
+				<div class="health-metric"><span class="label">JVM Uptime</span><span class="value" id="valUptime">@{(snapshot.jvmUptimeMs() / 1000)} s</span></div>
+			</div>
+		</div>
+	</div>
+</div>
+
+<script type="text/javascript">
+	function setChip(id, text, cls) {
+		var el = document.getElementById(id);
+		if (!el) return;
+		el.textContent = text;
+		el.className = "status-chip" + (cls ? " " + cls : "");
+	}
+
+	function setText(id, text) {
+		var el = document.getElementById(id);
+		if (el) el.textContent = text;
+	}
+
+	function refreshHealthData() {
+		fetch("@routes.AdminController.healthData()", { headers: { "Accept": "application/json" } })
+			.then(function(res) {
+				if (!res.ok) throw new Error("HTTP " + res.status);
+				return res.json();
+			})
+			.then(function(data) {
+				var r = data.readiness || {};
+				var ai = data.ai || {};
+				var caps = ai.capabilities || {};
+				var oocsi = data.oocsi || {};
+				var jvm = data.jvm || {};
+
+				setChip("chipOverall", "Platform: " + (r.ready ? "Ready" : "Unavailable"), r.ready ? "active" : "error");
+				setChip("chipDb", "Database: " + (r.databaseUp ? "OK (" + r.databaseLatencyMs + " ms)" : "Down"), r.databaseUp ? "active" : "error");
+				setChip("chipStorage", "Storage: " + (r.storageWritable ? "Writable" : "Not Writable"), r.storageWritable ? "active" : "error");
+				var aiStatus = ai.status || (!ai.configured ? "unconfigured" : (ai.online ? "online" : "offline"));
+				var aiLabel = aiStatus === "online" ? "Online" : (aiStatus === "offline" ? "Offline" : (aiStatus === "probing" ? "Probing..." : "Unconfigured"));
+				var aiCls = aiStatus === "online" ? "active" : (aiStatus === "offline" ? "warning" : "");
+				setChip("chipAi", "AI Backend: " + aiLabel, aiCls);
+				setChip("chipOocsi", "OOCSI: " + (!oocsi.configured ? "Unconfigured" : (oocsi.connected ? "Connected" : "Disconnected")), !oocsi.configured ? "" : (oocsi.connected ? "active" : "warning"));
+
+				setText("valShuttingDown", String(Boolean(r.shuttingDown)));
+				setText("valEvolutions", String(Boolean(r.evolutionsUpToDate)));
+				setText("valDbUp", String(Boolean(r.databaseUp)));
+				setText("valDbLatency", (r.databaseLatencyMs != null ? r.databaseLatencyMs : -1) + " ms");
+				setText("valMigration", String(Boolean(r.datasetMigrationCompleted)));
+				setText("valStoragePath", r.storagePath || "");
+				setText("valStorageWritable", String(Boolean(r.storageWritable)));
+
+				setText("valAiT2t", String(Boolean(caps.textToText)));
+				setText("valAiT2i", String(Boolean(caps.textToImage)));
+				setText("valAiStt", Boolean(caps.stt) + " / " + Boolean(caps.sttRealtime));
+				setText("valAiTts", String(Boolean(caps.tts)));
+				setText("valAiFailures", String(ai.consecutiveFailures || 0));
+				setText("valOocsi", Boolean(oocsi.connected) + " (" + (oocsi.lastPingAgeMs != null ? oocsi.lastPingAgeMs : -1) + " ms ago)");
+
+				var usedMb = Math.round((jvm.heapUsedBytes || 0) / (1024 * 1024));
+				var maxMb = Math.round((jvm.heapMaxBytes || 0) / (1024 * 1024));
+				setText("valHeap", usedMb + " MB / " + maxMb + " MB");
+				setText("valUptime", Math.round((jvm.uptimeMs || 0) / 1000) + " s");
+				setText("healthUpdatedAt", "Updated " + new Date().toLocaleTimeString());
+			})
+			.catch(function(err) {
+				setText("healthUpdatedAt", "Refresh failed: " + err.message);
+			});
+	}
+</script>
+}

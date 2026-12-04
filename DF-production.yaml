@@ -9,3 +9,9 @@ services:
       - .data/production:/app/datafoundry/data
     # Keep this path the same, it is referring to the configuration files.
       - ./conf:/app/datafoundry/conf
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:9000/readyz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s

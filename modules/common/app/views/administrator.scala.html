@@ -81,6 +81,11 @@
                     Database management
                 </a>
             </li>
+            <li @if(route.equals("health")){class="active"}>
+                <a href="@routes.AdminController.health()" hx-boost="true">
+                    System health
+                </a>
+            </li>
 
             <li @if(route.equals("user")){class="active"} style="position: absolute; bottom: 48px; width: 240px;">
                 <a href="@routes.UsersController.edit()">

@@ -77,7 +77,7 @@ WORKDIR /app
 COPY --from=builder /app/target/universal/datafoundry-*.zip app.zip
 
 # Unpack application, configure non-root user, and rename
-RUN microdnf install -y unzip shadow-utils && \
+RUN microdnf install -y curl unzip shadow-utils && \
     unzip app.zip && \
     mv datafoundry* datafoundry && \
     rm app.zip && \
@@ -93,6 +93,8 @@ EXPOSE 9000
 # Switch to DF directory and unprivileged user
 WORKDIR /app/datafoundry
 USER datafoundry:datafoundry
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD curl -sf http://127.0.0.1:9000/readyz || exit 1
 CMD ["bin/datafoundry", "-Dplay.evolutions.autoApply=true", "-Dconfig.file=/app/datafoundry/conf/application.conf", "-Dlogger.file=/app/datafoundry/conf/logback.xml"]
 
 ## ---------------------------------------------------------------------------

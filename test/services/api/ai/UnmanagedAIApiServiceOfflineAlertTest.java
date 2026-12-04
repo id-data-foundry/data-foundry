@@ -2,6 +2,7 @@ package services.api.ai;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
@@ -99,22 +100,25 @@ public class UnmanagedAIApiServiceOfflineAlertTest {
 		RecordingNotificationService notificationService = new RecordingNotificationService();
 		TestableUnmanagedAIApiService service = new TestableUnmanagedAIApiService(config, notificationService);
 
-		// Initial state
+		// Initial state: alert flag starts true, but probe reachability is unknown (null)
 		assertTrue(service.isOnline());
+		assertNull(service.getLastProbeReachable());
 		assertEquals(0, service.getConsecutiveFailures());
 		assertEquals(0, notificationService.messages.size());
 
-		// 1st failure: under threshold (threshold = 2) -> no alert yet
+		// 1st failure: under threshold (threshold = 2) -> no alert yet, but probe reachability flips false immediately
 		service.shouldFail = true;
 		service.refresh();
 		assertEquals(1, service.getConsecutiveFailures());
 		assertTrue(service.isOnline());
+		assertEquals(Boolean.FALSE, service.getLastProbeReachable());
 		assertEquals(0, notificationService.messages.size());
 
 		// 2nd failure: threshold reached -> transitions to OFFLINE, sends CRITICAL alert
 		service.refresh();
 		assertEquals(2, service.getConsecutiveFailures());
 		assertFalse(service.isOnline());
+		assertEquals(Boolean.FALSE, service.getLastProbeReachable());
 		assertEquals(1, notificationService.messages.size());
 		assertEquals("AI Service Offline", notificationService.messages.get(0).getTitle());
 		assertEquals(NotificationLevel.CRITICAL, notificationService.messages.get(0).getLevel());
@@ -123,6 +127,7 @@ public class UnmanagedAIApiServiceOfflineAlertTest {
 		service.refresh();
 		assertEquals(3, service.getConsecutiveFailures());
 		assertFalse(service.isOnline());
+		assertEquals(Boolean.FALSE, service.getLastProbeReachable());
 		assertEquals(1, notificationService.messages.size());
 
 		// Recovery: backend comes back online with valid model -> transitions to ONLINE, sends INFO alert
@@ -130,6 +135,7 @@ public class UnmanagedAIApiServiceOfflineAlertTest {
 		service.refresh();
 		assertEquals(0, service.getConsecutiveFailures());
 		assertTrue(service.isOnline());
+		assertEquals(Boolean.TRUE, service.getLastProbeReachable());
 		assertEquals(2, notificationService.messages.size());
 		assertEquals("AI Service Online", notificationService.messages.get(1).getTitle());
 		assertEquals(NotificationLevel.INFO, notificationService.messages.get(1).getLevel());

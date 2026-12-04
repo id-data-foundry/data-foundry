@@ -42,6 +42,9 @@ import play.mvc.Result;
 import play.mvc.Security.Authenticated;
 import services.api.ai.UnmanagedAIApiService;
 import services.maintenance.DatabaseBackupService;
+import services.maintenance.HealthCheckService;
+import services.maintenance.HealthCheckService.AdminHealthSnapshot;
+import services.maintenance.HealthCheckService.ReadinessStatus;
 import services.maintenance.ProjectLifecycleService;
 import utils.DataUtils;
 import utils.DateUtils;
@@ -62,12 +65,14 @@ public class AdminController extends AbstractAsyncController {
 	private final ActorSystem actorSystem;
 	private final ProjectLifecycleService lifeCycleService;
 	private final DatasetConnector datasetConnector;
+	private final HealthCheckService healthCheckService;
 
 	@Inject
 	public AdminController(SyncCacheApi cache, Config config, Configurator configurator, AdminUtils adminUtils,
 			ActorSystem actorSystem, TokenResolverUtil tokenResolverUtil, DatabaseBackupService backupService,
 			UnmanagedAIApiService managedAIApiService, FormFactory formFactory,
-			ProjectLifecycleService lifeCycleService, DatasetConnector datasetConnector) {
+			ProjectLifecycleService lifeCycleService, DatasetConnector datasetConnector,
+			HealthCheckService healthCheckService) {
 		this.cache = cache;
 		this.configurator = configurator;
 		this.adminUtils = adminUtils;
@@ -78,6 +83,7 @@ public class AdminController extends AbstractAsyncController {
 		this.actorSystem = actorSystem;
 		this.lifeCycleService = lifeCycleService;
 		this.datasetConnector = datasetConnector;
+		this.healthCheckService = healthCheckService;
 	}
 
 	@AddCSRFToken
@@ -676,6 +682,72 @@ public class AdminController extends AbstractAsyncController {
 		com.fasterxml.jackson.databind.node.ArrayNode data = datasetConnector.getDatasetDS(ds)
 				.retrieveProjected(cluster, limit, start, end);
 		return ok(data);
+	}
+
+	public CompletionStage<Result> health(Request request) {
+		if (!isAdmin(request)) {
+			return CompletableFuture.completedFuture(redirect(routes.HomeController.index()));
+		}
+		return healthCheckService.getAdminSnapshot()
+				.thenApply(snapshot -> ok(views.html.admin.health.render(snapshot)));
+	}
+
+	public CompletionStage<Result> healthData(Request request) {
+		if (!isAdmin(request)) {
+			return CompletableFuture.completedFuture(forbidden(Json.newObject().put("error", "forbidden")));
+		}
+		return healthCheckService.getAdminSnapshot()
+				.thenApply(snapshot -> ok(toHealthJson(snapshot))
+						.as(MimeTypes.JSON)
+						.withHeader("Cache-Control", "no-store"));
+	}
+
+	private static ObjectNode toHealthJson(AdminHealthSnapshot s) {
+		ReadinessStatus r = s.readiness();
+		ObjectNode root = Json.newObject();
+		root.put("status", r.ready() ? "ok" : "unavailable");
+		root.put("checkedAtMs", r.checkedAtMs());
+
+		ObjectNode readinessNode = Json.newObject();
+		readinessNode.put("ready", r.ready());
+		readinessNode.put("shuttingDown", r.shuttingDown());
+		readinessNode.put("evolutionsUpToDate", r.evolutionsUpToDate());
+		readinessNode.put("databaseUp", r.databaseUp());
+		readinessNode.put("databaseLatencyMs", r.databaseLatencyMs());
+		readinessNode.put("storageWritable", r.storageWritable());
+		readinessNode.put("storagePath", r.storagePath());
+		readinessNode.put("datasetMigrationCompleted", s.datasetMigrationCompleted());
+		root.set("readiness", readinessNode);
+
+		ObjectNode aiNode = Json.newObject();
+		aiNode.put("configured", s.aiConfigured());
+		aiNode.put("online", s.aiOnline());
+		aiNode.put("status", s.aiStatus());
+		aiNode.put("consecutiveFailures", s.aiConsecutiveFailures());
+		ObjectNode caps = Json.newObject();
+		caps.put("textToText", s.aiTextToText());
+		caps.put("textToImage", s.aiTextToImage());
+		caps.put("imageToImage", s.aiImageToImage());
+		caps.put("imageEdit", s.aiImageEdit());
+		caps.put("stt", s.aiStt());
+		caps.put("sttRealtime", s.aiSttRealtime());
+		caps.put("tts", s.aiTts());
+		aiNode.set("capabilities", caps);
+		root.set("ai", aiNode);
+
+		ObjectNode oocsiNode = Json.newObject();
+		oocsiNode.put("configured", s.oocsiConfigured());
+		oocsiNode.put("connected", s.oocsiConnected());
+		oocsiNode.put("lastPingAgeMs", s.oocsiLastPingAgeMs());
+		root.set("oocsi", oocsiNode);
+
+		ObjectNode jvmNode = Json.newObject();
+		jvmNode.put("heapUsedBytes", s.jvmHeapUsedBytes());
+		jvmNode.put("heapMaxBytes", s.jvmHeapMaxBytes());
+		jvmNode.put("uptimeMs", s.jvmUptimeMs());
+		root.set("jvm", jvmNode);
+
+		return root;
 	}
 
 	/**

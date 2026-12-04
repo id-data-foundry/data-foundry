@@ -81,6 +81,14 @@ public class OOCSIService implements ScheduledService {
 		});
 	}
 
+	public boolean isConnected() {
+		return oocsi != null && oocsi.isConnected();
+	}
+
+	public long getLastMetricsPingAgeMs() {
+		return Math.max(0L, System.currentTimeMillis() - lastOOCSIMetricsPing);
+	}
+
 	private boolean initialized = false;
 
 	@Override

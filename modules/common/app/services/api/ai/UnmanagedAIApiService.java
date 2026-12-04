@@ -15,6 +15,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
@@ -82,6 +83,7 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 	private final String sttRealtimeUrl;
 
 	private final AtomicBoolean isAiOnline = new AtomicBoolean(true);
+	private final AtomicReference<Boolean> lastProbeReachable = new AtomicReference<>(null);
 	private final AtomicInteger consecutiveFailures = new AtomicInteger(0);
 	private final int failureThreshold;
 	private final boolean alertOnOffline;
@@ -153,6 +155,15 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 		return isAiOnline.get();
 	}
 
+	/**
+	 * Returns tri-state reachability from the most recent AI refresh probe:
+	 * {@code true} if reachable, {@code false} if the last probe failed, or
+	 * {@code null} if no probe has completed yet (or AI is unconfigured).
+	 */
+	public Boolean getLastProbeReachable() {
+		return lastProbeReachable.get();
+	}
+
 	public int getConsecutiveFailures() {
 		return consecutiveFailures.get();
 	}
@@ -169,6 +180,7 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 	@Override
 	public void refresh() {
 		if (!ConfigurationUtils.checkConfiguration(configuration, ConfigurationUtils.DF_AI_BASEURL)) {
+			lastProbeReachable.set(null);
 			localModelMetadata.clearModels();
 			probeDedicatedSidecars();
 			return;
@@ -212,7 +224,8 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 
 					pingEndpoint("/audio/speech").thenAccept(localModelMetadata::setTextToSpeechAvailable);
 
-					// Success! Reset consecutive failure counter and check for recovery transition
+					// Success! Mark reachable, reset consecutive failure counter, and check for recovery transition
+					lastProbeReachable.set(Boolean.TRUE);
 					consecutiveFailures.set(0);
 					if (isAiOnline.compareAndSet(false, true)) {
 						logger.info("✅ AI backend at " + aiBaseUrl + " is back ONLINE");
@@ -294,6 +307,7 @@ public class UnmanagedAIApiService extends AbstractAIApiService implements ApiSe
 		localModelMetadata.clearModels();
 		probeDedicatedSidecars();
 
+		lastProbeReachable.set(Boolean.FALSE);
 		int failures = consecutiveFailures.incrementAndGet();
 		if (failures >= failureThreshold && isAiOnline.compareAndSet(true, false)) {
 			logger.warn("🚨 AI backend at " + aiBaseUrl + " marked OFFLINE after " + failures + " failures");

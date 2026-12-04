@@ -88,7 +88,7 @@
 				🌐 @if(config.isDefined(ConfigurationUtils.DF_BASEURL)){Instance Configured}else{Default Host}
 			</span>
 			<span class="status-chip @if(config.isDefined(ConfigurationUtils.DF_AI_BASEURL)){active}">
-				🤖 AI Gateway: @if(config.isDefined(ConfigurationUtils.DF_AI_BASEURL)){Online}else{Unconfigured}
+				🤖 AI Gateway: @if(config.isDefined(ConfigurationUtils.DF_AI_BASEURL)){Configured}else{Unconfigured}
 			</span>
 			<span class="status-chip @if(config.isDefined(ConfigurationUtils.DF_AI_STT_REALTIME_URL)){active}">
 				⚡ Real-Time STT: @if(config.isDefined(ConfigurationUtils.DF_AI_STT_REALTIME_URL)){Configured}else{Default (:8093)}
