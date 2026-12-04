@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.0.0] - 2026-12-04
+### Added
+- Add `/healthz` liveness and loopback-restricted `/readyz` readiness endpoints (`HealthController`, `HealthCheckService`) with single-flight readiness caching, shutdown stop-hook draining, DB/evolutions/storage checks, and loopback-exempt per-IP rate limiting ([3f16d1c](https://github.com/id-data-foundry/data-foundry/commit/3f16d1c2b3a40862ae3b76cd8d2434b37fbc68a5))
+- Add `/admin/health` System Health UI view, `/admin/health/data` JSON endpoint, administrator sidebar link, container `HEALTHCHECK` configuration in `Dockerfile` and `DF-production.yaml`, `/readyz` reverse-proxy rules in `examples/DF_NGINX/nginx.conf`, and `HealthControllerTest` ([3f16d1c](https://github.com/id-data-foundry/data-foundry/commit/3f16d1c2b3a40862ae3b76cd8d2434b37fbc68a5))
+
+### Changed
+- Track AI probe reachability via `UnmanagedAIApiService.getLastProbeReachable()`, expose `OOCSIService` connection/ping helpers, and update the configuration view AI Gateway chip to `Configured` ([3f16d1c](https://github.com/id-data-foundry/data-foundry/commit/3f16d1c2b3a40862ae3b76cd8d2434b37fbc68a5))
+- Move Recent System Notifications & Alerts card from `/admin/configuration` to `/admin/health` with live JSON refresh and include recent notifications in `AdminHealthSnapshot` and `/admin/health/data` ([b7b346b](https://github.com/id-data-foundry/data-foundry/commit/b7b346b16d80fef5f62d0f4a369bda5e4ccdc4b3))
+- Update in-app chatbot API snippets in `chatbots/view.scala.html` for the two-turn omit-then-echo `conversationId` flow ([46d899d](https://github.com/id-data-foundry/data-foundry/commit/46d899d7b8b0aa6cd35588b6498c134905d434ff))
+- Update documentation submodule pointer with multi-turn chatbot API `conversationId` guidance and landing page platform sketchnote images, header credit, and FAIR title fix ([fea08ab](https://github.com/id-data-foundry/data-foundry/commit/fea08abaa3c11ae504960c979e10ea27dddab969), [5162ec5](https://github.com/id-data-foundry/data-foundry/commit/5162ec5bf56965616c4450f2b482b9138193ec6d))
+- Update platform description with open-source repository link in `footer.scala.html` and `form.scala.html` ([63d7ec5](https://github.com/id-data-foundry/data-foundry/commit/63d7ec53f1957ffef0a34772c0b0b353566cc4a3))
+- Bump version to `1.0.0` in `build.sbt` and `StringUtils.VERSION`, and update `CITATION.cff` release date
+
+### Fixed
+- Fix `.card.config-card` / `.card.health-card` `.card-title` CSS specificity and badge float so the `Dual STT Active` badge stays in the card title bar ([b7b346b](https://github.com/id-data-foundry/data-foundry/commit/b7b346b16d80fef5f62d0f4a369bda5e4ccdc4b3))
+- Normalize omitted, JSON `null`, blank, and placeholder values for `conversationId` and `user` / `userId` in `ChatbotController.chatApi()`, return `newConversation` in `200` responses and structured `400`/`403` JSON errors (`code`, `hint`), and add regression tests in `ChatbotControllerSecurityTest` ([46d899d](https://github.com/id-data-foundry/data-foundry/commit/46d899d7b8b0aa6cd35588b6498c134905d434ff))
+
 ## [v1.0.0-rc3] - 2026-12-03
 ### Added
 - Promote `/iot/` primary routes for IoT / Time-series datasets across v1 (`POST /api/v1/datasets/iot/:id`, `POST /api/v1/datasets/iot/:id/csv`, `TimeseriesDSController.logFileApi`) and v2 (`Dataset.routes`, `DatasetApiController`), keeping `/ts/` routes as active aliases ([4cbcbc3](https://github.com/id-data-foundry/data-foundry/commit/4cbcbc35ad95f69cf3438537a59aafaff5c7e9ab))
@@ -1809,6 +1826,7 @@ Fixed: Improved text used in HostingTour ([42c6e02](https://gitlab.tue.nl/id-dep
 
 ---
 
+[v1.0.0]: https://github.com/id-data-foundry/data-foundry/compare/v1.0.0-rc3...v1.0.0
 [v1.0.0-rc3]: https://github.com/id-data-foundry/data-foundry/compare/v1.0.0-rc2...v1.0.0-rc3
 [v1.0.0-rc2]: https://github.com/id-data-foundry/data-foundry/compare/v1.0.0-rc1...v1.0.0-rc2
 [v1.0.0-rc1]: https://github.com/id-data-foundry/data-foundry/compare/v0.9.40...v1.0.0-rc1
