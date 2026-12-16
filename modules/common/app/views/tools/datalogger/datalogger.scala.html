@@ -1,250 +1,622 @@
 @(projectName: String, datasetRecordUrl: String, deviceId: String)
+@import play.libs.Json
 <!DOCTYPE html>
-<html>
+<html lang="en" data-compact>
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" type="text/css" href="@routes.Assets.versioned("stylesheets/picoCSS/pico.indigo.min.css")">
-  <script type="text/javascript" src="@routes.Assets.versioned("javascripts/p5.min.js")"></script>
-  <script type="text/javascript" src="@routes.Assets.versioned("javascripts/p5.sound.min.js")"></script>
-  <script type="text/javascript" src="@routes.Assets.versioned("javascripts/oocsi-web.js")"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <title>DED Data Logger</title>
+  <link rel="stylesheet" type="text/css" href="@routes.Assets.versioned("stylesheets/blades/blades.min.css")">
   <style type="text/css">
-    body {
-        touch-action: none;
-        overflow: hidden;
+    :root {
+      --pico-primary: #4f46e5;
+      --pico-primary-background: #4f46e5;
+      --pico-primary-hover: #4338ca;
+      --pico-primary-hover-background: #4338ca;
+      --pico-primary-focus: rgba(79, 70, 229, 0.2);
+      --pico-primary-inverse: #ffffff;
+
+      --logger-bg: #f8fafc;
+      --logger-surface: #ffffff;
+      --logger-surface-muted: #f1f5f9;
+      --logger-border: #cbd5e1;
+      --logger-text: #0f172a;
+      --logger-muted: #475569;
+      --logger-header-bg: rgba(255, 255, 255, 0.92);
+      --logger-overlay-bg: rgba(15, 23, 42, 0.72);
+      --logger-teal: #0d9488;
+      --logger-teal-soft: rgba(13, 148, 136, 0.16);
+      --logger-blue: #0284c7;
+      --logger-blue-soft: rgba(2, 132, 199, 0.16);
+      --logger-purple: #9333ea;
+      --logger-flash: #f59e0b;
+      --logger-flash-soft: rgba(245, 158, 11, 0.25);
+      --logger-danger: #dc2626;
+      --logger-danger-soft: rgba(220, 38, 38, 0.14);
     }
 
-    * {
-      -webkit-user-select: none; 
-      -ms-user-select: none; 
+    @@media (prefers-color-scheme: dark) {
+      :root {
+        --pico-primary: #6366f1;
+        --pico-primary-background: #6366f1;
+        --pico-primary-hover: #818cf8;
+        --pico-primary-hover-background: #818cf8;
+        --pico-primary-focus: rgba(99, 102, 241, 0.25);
+
+        --logger-bg: #000000;
+        --logger-surface: #121417;
+        --logger-surface-muted: #1b1f26;
+        --logger-border: #2c313a;
+        --logger-text: #f8fafc;
+        --logger-muted: #94a3b8;
+        --logger-header-bg: rgba(18, 20, 23, 0.92);
+        --logger-overlay-bg: rgba(0, 0, 0, 0.82);
+        --logger-teal: #78dec7;
+        --logger-teal-soft: rgba(120, 222, 199, 0.18);
+        --logger-blue: #84e9ff;
+        --logger-blue-soft: rgba(132, 233, 255, 0.18);
+        --logger-purple: #c244fb;
+        --logger-flash: #facc15;
+        --logger-flash-soft: rgba(250, 204, 21, 0.28);
+        --logger-danger: #f35588;
+        --logger-danger-soft: rgba(243, 85, 136, 0.18);
+      }
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: var(--logger-bg);
+      color: var(--logger-text);
+    }
+
+    body {
+      -webkit-user-select: none;
       user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    .logger-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      width: 100%;
+      box-sizing: border-box;
+      padding:
+        max(0.5rem, env(safe-area-inset-top))
+        max(0.75rem, env(safe-area-inset-right))
+        max(0.75rem, env(safe-area-inset-bottom))
+        max(0.75rem, env(safe-area-inset-left));
+      gap: 0.6rem;
     }
 
     #header {
-      position: fixed;
-      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.4rem 0.75rem;
+      padding: 0.45rem 0.75rem;
+      border-radius: 0.75rem;
+      background: var(--logger-header-bg);
+      border: 1px solid var(--logger-border);
+      font-size: 0.85rem;
+      line-height: 1.2;
+      flex-shrink: 0;
+    }
+
+    .header-title {
+      font-weight: 600;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .header-status {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: var(--logger-surface-muted);
+      color: var(--logger-muted);
+      border: 1px solid var(--logger-border);
+    }
+
+    .status-pill[data-state="active"] {
+      color: var(--logger-teal);
+      border-color: var(--logger-teal);
+    }
+
+    .status-pill[data-state="error"] {
+      color: var(--logger-danger);
+      border-color: var(--logger-danger);
+    }
+
+    #activity {
+      font-size: 1rem;
+      color: var(--logger-blue);
+      opacity: 0;
+      transition: opacity 0.18s ease;
+    }
+
+    #activity.is-visible {
+      opacity: 1;
+    }
+
+    .https-notice {
+      display: none;
+      margin: 0;
+      padding: 0.35rem 0.65rem;
+      border-radius: 0.5rem;
+      font-size: 0.78rem;
+      background: var(--logger-danger-soft);
+      border: 1px solid var(--logger-danger);
+      color: var(--logger-text);
+      flex-shrink: 0;
+    }
+
+    .https-notice.is-visible {
       display: block;
-      padding: 0.1rem 0.5rem;
-      background: rgba(0, 0, 0, 0.5);
-      color: #fff9c1;
+    }
+
+    .logger-board {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+      gap: 0.65rem;
+    }
+
+    .logger-btn {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0.75rem;
+      border-radius: 0.9rem;
+      background: var(--logger-surface);
+      color: var(--logger-text);
+      border: 2px solid var(--logger-teal);
+      font-size: clamp(1rem, 3.2vw, 1.25rem);
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      touch-action: manipulation;
+      transition: transform 0.08s ease, background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .logger-btn--blue {
+      border-color: var(--logger-blue);
+    }
+
+    .logger-btn:active,
+    .logger-btn.is-active {
+      transform: scale(0.97);
+      background: var(--logger-flash-soft);
+      border-color: var(--logger-flash);
+    }
+
+    .logger-btn-hint {
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--logger-muted);
+    }
+
+    .meter-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0.65rem;
+      border-radius: 0.9rem;
+      background: var(--logger-surface);
+      border: 1px solid var(--logger-border);
+      overflow: hidden;
+      min-height: 0;
+      transition: background-color 0.25s ease, border-color 0.25s ease;
+    }
+
+    .meter-card.is-upload-flash {
+      background: var(--logger-flash-soft);
+      border-color: var(--logger-flash);
+    }
+
+    .meter-card.is-unsupported {
+      border-color: var(--logger-danger);
+    }
+
+    .meter-label {
+      position: relative;
+      z-index: 2;
+      font-size: clamp(0.88rem, 2.8vw, 1.05rem);
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .meter-sublabel {
+      position: relative;
+      z-index: 2;
+      margin-top: 0.25rem;
+      font-size: 0.75rem;
+      color: var(--logger-muted);
+      text-align: center;
+    }
+
+    .meter-card.is-unsupported .meter-sublabel {
+      color: var(--logger-danger);
+      font-weight: 600;
+    }
+
+    .meter-visual {
+      position: relative;
+      width: min(56%, 110px);
+      aspect-ratio: 1 / 1;
+      margin: 0.35rem 0;
+      display: grid;
+      place-items: center;
+    }
+
+    .meter-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 2px solid var(--logger-teal);
+      opacity: 0.35;
+      transform: scale(0.45);
+      will-change: transform;
+    }
+
+    .meter-ring--blue {
+      border-color: var(--logger-blue);
+    }
+
+    .meter-core {
+      width: 65%;
+      height: 65%;
+      border-radius: 50%;
+      background: var(--logger-teal-soft);
+      transform: scale(0.35);
+      will-change: transform;
+    }
+
+    .meter-core--blue {
+      background: var(--logger-blue-soft);
+    }
+
+    .meter-card.is-unsupported .meter-core {
+      background: var(--logger-danger-soft);
+      transform: scale(0.35);
+    }
+
+    .meter-card.is-unsupported .meter-ring {
+      border-color: var(--logger-danger);
+      transform: scale(0.35);
+    }
+
+    .slider-card {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 0.35rem;
+      padding: 0.6rem 0.9rem;
+      border-radius: 0.9rem;
+      background: var(--logger-surface);
+      border: 2px solid var(--logger-purple);
+      transition: background-color 0.25s ease, border-color 0.25s ease;
+    }
+
+    .slider-card.is-active {
+      background: var(--logger-flash-soft);
+      border-color: var(--logger-flash);
+    }
+
+    .slider-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+
+    .slider-value {
+      font-variant-numeric: tabular-nums;
+      color: var(--logger-purple);
+    }
+
+    #sliderInput {
+      width: 100%;
+      margin: 0.25rem 0;
+      height: 44px;
+      touch-action: none;
       cursor: pointer;
+      accent-color: var(--logger-purple);
     }
 
-    #header span:hover {
-      position: relative; top: -2px;
+    .start-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      background: var(--logger-overlay-bg);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
     }
 
-    #activity, #connection { opacity: 0; }
-    #header .grey { color: #777; }
-    #header .red { color: #f35588; }
-    #header .green { color: #78dec7; }
-    #header .purple { color: #c244fb; }
-    #header .blue { color: #84e9ff; }
+    .start-overlay[hidden] {
+      display: none;
+    }
+
+    .start-card {
+      width: min(100%, 400px);
+      margin: 0;
+      padding: 1.25rem;
+      border-radius: 1rem;
+      background: var(--logger-surface);
+      color: var(--logger-text);
+      border: 1px solid var(--logger-border);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+    }
+
+    .start-card h2 {
+      margin-top: 0;
+      margin-bottom: 0.4rem;
+      font-size: 1.2rem;
+    }
+
+    .start-card p {
+      margin-bottom: 0.9rem;
+      font-size: 0.92rem;
+      color: var(--logger-muted);
+    }
+
+    .start-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+
+    .start-actions button {
+      width: 100%;
+      min-height: 46px;
+      margin: 0;
+      touch-action: manipulation;
+    }
+
+    @@media (orientation: landscape) and (max-height: 520px) {
+      .logger-shell {
+        gap: 0.4rem;
+      }
+      #header {
+        padding: 0.3rem 0.6rem;
+        font-size: 0.78rem;
+      }
+      .logger-board {
+        gap: 0.4rem;
+      }
+      .meter-visual {
+        width: min(36%, 64px);
+        margin: 0.15rem 0;
+      }
+      .slider-card {
+        padding: 0.35rem 0.75rem;
+        gap: 0.15rem;
+      }
+      #sliderInput {
+        height: 36px;
+        margin: 0;
+      }
+    }
   </style>
 </head>
 <body>
-  <div id="header">
-    DED data logger (<span id="device"></span>) 
-    <span title="${outV}" class="blue">&uarr;&uarr;&uarr;&uarr;&uarr;</span>
-    <span id="activity">&starf;</span>
+  <main class="logger-shell">
+    <header id="header">
+      <div class="header-title">
+        DED data logger (<span id="device"></span>)
+      </div>
+      <div class="header-status">
+        <span id="motionStatus" class="status-pill" data-state="idle">Motion: Idle</span>
+        <span id="micStatus" class="status-pill" data-state="idle">Mic: Idle</span>
+        <span id="netStatus" class="status-pill" data-state="idle" hidden>Offline/Err</span>
+        <span id="activity" aria-label="Sending data">&starf;</span>
+      </div>
+    </header>
+
+    <p id="httpsNotice" class="https-notice" role="status">
+      HTTPS is required for microphone and motion sensors on mobile browsers. Buttons and slider remain active.
+    </p>
+
+    <section class="logger-board" aria-label="Data logger controls">
+      <button type="button" id="btn1" class="logger-btn">
+        <span>Button 1</span>
+        <span class="logger-btn-hint">Tap to log</span>
+      </button>
+
+      <div id="soundCard" class="meter-card" aria-live="polite">
+        <span class="meter-label">Sound</span>
+        <div class="meter-visual" aria-hidden="true">
+          <div id="soundRing" class="meter-ring"></div>
+          <div id="soundCore" class="meter-core"></div>
+        </div>
+        <span id="soundValue" class="meter-sublabel">Waiting to start</span>
+      </div>
+
+      <div id="sliderCard" class="slider-card">
+        <div class="slider-header">
+          <label for="sliderInput">Slider</label>
+          <output id="sliderValue" class="slider-value" for="sliderInput">50</output>
+        </div>
+        <input id="sliderInput" type="range" min="0" max="100" step="1" value="50" aria-label="Slider">
+      </div>
+
+      <button type="button" id="btn2" class="logger-btn logger-btn--blue">
+        <span>Button 2</span>
+        <span class="logger-btn-hint">Tap to log</span>
+      </button>
+
+      <div id="accelCard" class="meter-card" aria-live="polite">
+        <span class="meter-label">Acceleration</span>
+        <div class="meter-visual" aria-hidden="true">
+          <div id="accelRing" class="meter-ring meter-ring--blue"></div>
+          <div id="accelCore" class="meter-core meter-core--blue"></div>
+        </div>
+        <span id="accelValue" class="meter-sublabel">Waiting to start</span>
+      </div>
+    </section>
+  </main>
+
+  <div id="startOverlay" class="start-overlay" role="dialog" aria-modal="true" aria-labelledby="startOverlayTitle">
+    <article class="start-card">
+      <h2 id="startOverlayTitle">Start Data Logger</h2>
+      <p id="startOverlayDesc">
+        Tap below to enable motion and microphone sensing on your phone. You can also continue with buttons and slider only.
+      </p>
+      <div class="start-actions">
+        <button type="button" id="startSensorsBtn">Start Sensors</button>
+        <button type="button" id="skipSensorsBtn" class="outline secondary">Continue without sensors</button>
+      </div>
+    </article>
   </div>
-  <div id="canvasContainer"></div>
-</body>
-<script type="text/javascript">
 
-  const PROJECT_NAME = '@projectName';
-  const DEVICE_ID = '@deviceId';
+  <script type="text/javascript">
+    const PROJECT_NAME = @Html(Json.toJson(projectName).toString());
+    const DEVICE_ID = @Html(Json.toJson(deviceId).toString());
+    const DATASET_RECORD_URL = @Html(Json.toJson(datasetRecordUrl).toString());
 
-  let deviceMotionSupported;
+    const deviceEl = document.getElementById('device');
+    deviceEl.textContent = PROJECT_NAME + ': ' + DEVICE_ID;
 
-  let volume = 0;
-  let vol;
-  let amp;
-  let mic;
-  let acceleration = 0;
+    const activityEl = document.getElementById('activity');
+    const motionStatusEl = document.getElementById('motionStatus');
+    const micStatusEl = document.getElementById('micStatus');
+    const netStatusEl = document.getElementById('netStatus');
+    const httpsNoticeEl = document.getElementById('httpsNotice');
 
-  let itemsize = 0;
-  let drag;
-  let button1 = 0;
-  let button2 = 0;
-  let slider1 = 0;
-  let soundAccel = 0;
+    const startOverlayEl = document.getElementById('startOverlay');
+    const startSensorsBtn = document.getElementById('startSensorsBtn');
+    const skipSensorsBtn = document.getElementById('skipSensorsBtn');
 
-  function setup() {
-    let canvas = createCanvas(windowWidth, windowHeight);
-    canvas.parent('canvasContainer');
+    const btn1El = document.getElementById('btn1');
+    const btn2El = document.getElementById('btn2');
+    const sliderCardEl = document.getElementById('sliderCard');
+    const sliderInputEl = document.getElementById('sliderInput');
+    const sliderValueEl = document.getElementById('sliderValue');
 
-    document.querySelector('#device').innerHTML = PROJECT_NAME  + ': ' + DEVICE_ID;
+    const soundCardEl = document.getElementById('soundCard');
+    const soundCoreEl = document.getElementById('soundCore');
+    const soundRingEl = document.getElementById('soundRing');
+    const soundValueEl = document.getElementById('soundValue');
 
-    rectMode(CENTER)
-    ellipseMode(CENTER)
+    const accelCardEl = document.getElementById('accelCard');
+    const accelCoreEl = document.getElementById('accelCore');
+    const accelRingEl = document.getElementById('accelRing');
+    const accelValueEl = document.getElementById('accelValue');
 
-    itemsize = min(width, height)/2 * 0.66
+    let acceleration = 0;
+    let volume = 0;
+    let currentVol = 0;
+    let currentAccelInstant = 0;
 
-    // start sensors
-    requestDeviceMotion();
-    requestMicrophoneAccess();
-  }
+    let motionEnabled = false;
+    let motionEventSeen = false;
+    let motionListenerAttached = false;
+    let gravityState = null;
 
-  function draw() {
-    background(0)
-    strokeWeight(1)
+    let audioCtx = null;
+    let analyserNode = null;
+    let audioBufferFloat = null;
+    let audioBufferByte = null;
+    let micStream = null;
+    let micTimerId = null;
 
+    let uiDirty = false;
+    let uiRafScheduled = false;
 
-    // button 1
-    button1 = max(0, button1-1)
-    if(button1 > 0) {
-      fill(255, 255, map(button1, 60, 0, 0, 255), map(button1, 60, 0, 255, 55))
-    } else {
-      fill(55)
-    }
-    stroke(color('#78dec7'))
-    rect(width/4, height/4, itemsize, itemsize, 10)
-    noFill();
-    text("Button 1", width/4 - itemsize/2, height/4 - itemsize/2 - 5)
-
-    // if there is a microphone attached
-    if (amp) {
-      vol = amp.getLevel();
-      console.log("Volume:", vol);
-      volume += vol;
+    if (!window.isSecureContext) {
+      httpsNoticeEl.classList.add('is-visible');
     }
 
-    // map current volume to visual expressions
-    let soundSize = map(vol, 0, 1, 50, itemsize);
-    let soundAlpha = map(vol, 0, 1, 55, 20);
-
-    soundAccel = max(0, soundAccel-1)
-    if(soundAccel > 0) {
-      fill(255, 255, map(soundAccel, 60, 0, 0, 155))
-    } else {
-      fill(255, soundAlpha)
+    function setPill(el, text, state) {
+      el.textContent = text;
+      el.dataset.state = state;
     }
-    noStroke();
-    circle(3*width/4, height/4, soundSize, soundSize)
-    noFill();
-    stroke(color('#78dec7'));
-    circle(3*width/4, height/4, volume * itemsize/10, volume * itemsize/10)
-    text("Sound", 3*width/4 - itemsize/2, height/4 - itemsize/2 - 5)
 
-
-    // slider
-    slider1 = max(0, slider1-1)
-    fill(55)
-    stroke(color('#c244fb'))
-
-    if(!drag) {
-      line(width/10, height/2, width - width/10, height/2)
-      fill(map(slider1, 60, 0, 255, 55), map(slider1, 60, 0, 255, 55), map(slider1, 60, 0, 0, 55))
-      stroke(color('#c244fb'))
-      rect(width/2, height/2, width/10, height/8, 10)
-    } else {
-      strokeWeight(map(constrain(mouseX, width/10, width-width/10), width/10, width-width/10, 1, 20))
-      line(width/10, height/2, width - width/10, height/2)
-      fill(255, 255, 0)
-      noStroke()
-      rect(constrain(mouseX, width/10, width-width/10), height/2, width/10, height/8, 10)
-      strokeWeight(1)
+    function flashElement(el, className, durationMs) {
+      el.classList.add(className);
+      window.setTimeout(() => {
+        el.classList.remove(className);
+      }, durationMs);
     }
-    noFill();
-    text("Slider", width/10, height/2 - 5)
 
-
-    // button 2
-    button2 = max(0, button2-1)
-    if(button2 > 0) {
-      fill(255, 255, map(button2, 60, 0, 0, 255), map(button2, 60, 0, 255, 55))
-    } else {
-      fill(55)
+    function flashActivity() {
+      activityEl.classList.add('is-visible');
+      window.setTimeout(() => {
+        activityEl.classList.remove('is-visible');
+      }, 220);
     }
-    stroke(color('#84e9ff'))
-    rect(width/4, 3*height/4, itemsize, itemsize, 10)
-    noFill();
-    text("Button 2", width/4 - itemsize/2, 3*height/4 - itemsize/2 - 5)
 
-
-    // acceleration
-    if(!deviceMotionSupported) {
-      fill(255, 55, 55)
-      noStroke()
-      circle(3*width/4, 3*height/4, itemsize/10, itemsize/10)
-      noFill();
-      stroke(255, 55, 55);
-      text("Acceleration not supported", 3*width/4 - itemsize/2, 3*height/4 - itemsize/2 - 5)
-    } else {
-      if(soundAccel > 0) {
-        fill(155, 155, map(soundAccel, 60, 0, 0, 155))
-      } else {
-        fill(55)
+    function scheduleMeterRender() {
+      if (document.hidden || uiRafScheduled) {
+        return;
       }
-      noStroke()
-      circle(3*width/4, 3*height/4, itemsize, itemsize)
+      uiDirty = true;
+      uiRafScheduled = true;
+      window.requestAnimationFrame(() => {
+        uiRafScheduled = false;
+        if (!uiDirty || document.hidden) {
+          return;
+        }
+        uiDirty = false;
 
-      noFill();
-      stroke(color('#84e9ff'));
-      circle(3*width/4, 3*height/4, acceleration * itemsize/10, acceleration * itemsize/10)
-      text("Acceleration", 3*width/4 - itemsize/2, 3*height/4 - itemsize/2 - 5)
+        const coreSoundScale = 0.35 + Math.min(1, currentVol * 3) * 0.65;
+        const ringSoundScale = 0.45 + Math.min(1, volume / 12) * 0.65;
+        soundCoreEl.style.transform = `scale(${coreSoundScale.toFixed(3)})`;
+        soundRingEl.style.transform = `scale(${ringSoundScale.toFixed(3)})`;
+
+        if (motionEnabled) {
+          const coreAccelScale = 0.35 + Math.min(1, currentAccelInstant) * 0.65;
+          const ringAccelScale = 0.45 + Math.min(1, acceleration / 5) * 0.65;
+          accelCoreEl.style.transform = `scale(${coreAccelScale.toFixed(3)})`;
+          accelRingEl.style.transform = `scale(${ringAccelScale.toFixed(3)})`;
+        }
+      });
     }
-  }
 
-  function touchStarted() {
-    if(slider1 > 0) { return; }
+    function sendData(data) {
+      flashActivity();
+      const jsonBody = {
+        activity: 'activity tracking',
+        source_id: DEVICE_ID,
+        data: JSON.stringify(data)
+      };
 
-    // check slider
-    if(mouseX > width/10 && mouseX < width-width/10 && mouseY > height/2 - height/16 && mouseY < height/2 + height/16) {
-      drag = createVector(mouseX, mouseY)
-      console.log(mouseX, mouseY)
-    } else {
-      drag = undefined;
-    }
-  }
-
-  function touchEnded() {
-    if(drag) {
-      sendData({
-        slider: round(map(pmouseX, width/10, width-width/10, 0, 100)),
-        button1: 0,
-        button2: 0
-      })
-
-      slider1 = 60;
-      // post data?
-      drag = undefined;
-    } else {
-      // could be a button press ?
-      // check button 1
-      if(button1 == 0 && mouseX > width/4-itemsize/2 && mouseX < width/4+itemsize/2 && mouseY > height/4 - itemsize/2 && mouseY < height/4 + itemsize/2) {
-        button1 = 60;
-        sendData({
-          button1: 1,
-          button2: 0
-        })
-      }
-
-      // check button 2
-      if(button2 == 0 && mouseX > width/4-itemsize/2 && mouseX < width/4+itemsize/2 && mouseY > 3*height/4 - itemsize/2 && mouseY < 3*height/4 + itemsize/2) {
-        button2 = 60;
-        sendData({
-          button1: 0,
-          button2: 1
-        })
-      }
-    }
-  }
-
-  function windowResized() {
-    resizeCanvas(windowWidth, windowHeight);
-    itemsize = min(width, height)/2 * 0.66;
-  }
-
-  function sendData(data) {
-    activity();
-    let jsonBody = {
-      activity: 'activity tracking',
-      source_id: DEVICE_ID,
-      data: JSON.stringify(data)
-    }
-    fetch(`@datasetRecordUrl`, {
+      return fetch(DATASET_RECORD_URL, {
         method: 'POST',
         mode: 'cors',
         cache: 'no-cache',
@@ -254,132 +626,333 @@
         redirect: 'follow',
         referrerPolicy: 'no-referrer',
         body: JSON.stringify(jsonBody)
-    }).then(response => {
-      if(!response.ok) {
-        console.error("Problem sending data.")
-      }
+      }).then(response => {
+        if (!response.ok) {
+          setPill(netStatusEl, `Error (${response.status})`, 'error');
+          netStatusEl.hidden = false;
+          console.error('Problem sending data:', response.status);
+        } else {
+          netStatusEl.hidden = true;
+        }
+      }).catch(err => {
+        setPill(netStatusEl, 'Network error', 'error');
+        netStatusEl.hidden = false;
+        console.error('Problem sending data:', err);
+      });
+    }
+
+    // Buttons
+    let lastBtn1Ts = 0;
+    btn1El.addEventListener('click', () => {
+      const now = Date.now();
+      if (now - lastBtn1Ts < 150) return;
+      lastBtn1Ts = now;
+      flashElement(btn1El, 'is-active', 350);
+      sendData({ button1: 1, button2: 0 });
     });
-  }
 
-  function activity() {
-    document.querySelector('#activity').style.opacity = '1.0';
-    setTimeout(() => {
-      document.querySelector('#activity').style.opacity = '0';
-    }, 200)
-  }
+    let lastBtn2Ts = 0;
+    btn2El.addEventListener('click', () => {
+      const now = Date.now();
+      if (now - lastBtn2Ts < 150) return;
+      lastBtn2Ts = now;
+      flashElement(btn2El, 'is-active', 350);
+      sendData({ button1: 0, button2: 1 });
+    });
 
-  function deviceMoved() {
-      acceleration += Math.cbrt(abs(accelerationX/10) * abs(accelerationY/10) * abs(accelerationZ/10))/10;
-  }
+    // Slider (works cleanly with touch/pointer drags and keyboard/programmatic changes)
+    let sliderGestureActive = false;
+    let sliderSentInGesture = false;
 
-  function requestDeviceMotion() {
-    if(deviceMotionSupported !== undefined) {
-      return deviceMotionSupported;
-    }
-    
-    if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-      // try a first attempt to request motion sensor access
-      DeviceMotionEvent.requestPermission()
-        .then(response => {
-            if (response === 'granted') {
-              // Permission granted, proceed with event listener
-              deviceMotionSupported = true;
-            }
-        })
-        .catch((e) => {
-          // otherwise, insert div with button to request the device motion
-          const newDiv = `
-            <div id="requestMotionElement" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background-color: rgba(0, 0, 0, 0.8); display: flex; justify-content: center; align-items: center; z-index: 1000;">
-              <button>Request device motion</button>
-            </div>
-          `;
-
-          // Insert the new div after the header
-          const header = document.querySelector('#header');
-          header.insertAdjacentHTML('afterend', newDiv);
-
-          // Add click event to the button to remove the new div
-          const button = document.querySelector('#requestMotionElement button');
-          button.onclick = function () {
-            DeviceMotionEvent.requestPermission()
-              .then(response => {
-                  if (response === 'granted') {
-                    // Permission granted, proceed with event listener
-                    deviceMotionSupported = true;
-                  }
-                  document.querySelector('#requestMotionElement').remove();
-              })
-              .catch((e) => {
-                deviceMotionSupported = false;
-                console.error(e);
-              });
-          };
-        });
-    } else {
-      deviceMotionSupported = false;
-      console.error('DeviceMotionEvent not supported');
+    function clampSlider(val) {
+      const n = Math.round(Number(val));
+      if (Number.isNaN(n)) return 50;
+      return Math.max(0, Math.min(100, n));
     }
 
-    return deviceMotionSupported;
-  }
-
-  function requestMicrophoneAccess() {
-    // Create and display a full-screen overlay with a button
-    const newDiv = `
-        <div id="requestMicrophoneElement" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background-color: rgba(0, 0, 0, 0.8); display: flex; justify-content: center; align-items: center; z-index: 1000;">
-            <button id="startButton">Request Microphone Access</button>
-        </div>
-    `;
-
-    // insert the new div after the header
-    const header = document.querySelector('#header');
-    if (header) {
-        header.insertAdjacentHTML('afterend', newDiv);
-    } else {
-        document.body.insertAdjacentHTML('afterbegin', newDiv); // In case header doesn't exist
+    function commitSlider() {
+      const value = clampSlider(sliderInputEl.value);
+      sliderInputEl.value = String(value);
+      sliderValueEl.textContent = String(value);
+      flashElement(sliderCardEl, 'is-active', 450);
+      sendData({ slider: value, button1: 0, button2: 0 });
     }
 
-    // add event listener to the button
-    document.getElementById('startButton').addEventListener('click', function () {
-        // check if the audio context is not running and resume it
-        if (getAudioContext().state !== 'running') {
-            getAudioContext().resume();
+    sliderInputEl.addEventListener('pointerdown', () => {
+      sliderGestureActive = true;
+      sliderSentInGesture = false;
+    });
+
+    sliderInputEl.addEventListener('input', () => {
+      sliderValueEl.textContent = String(clampSlider(sliderInputEl.value));
+    });
+
+    sliderInputEl.addEventListener('change', () => {
+      if (sliderGestureActive) {
+        sliderSentInGesture = true;
+      }
+      commitSlider();
+    });
+
+    function endSliderGesture() {
+      if (!sliderGestureActive) return;
+      window.setTimeout(() => {
+        if (sliderGestureActive && !sliderSentInGesture) {
+          commitSlider();
+        }
+        sliderGestureActive = false;
+        sliderSentInGesture = false;
+      }, 0);
+    }
+
+    sliderInputEl.addEventListener('pointerup', endSliderGesture);
+    sliderInputEl.addEventListener('pointercancel', () => {
+      sliderGestureActive = false;
+      sliderSentInGesture = false;
+    });
+
+    // Motion sensor (iOS 13+ permission + Android/standard DeviceMotionEvent)
+    function onDeviceMotion(e) {
+      let ax = null;
+      let ay = null;
+      let az = null;
+
+      if (e.acceleration && (e.acceleration.x !== null || e.acceleration.y !== null || e.acceleration.z !== null)) {
+        ax = e.acceleration.x || 0;
+        ay = e.acceleration.y || 0;
+        az = e.acceleration.z || 0;
+      } else if (e.accelerationIncludingGravity && (e.accelerationIncludingGravity.x !== null || e.accelerationIncludingGravity.y !== null || e.accelerationIncludingGravity.z !== null)) {
+        const gxRaw = e.accelerationIncludingGravity.x || 0;
+        const gyRaw = e.accelerationIncludingGravity.y || 0;
+        const gzRaw = e.accelerationIncludingGravity.z || 0;
+        if (!gravityState) {
+          gravityState = { x: gxRaw, y: gyRaw, z: gzRaw };
+        }
+        const alpha = 0.8;
+        gravityState.x = alpha * gravityState.x + (1 - alpha) * gxRaw;
+        gravityState.y = alpha * gravityState.y + (1 - alpha) * gyRaw;
+        gravityState.z = alpha * gravityState.z + (1 - alpha) * gzRaw;
+        ax = gxRaw - gravityState.x;
+        ay = gyRaw - gravityState.y;
+        az = gzRaw - gravityState.z;
+      }
+
+      if (ax === null) {
+        return;
+      }
+
+      if (!motionEventSeen) {
+        motionEventSeen = true;
+        motionEnabled = true;
+        accelCardEl.classList.remove('is-unsupported');
+        setPill(motionStatusEl, 'Motion: Active', 'active');
+        accelValueEl.textContent = 'Active';
+      }
+
+      // Match original p5 scale (accelerationX = e.acceleration.x * 2)
+      const px = ax * 2;
+      const py = ay * 2;
+      const pz = az * 2;
+      const delta = Math.cbrt(Math.abs(px / 10) * Math.abs(py / 10) * Math.abs(pz / 10)) / 10;
+
+      if (Number.isFinite(delta) && delta > 0) {
+        acceleration += delta;
+        currentAccelInstant = Math.min(1, delta * 25);
+        accelValueEl.textContent = `Accum: ${acceleration.toFixed(2)}`;
+        scheduleMeterRender();
+      }
+    }
+
+    function attachMotionListener() {
+      if (!motionListenerAttached) {
+        window.addEventListener('devicemotion', onDeviceMotion, { passive: true });
+        motionListenerAttached = true;
+      }
+    }
+
+    async function initMotionSensor() {
+      if (typeof window.DeviceMotionEvent === 'undefined') {
+        motionEnabled = false;
+        accelCardEl.classList.add('is-unsupported');
+        setPill(motionStatusEl, 'Motion: Unsupported', 'error');
+        accelValueEl.textContent = 'Not supported';
+        return;
+      }
+
+      if (typeof DeviceMotionEvent.requestPermission === 'function') {
+        try {
+          const response = await DeviceMotionEvent.requestPermission();
+          if (response === 'granted') {
+            motionEnabled = true;
+            accelCardEl.classList.remove('is-unsupported');
+            setPill(motionStatusEl, 'Motion: Active', 'active');
+            accelValueEl.textContent = 'Active';
+            attachMotionListener();
+          } else {
+            motionEnabled = false;
+            accelCardEl.classList.add('is-unsupported');
+            setPill(motionStatusEl, 'Motion: Denied', 'error');
+            accelValueEl.textContent = 'Permission denied';
+          }
+        } catch (err) {
+          motionEnabled = false;
+          accelCardEl.classList.add('is-unsupported');
+          setPill(motionStatusEl, 'Motion: Error', 'error');
+          accelValueEl.textContent = window.isSecureContext ? 'Permission failed' : 'HTTPS required';
+          console.error('DeviceMotion permission error:', err);
+        }
+      } else if (!window.isSecureContext) {
+        motionEnabled = false;
+        accelCardEl.classList.add('is-unsupported');
+        setPill(motionStatusEl, 'Motion: HTTPS req.', 'error');
+        accelValueEl.textContent = 'HTTPS required';
+      } else {
+        motionEnabled = true;
+        accelCardEl.classList.remove('is-unsupported');
+        setPill(motionStatusEl, 'Motion: Active', 'active');
+        accelValueEl.textContent = 'Listening...';
+        attachMotionListener();
+      }
+    }
+
+    // Microphone (native Web Audio AnalyserNode sampled at 10 Hz for battery efficiency)
+    function sampleMicrophone() {
+      if (!analyserNode || document.hidden) {
+        return;
+      }
+
+      let rms = 0;
+      if (typeof analyserNode.getFloatTimeDomainData === 'function') {
+        if (!audioBufferFloat) {
+          audioBufferFloat = new Float32Array(analyserNode.fftSize);
+        }
+        analyserNode.getFloatTimeDomainData(audioBufferFloat);
+        let sumSq = 0;
+        for (let i = 0; i < audioBufferFloat.length; i++) {
+          const s = audioBufferFloat[i];
+          sumSq += s * s;
+        }
+        rms = Math.sqrt(sumSq / audioBufferFloat.length);
+      } else {
+        if (!audioBufferByte) {
+          audioBufferByte = new Uint8Array(analyserNode.fftSize);
+        }
+        analyserNode.getByteTimeDomainData(audioBufferByte);
+        let sumSq = 0;
+        for (let i = 0; i < audioBufferByte.length; i++) {
+          const s = (audioBufferByte[i] - 128) / 128;
+          sumSq += s * s;
+        }
+        rms = Math.sqrt(sumSq / audioBufferByte.length);
+      }
+
+      if (Number.isFinite(rms)) {
+        currentVol = rms;
+        volume += rms;
+        soundValueEl.textContent = `Level: ${(rms * 100).toFixed(0)}%`;
+        scheduleMeterRender();
+      }
+    }
+
+    async function initMicrophone() {
+      if (!window.isSecureContext) {
+        soundCardEl.classList.add('is-unsupported');
+        setPill(micStatusEl, 'Mic: HTTPS req.', 'error');
+        soundValueEl.textContent = 'HTTPS required';
+        return;
+      }
+
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        soundCardEl.classList.add('is-unsupported');
+        setPill(micStatusEl, 'Mic: Unsupported', 'error');
+        soundValueEl.textContent = 'Not supported';
+        return;
+      }
+
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) {
+        soundCardEl.classList.add('is-unsupported');
+        setPill(micStatusEl, 'Mic: Unsupported', 'error');
+        soundValueEl.textContent = 'AudioContext missing';
+        return;
+      }
+
+      try {
+        if (!audioCtx) {
+          audioCtx = new AudioCtx();
+        }
+        if (audioCtx.state !== 'running') {
+          await audioCtx.resume();
         }
 
-        // create the microphone and amplitude objects
-        mic = new p5.AudioIn();
-        amp = new p5.Amplitude();
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const source = audioCtx.createMediaStreamSource(micStream);
+        analyserNode = audioCtx.createAnalyser();
+        analyserNode.fftSize = 1024;
+        source.connect(analyserNode);
 
-        // start the microphone input
-        mic.start(
-            () => {
-                // console.log("Microphone started");
-                amp.setInput(mic);
-            },
-            (err) => {
-                console.error("Microphone error:", err);
-            }
-        );
+        soundCardEl.classList.remove('is-unsupported');
+        setPill(micStatusEl, 'Mic: Active', 'active');
+        soundValueEl.textContent = 'Active';
 
-        // remove the overlay after access
-        document.querySelector('#requestMicrophoneElement').remove();
+        if (!micTimerId) {
+          micTimerId = window.setInterval(sampleMicrophone, 100);
+        }
+      } catch (err) {
+        soundCardEl.classList.add('is-unsupported');
+        const denied = err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
+        setPill(micStatusEl, denied ? 'Mic: Denied' : 'Mic: Error', 'error');
+        soundValueEl.textContent = denied ? 'Permission denied' : 'Unavailable';
+        console.error('Microphone error:', err);
+      }
+    }
+
+    function dismissOverlay() {
+      startOverlayEl.setAttribute('hidden', '');
+    }
+
+    startSensorsBtn.addEventListener('click', async () => {
+      startSensorsBtn.disabled = true;
+      startSensorsBtn.setAttribute('aria-busy', 'true');
+      try {
+        await Promise.allSettled([initMotionSensor(), initMicrophone()]);
+      } finally {
+        startSensorsBtn.disabled = false;
+        startSensorsBtn.removeAttribute('aria-busy');
+        dismissOverlay();
+      }
     });
-  }
 
-  // start sound and acceleration measurement interval
-  setInterval(() => {
-    sendData({
-      acceleration: acceleration,
-      sound: volume,
-      button1: 0,
-      button2: 0
-    })
+    skipSensorsBtn.addEventListener('click', () => {
+      setPill(motionStatusEl, 'Motion: Skipped', 'idle');
+      setPill(micStatusEl, 'Mic: Skipped', 'idle');
+      accelValueEl.textContent = 'Skipped';
+      soundValueEl.textContent = 'Skipped';
+      dismissOverlay();
+    });
 
-    // reset
-    soundAccel = 60;
-    volume = 0;
-    acceleration = 0;
-  }, 10 * 1000)
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    });
 
-</script>
+    // Periodic 10-second sound & acceleration summary upload
+    window.setInterval(() => {
+      sendData({
+        acceleration: acceleration,
+        sound: volume,
+        button1: 0,
+        button2: 0
+      });
+
+      volume = 0;
+      acceleration = 0;
+      currentAccelInstant = 0;
+      flashElement(soundCardEl, 'is-upload-flash', 450);
+      flashElement(accelCardEl, 'is-upload-flash', 450);
+      scheduleMeterRender();
+    }, 10 * 1000);
+  </script>
+</body>
 </html>

@@ -110,7 +110,7 @@ public class DataLogger extends AbstractAsyncController {
 		Dataset ds = Dataset.find.byId(datasetId);
 
 		// check whether dataset exists, belongs to project and is active
-		if (ds == null || !ds.getProject().getId().equals(project.getId()) || !ds.isActive()
+		if (project == null || ds == null || !ds.getProject().getId().equals(project.getId()) || !ds.isActive()
 				|| !Hash.constantTimeEquals(datasetToken, ds.configuration(Dataset.API_TOKEN, ""))) {
 			return redirect(HOME);
 		}

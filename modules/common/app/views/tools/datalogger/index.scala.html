@@ -133,17 +133,19 @@
 			let device = document.querySelector('#deviceSelect').value;
 
 			if(device == 'prompt-me') {
-				device = prompt("Enter a device name to log with: ")
+				device = prompt("Enter a device name to log with: ");
 			}
 
-			if(device == '') {
+			if(!device || device.trim() === '') {
 				document.querySelector('#dataloggerContainer').innerHTML = `<div class="col s12">Please select a device first.</div>`;
 				return;
 			}
 
-			let dataLoggerUrl = datalogger.replace('1000000', project.id).replace('2000000', dataset.id).replace('DATASET', dataset.token).replace('DEVICE', device);
-			let sensorLoggerUrl = sensorlogger.replace('2000000', dataset.id).replace('DATASET', dataset.token).replace('DEVICE', device);
-			let sensorLogDataImportUrl = sensorLogDataImport.replace('2000000', dataset.id).replace('DATASET', dataset.token).replace('DEVICE', device);
+			const cleanDevice = device.trim();
+			const encodedDevice = encodeURIComponent(cleanDevice);
+			let dataLoggerUrl = datalogger.replace('1000000', project.id).replace('2000000', dataset.id).replace('DATASET', dataset.token).replace('DEVICE', encodedDevice);
+			let sensorLoggerUrl = sensorlogger.replace('2000000', dataset.id).replace('DATASET', dataset.token).replace('DEVICE', encodedDevice);
+			let sensorLogDataImportUrl = sensorLogDataImport.replace('2000000', dataset.id).replace('DATASET', dataset.token).replace('DEVICE', encodedDevice);
 			document.querySelector('#dataloggerContainer').innerHTML = `
 					<div class="col s12">
 						Choose a data logger below:

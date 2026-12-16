@@ -85,6 +85,13 @@ The DataFoundry repository vendors and bundles certain open-source tools, client
 
 ---
 
-## 5. Documentation Theme (`documentation/`)
+## 5. Bundled Frontend Stylesheets (`modules/common/public/stylesheets/`)
+
+- **Blades CSS** (`modules/common/public/stylesheets/blades/blades.min.css`, `@sveti/blades` v3.1.4; fork of Pico CSS): MIT License — [open-sveti/blades](https://github.com/open-sveti/blades)
+- **Pico CSS** (`pico.css`, `pico.min.css`, `modules/common/public/stylesheets/picoCSS/`, v2.0.6): MIT License — [picocss.com](https://picocss.com)
+
+---
+
+## 6. Documentation Theme (`documentation/`)
 
 - **Just the Docs** (`documentation/LICENSE`): MIT License
