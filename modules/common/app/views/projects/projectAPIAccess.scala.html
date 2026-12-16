@@ -12,6 +12,9 @@
     <p>
         You can configure API access for this project here. That means, you can generate an API key for this project (and you as a user) that allows to access the Data Foundry AI API. This API is compatible with the OpenAI API and you can access the <a href="/documentation/Learning/LocalAI/index.html" target="_blank" rel="noopener">LocalAI API</a> with a generated key below. Check our <a href="/documentation/Reference/LocalAI/AIAPI.html" target="_blank" rel="noopener">documentation</a> to learn how to use this API from Data Foundry.
     </p>
+    <p>
+        <small class="grey-text text-darken-1">Note: This key authenticates LocalAI endpoints and chatbot <code>/chat</code> requests. Dataset endpoints and chatbot knowledge base file uploads (<code>/api/v1/chatbots/:id/file</code>) require a separate Dataset API token (configured on the dataset or chatbot's <strong>API Integration</strong> tab; see the <a href="/documentation/Reference/LocalAI/chatbotAPI.html" target="_blank" rel="noopener">Chatbot API Reference</a>).</small>
+    </p>
 
     @if(pai.created > 0) {
     <table class="table">

@@ -287,8 +287,8 @@ abstract public class GenericApiService implements ApiServiceConstants {
 			return cached;
 		}
 
-		// Validate token format (reject empty, wildcards, spaces, non-token chars)
-		if (apiKey == null || apiKey.trim().isEmpty() || !apiKey.matches("^[a-zA-Z0-9_-]+$")) {
+		// Validate token format (reject empty, wildcards, spaces, non-token chars; allow Base64 '=' padding)
+		if (apiKey == null || apiKey.trim().isEmpty() || !apiKey.matches("^[a-zA-Z0-9_-]+={0,2}$")) {
 			return null;
 		}
 

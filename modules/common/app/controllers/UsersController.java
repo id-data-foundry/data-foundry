@@ -270,7 +270,7 @@ public class UsersController extends AbstractAsyncController {
 		List<Dataset> datasets = activeProjects.stream() //
 				.flatMap(p -> p.getOperationalDatasets().stream()) //
 				.filter(d -> d.getDsType() == DatasetType.IOT || d.getDsType() == DatasetType.ENTITY
-						|| d.getDsType() == DatasetType.MEDIA) //
+						|| d.getDsType() == DatasetType.MEDIA || d.getDsType() == DatasetType.COMPLETE) //
 				.filter(d -> !d.configuration(Dataset.API_TOKEN, "").isEmpty()) //
 				.collect(Collectors.toList());
 

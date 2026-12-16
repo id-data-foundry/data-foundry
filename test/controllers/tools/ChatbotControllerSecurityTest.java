@@ -10,6 +10,7 @@ import static play.mvc.Http.Status.FORBIDDEN;
 import static play.mvc.Http.Status.OK;
 import static play.mvc.Http.Status.SEE_OTHER;
 import static play.mvc.Http.Status.UNAUTHORIZED;
+import static play.test.Helpers.DELETE;
 import static play.test.Helpers.GET;
 import static play.test.Helpers.POST;
 
@@ -56,6 +57,7 @@ import utils.tools.ChatbotMemoryUtils;
 import play.Application;
 import play.cache.SyncCacheApi;
 import play.inject.guice.GuiceApplicationBuilder;
+import play.libs.Files.TemporaryFile;
 import play.libs.Json;
 import play.mvc.Http;
 import play.mvc.Result;
@@ -85,6 +87,7 @@ public class ChatbotControllerSecurityTest extends WithApplication {
 				.configure("play.evolutions.db.default.autoApply", true)
 				.configure("df.keys.project", "test-project-token-secret-123456")
 				.configure("df.keys.registration", Collections.singletonList("reg-key"))
+				.configure("df.users.admins", Collections.singletonList("admin_chatbot_test@example.com"))
 				.build();
 	}
 
@@ -1349,6 +1352,312 @@ public class ChatbotControllerSecurityTest extends WithApplication {
 				.toCompletableFuture().get(5, TimeUnit.SECONDS);
 		assertEquals(429, res.status());
 		assertTrue(play.test.Helpers.contentAsString(res).contains("Rate limit exceeded"));
+	}
+
+	@Test
+	public void testChatbotUploadApiTokenUiLifecycleAndGuards() throws Exception {
+		// Create a fresh chatbot dataset without Dataset.API_TOKEN (default unset)
+		Dataset bot = datasetConnector.create("UI Token Bot", DatasetType.COMPLETE, project, "Bot", "Target", "true");
+		bot.setCollectorType(Dataset.CHATBOT);
+		bot.getConfiguration().put(Dataset.CHATBOT_MODEL, "gpt-4");
+		bot.save();
+
+		// 1. View renders Disabled state before token is generated
+		Http.Request viewReq = createAuthenticatedRequest(GET, "/tools/chatbots/" + bot.getId(), ownerUser);
+		Result viewRes = chatbotController.view(viewReq, bot.getId());
+		assertEquals(OK, viewRes.status());
+		String viewHtml = play.test.Helpers.contentAsString(viewRes);
+		assertTrue(viewHtml.contains("kb-upload-token-section"));
+		assertTrue(viewHtml.contains("Generate Upload Token"));
+		assertTrue(viewHtml.contains("YOUR_PROJECT_API_KEY"));
+		assertTrue(viewHtml.contains("YOUR_UPLOAD_TOKEN"));
+		assertTrue(viewHtml.contains("/documentation/Reference/LocalAI/chatbotAPI.html"));
+
+		// 2. Non-collaborator cannot generate or revoke dataset upload token
+		Http.Request nonOwnerGenReq = createAuthenticatedRequest(POST,
+				"/tools/chatbots/" + bot.getId() + "/api-token", participantUser);
+		assertEquals(FORBIDDEN, chatbotController.generateApiToken(nonOwnerGenReq, bot.getId()).status());
+
+		Http.Request nonOwnerDelReq = createAuthenticatedRequest(DELETE,
+				"/tools/chatbots/" + bot.getId() + "/api-token", participantUser);
+		assertEquals(FORBIDDEN, chatbotController.deleteApiToken(nonOwnerDelReq, bot.getId()).status());
+
+		// 3. Owner generates upload token -> Active state with Reveal + Copy + Regenerate + Revoke
+		Http.Request genReq1 = createAuthenticatedRequest(POST,
+				"/tools/chatbots/" + bot.getId() + "/api-token", ownerUser);
+		Result genRes1 = chatbotController.generateApiToken(genReq1, bot.getId());
+		assertEquals(OK, genRes1.status());
+		String genHtml1 = play.test.Helpers.contentAsString(genRes1);
+		assertTrue(genHtml1.contains("kb-upload-token-input"));
+		assertTrue(genHtml1.contains("Reveal"));
+		assertTrue(genHtml1.contains("Copy"));
+		assertTrue(genHtml1.contains("Regenerate"));
+		assertTrue(genHtml1.contains("Revoke"));
+
+		bot.refresh();
+		String firstToken = bot.configuration(Dataset.API_TOKEN, "");
+		assertFalse(firstToken.isEmpty());
+		assertTrue(genHtml1.contains(firstToken));
+
+		// 4. uploadFileApi accepts the generated dataset token (both Bearer and api_token header)
+		// and performs an actual end-to-end knowledge base file upload + indexing
+		Http.Request bearerReq = buildMultipartUploadRequest(bot.getId(), "upload_test.md",
+				"Authorization", "Bearer " + firstToken);
+		Result bearerRes = chatbotController.uploadFileApi(bearerReq, bot.getId())
+				.toCompletableFuture().get(10, TimeUnit.SECONDS);
+		assertEquals(OK, bearerRes.status());
+		JsonNode uploadJson = Json.parse(play.test.Helpers.contentAsString(bearerRes));
+		assertEquals("success", uploadJson.path("status").asText());
+		assertEquals(1, uploadJson.path("files_uploaded").asInt());
+
+		CompleteDS botCpds = (CompleteDS) datasetConnector.getDatasetDS(bot);
+		assertTrue("Uploaded file must be persisted in CompleteDS", botCpds.getFile("upload_test.md").isPresent());
+		assertTrue("Index file must be written for uploaded document",
+				new File(botCpds.getFolder(), "upload_test.md.idx").exists());
+
+		Http.Request headerReq = buildMultipartUploadRequest(bot.getId(), "upload_header.md",
+				Dataset.API_TOKEN, firstToken);
+		Result headerRes = chatbotController.uploadFileApi(headerReq, bot.getId())
+				.toCompletableFuture().get(10, TimeUnit.SECONDS);
+		assertEquals(OK, headerRes.status());
+		assertTrue("Uploaded file via api_token header must be persisted",
+				botCpds.getFile("upload_header.md").isPresent());
+
+		// 5. Regenerating token rotates it and invalidates the previous token
+		Http.Request genReq2 = createAuthenticatedRequest(POST,
+				"/tools/chatbots/" + bot.getId() + "/api-token", ownerUser);
+		Result genRes2 = chatbotController.generateApiToken(genReq2, bot.getId());
+		assertEquals(OK, genRes2.status());
+		bot.refresh();
+		String secondToken = bot.configuration(Dataset.API_TOKEN, "");
+		assertFalse(secondToken.isEmpty());
+		assertNotEquals(firstToken, secondToken);
+
+		Http.Request staleReq = new Http.RequestBuilder()
+				.method(POST)
+				.uri("/api/v1/chatbots/" + bot.getId() + "/file")
+				.header("Authorization", "Bearer " + firstToken)
+				.build();
+		assertEquals(UNAUTHORIZED, chatbotController.uploadFileApi(staleReq, bot.getId())
+				.toCompletableFuture().get(5, TimeUnit.SECONDS).status());
+
+		Http.Request freshReq = new Http.RequestBuilder()
+				.method(POST)
+				.uri("/api/v1/chatbots/" + bot.getId() + "/file")
+				.header("Authorization", "Bearer " + secondToken)
+				.build();
+		assertEquals(BAD_REQUEST, chatbotController.uploadFileApi(freshReq, bot.getId())
+				.toCompletableFuture().get(5, TimeUnit.SECONDS).status());
+
+		// 6. Revoking token removes it and disables uploadFileApi with that token
+		Http.Request delReq = createAuthenticatedRequest(DELETE,
+				"/tools/chatbots/" + bot.getId() + "/api-token", ownerUser);
+		Result delRes = chatbotController.deleteApiToken(delReq, bot.getId());
+		assertEquals(OK, delRes.status());
+		String delHtml = play.test.Helpers.contentAsString(delRes);
+		assertTrue(delHtml.contains("Generate Upload Token"));
+		assertFalse(delHtml.contains("kb-upload-token-input"));
+
+		bot.refresh();
+		assertEquals("", bot.configuration(Dataset.API_TOKEN, ""));
+
+		Http.Request revokedReq = new Http.RequestBuilder()
+				.method(POST)
+				.uri("/api/v1/chatbots/" + bot.getId() + "/file")
+				.header("Authorization", "Bearer " + secondToken)
+				.build();
+		assertEquals(UNAUTHORIZED, chatbotController.uploadFileApi(revokedReq, bot.getId())
+				.toCompletableFuture().get(5, TimeUnit.SECONDS).status());
+	}
+
+	@Test
+	public void testGenericApiServiceGetApiKeyDetailsAllowsBase64PaddingAndUploadRejectsProjectKey() throws Exception {
+		if (Person.findByEmail("admin_chatbot_test@example.com").isEmpty()) {
+			Person admin = new Person();
+			admin.setUser_id(UUID.randomUUID().toString());
+			admin.setFirstname("Admin");
+			admin.setLastname("Test");
+			admin.setEmail("admin_chatbot_test@example.com");
+			admin.save();
+		}
+
+		services.api.ai.UnmanagedAIApiService aiService = app.injector()
+				.instanceOf(services.api.ai.UnmanagedAIApiService.class);
+
+		// Generate project API keys until we obtain one with trailing '=' Base64 padding
+		// (happens ~2/3 of the time depending on payload byte length)
+		String paddedKey = null;
+		String latestKey = null;
+		for (int i = 0; i < 30; i++) {
+			services.api.GenericApiService.ProjectAPIInfo info = aiService.activateProjectAPIAccess(ownerUser, project);
+			latestKey = info.apiKey;
+			if (latestKey != null && latestKey.endsWith("=")) {
+				paddedKey = latestKey;
+				break;
+			}
+		}
+		assertNotNull("Expected at least one generated Project API key with trailing '=' padding", paddedKey);
+
+		services.api.GenericApiService.ApiKeyDetails details = aiService.getApiKeyDetails(paddedKey);
+		assertNotNull("getApiKeyDetails must resolve Project API keys ending with '='", details);
+		assertEquals(ownerUser.getId().longValue(), details.userId());
+		assertEquals(project.getId().longValue(), details.projectId());
+		assertEquals(ownerUser.getEmail(), details.email());
+
+		// Wildcards, spaces, and mid-string '=' must still be rejected
+		assertEquals(null, aiService.getApiKeyDetails("df-abc%def="));
+		assertEquals(null, aiService.getApiKeyDetails("df-abc=def"));
+		assertEquals(null, aiService.getApiKeyDetails("df-abc def"));
+
+		// Project API key must still be rejected on uploadFileApi (only Dataset.API_TOKEN / session / user token allowed)
+		Http.Request uploadWithProjectKey = new Http.RequestBuilder()
+				.method(POST)
+				.uri("/api/v1/chatbots/" + completeDataset.getId() + "/file")
+				.header("Authorization", "Bearer " + latestKey)
+				.build();
+		assertEquals(UNAUTHORIZED, chatbotController.uploadFileApi(uploadWithProjectKey, completeDataset.getId())
+				.toCompletableFuture().get(5, TimeUnit.SECONDS).status());
+	}
+
+	private Http.MultipartFormData.FilePart<TemporaryFile> createMarkdownFilePart(String filename) throws Exception {
+		TemporaryFile tempFile = play.libs.Files.singletonTemporaryFileCreator().create("kb_", ".md");
+		Files.writeString(tempFile.path(), "# " + filename + "\n", StandardCharsets.UTF_8);
+		return new Http.MultipartFormData.FilePart<>("file", filename, "text/markdown", tempFile);
+	}
+
+	private Http.Request buildMultipartUploadRequest(long datasetId, String filename, String headerName,
+			String headerValue) throws Exception {
+		Http.RequestBuilder builder = new Http.RequestBuilder()
+				.method(POST)
+				.uri("/api/v1/chatbots/" + datasetId + "/file")
+				.bodyMultipart(Collections.emptyMap(), Collections.singletonList(createMarkdownFilePart(filename)));
+		if (headerName != null && headerValue != null) {
+			builder.header(headerName, headerValue);
+		}
+		return builder.build();
+	}
+
+	private Http.Request buildAuthenticatedMultipartUploadRequest(long datasetId, String filename, Person user)
+			throws Exception {
+		Http.RequestBuilder builder = new Http.RequestBuilder()
+				.method(POST)
+				.uri("/api/v1/chatbots/" + datasetId + "/file")
+				.bodyMultipart(Collections.emptyMap(), Collections.singletonList(createMarkdownFilePart(filename)))
+				.attr(Security.USERNAME, user.getEmail());
+		Http.Request request = builder.build();
+		PlayWebContext context = new PlayWebContext(request);
+		ProfileManager manager = new ProfileManager(context, sessionStore);
+		CommonProfile profile = new CommonProfile();
+		profile.setId(user.getEmail());
+		profile.addAttribute(Person.USER_NAME, user.getEmail());
+		profile.addAttribute(Person.USER_ID, user.getId());
+		manager.save(true, profile, false);
+		return context.supplementRequest(request);
+	}
+
+	@Test
+	public void testUploadFileApiFullTokenAndSessionGuardMatrix() throws Exception {
+		Dataset bot = datasetConnector.create("Matrix Bot", DatasetType.COMPLETE, project, "Bot", "Target", "true");
+		bot.setCollectorType(Dataset.CHATBOT);
+		bot.getConfiguration().put(Dataset.CHATBOT_MODEL, "gpt-4");
+		bot.save();
+		String botToken = tokenResolver.getDatasetToken(bot.getId());
+		bot.getConfiguration().put(Dataset.API_TOKEN, botToken);
+		bot.update();
+
+		Dataset otherBot = datasetConnector.create("Other Matrix Bot", DatasetType.COMPLETE, project, "Other", "Target",
+				"true");
+		otherBot.setCollectorType(Dataset.CHATBOT);
+		otherBot.save();
+		String otherBotToken = tokenResolver.getDatasetToken(otherBot.getId());
+		otherBot.getConfiguration().put(Dataset.API_TOKEN, otherBotToken);
+		otherBot.update();
+
+		CompleteDS botCpds = (CompleteDS) datasetConnector.getDatasetDS(bot);
+
+		// 1. Valid Dataset.API_TOKEN -> 200 OK
+		Result dsTokenRes = chatbotController
+				.uploadFileApi(buildMultipartUploadRequest(bot.getId(), "by_ds_token.md", "Authorization",
+						"Bearer " + botToken), bot.getId())
+				.toCompletableFuture().get(10, TimeUnit.SECONDS);
+		assertEquals(OK, dsTokenRes.status());
+		assertTrue(botCpds.getFile("by_ds_token.md").isPresent());
+
+		// 2. Valid non-expired User Access Token for owner -> 200 OK
+		String ownerUserToken = tokenResolver.createUserAccessToken(ownerUser.getId(),
+				System.currentTimeMillis() + 60_000L);
+		Result userTokenRes = chatbotController
+				.uploadFileApi(buildMultipartUploadRequest(bot.getId(), "by_user_token.md", "Authorization",
+						"Bearer " + ownerUserToken), bot.getId())
+				.toCompletableFuture().get(10, TimeUnit.SECONDS);
+		assertEquals(OK, userTokenRes.status());
+		assertTrue(botCpds.getFile("by_user_token.md").isPresent());
+
+		// 3. Authenticated owner web session -> 200 OK
+		Result ownerSessionRes = chatbotController
+				.uploadFileApi(buildAuthenticatedMultipartUploadRequest(bot.getId(), "by_session.md", ownerUser),
+						bot.getId())
+				.toCompletableFuture().get(10, TimeUnit.SECONDS);
+		assertEquals(OK, ownerSessionRes.status());
+		assertTrue(botCpds.getFile("by_session.md").isPresent());
+
+		// 4. Cross-dataset Dataset.API_TOKEN (even in the same project) -> 401 Unauthorized
+		Result crossDsRes = chatbotController
+				.uploadFileApi(buildMultipartUploadRequest(bot.getId(), "cross_ds.md", "Authorization",
+						"Bearer " + otherBotToken), bot.getId())
+				.toCompletableFuture().get(10, TimeUnit.SECONDS);
+		assertEquals(UNAUTHORIZED, crossDsRes.status());
+		assertFalse(botCpds.getFile("cross_ds.md").isPresent());
+
+		// 5. Study Participant participation token -> 401 Unauthorized
+		models.sr.Participant studyPart = new models.sr.Participant("study_part_" + UUID.randomUUID());
+		studyPart.save();
+		project.getParticipants().add(studyPart);
+		project.update();
+		String studyPartToken = tokenResolver.getParticipationToken(project.getId(), studyPart.getId());
+		Result studyPartRes = chatbotController
+				.uploadFileApi(buildMultipartUploadRequest(bot.getId(), "study_part.md", "Authorization",
+						"Bearer " + studyPartToken), bot.getId())
+				.toCompletableFuture().get(10, TimeUnit.SECONDS);
+		assertEquals(UNAUTHORIZED, studyPartRes.status());
+		assertFalse(botCpds.getFile("study_part.md").isPresent());
+
+		// 6. Owner's raw participation token -> 401 Unauthorized
+		String ownerPartToken = tokenResolver.getParticipationToken(project.getId(), ownerUser.getId());
+		Result ownerPartRes = chatbotController
+				.uploadFileApi(buildMultipartUploadRequest(bot.getId(), "owner_part.md", "Authorization",
+						"Bearer " + ownerPartToken), bot.getId())
+				.toCompletableFuture().get(10, TimeUnit.SECONDS);
+		assertEquals(UNAUTHORIZED, ownerPartRes.status());
+		assertFalse(botCpds.getFile("owner_part.md").isPresent());
+
+		// 7. Expired User Access Token for owner -> 401 Unauthorized
+		String expiredOwnerToken = tokenResolver.createUserAccessToken(ownerUser.getId(),
+				System.currentTimeMillis() - 60_000L);
+		Result expiredRes = chatbotController
+				.uploadFileApi(buildMultipartUploadRequest(bot.getId(), "expired_user.md", "Authorization",
+						"Bearer " + expiredOwnerToken), bot.getId())
+				.toCompletableFuture().get(10, TimeUnit.SECONDS);
+		assertEquals(UNAUTHORIZED, expiredRes.status());
+		assertFalse(botCpds.getFile("expired_user.md").isPresent());
+
+		// 8. Valid User Access Token for non-collaborator -> 401 Unauthorized
+		String nonCollabUserToken = tokenResolver.createUserAccessToken(participantUser.getId(),
+				System.currentTimeMillis() + 60_000L);
+		Result nonCollabTokenRes = chatbotController
+				.uploadFileApi(buildMultipartUploadRequest(bot.getId(), "non_collab_token.md", "Authorization",
+						"Bearer " + nonCollabUserToken), bot.getId())
+				.toCompletableFuture().get(10, TimeUnit.SECONDS);
+		assertEquals(UNAUTHORIZED, nonCollabTokenRes.status());
+		assertFalse(botCpds.getFile("non_collab_token.md").isPresent());
+
+		// 9. Authenticated web session for non-collaborator -> 401 Unauthorized
+		Result nonCollabSessionRes = chatbotController
+				.uploadFileApi(buildAuthenticatedMultipartUploadRequest(bot.getId(), "non_collab_session.md",
+						participantUser), bot.getId())
+				.toCompletableFuture().get(10, TimeUnit.SECONDS);
+		assertEquals(UNAUTHORIZED, nonCollabSessionRes.status());
+		assertFalse(botCpds.getFile("non_collab_session.md").isPresent());
 	}
 }
 

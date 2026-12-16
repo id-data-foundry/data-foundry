@@ -1,0 +1,63 @@
+@(dataset: models.Dataset, csrfToken: String)
+@import models.Dataset
+
+@uploadToken = @{ dataset.configuration(Dataset.API_TOKEN, "").trim() }
+@hasToken = @{ !uploadToken.isEmpty() }
+
+<div id="kb-upload-token-section" style="background: #f8fafc; border-left: 4px solid #1e88e5; padding: 14px 16px; margin-bottom: 20px; border-radius: 2px;">
+  <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+    <div>
+      <strong>Knowledge Base Upload API Token:</strong>
+      @if(hasToken) {
+        <span class="chip green lighten-5 green-text text-darken-3" style="height: 22px; line-height: 22px; font-size: 0.75rem; margin: 0 0 0 6px;">Active</span>
+      } else {
+        <span class="chip grey lighten-3 grey-text text-darken-2" style="height: 22px; line-height: 22px; font-size: 0.75rem; margin: 0 0 0 6px;">Disabled</span>
+      }
+    </div>
+  </div>
+
+  <p class="grey-text text-darken-2" style="font-size: 0.9rem; margin: 0 0 12px 0;">
+    Use this dataset-scoped token to authenticate <code>POST /api/v1/chatbots/@dataset.getId()/file</code>
+    (via <code>Authorization: Bearer YOUR_UPLOAD_TOKEN</code> or <code>api_token</code> header).
+    Project API keys and participation tokens cannot upload knowledge base files.
+  </p>
+
+  @if(hasToken) {
+    <div class="row" style="margin-bottom: 8px;">
+      <div class="col s12 m7" style="margin-bottom: 8px;">
+        <input id="kb-upload-token-input" type="password" readonly value="@uploadToken"
+               style="font-family: monospace; background: #fff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 0 10px; height: 2.5rem; box-sizing: border-box; margin: 0;">
+      </div>
+      <div class="col s12 m5" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+        <button type="button" class="btn-small grey lighten-3 black-text waves-effect"
+                onclick="toggleKbUploadToken(this)">Reveal</button>
+        <button type="button" class="btn-small teal waves-effect waves-light"
+                onclick="copyKbUploadToken(this)">Copy</button>
+        <button type="button" class="btn-small blue darken-1 waves-effect waves-light"
+                hx-post="@controllers.tools.routes.ChatbotController.generateApiToken(dataset.getId())"
+                hx-target="#kb-upload-token-section"
+                hx-swap="outerHTML"
+                hx-confirm="Generate a new upload token? The current token will stop working immediately."
+                hx-headers='{"Csrf-Token": "@csrfToken"}'
+                hx-vals='{"csrfToken": "@csrfToken"}'>Regenerate</button>
+        <button type="button" class="btn-flat red-text waves-effect waves-red"
+                hx-delete="@controllers.tools.routes.ChatbotController.deleteApiToken(dataset.getId())"
+                hx-target="#kb-upload-token-section"
+                hx-swap="outerHTML"
+                hx-confirm="Revoke the upload token? External API uploads using this token will stop working."
+                hx-headers='{"Csrf-Token": "@csrfToken"}'
+                hx-vals='{"csrfToken": "@csrfToken"}'>Revoke</button>
+      </div>
+    </div>
+  } else {
+    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+      <button type="button" class="btn-small blue darken-1 waves-effect waves-light"
+              hx-post="@controllers.tools.routes.ChatbotController.generateApiToken(dataset.getId())"
+              hx-target="#kb-upload-token-section"
+              hx-swap="outerHTML"
+              hx-headers='{"Csrf-Token": "@csrfToken"}'
+              hx-vals='{"csrfToken": "@csrfToken"}'>Generate Upload Token</button>
+      <span class="grey-text" style="font-size: 0.85rem;">No upload token is set yet; API uploads via dataset token are disabled.</span>
+    </div>
+  }
+</div>

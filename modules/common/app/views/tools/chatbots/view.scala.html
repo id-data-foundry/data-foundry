@@ -529,19 +529,23 @@
         <div class="card-content">
           <span class="card-title">API Integration & Documentation</span>
           <p class="grey-text text-darken-2" style="font-size: 0.95rem; margin-bottom: 16px;">
-            Integrate this chatbot into external applications or automated workflows using the Data Foundry API.
+            Integrate this chatbot into external applications or automated workflows using the Data Foundry API
+            (see the <a href="/documentation/Reference/LocalAI/chatbotAPI.html" target="_blank" rel="noopener">Chatbot API Reference</a>).
           </p>
 
-          <!-- API Steps (No card-panel class) -->
-          <div style="background: #f8fafc; border-left: 4px solid #26a69a; padding: 12px 16px; margin-bottom: 20px; border-radius: 2px;">
-            <strong>Bearer Token Authentication:</strong>
+          <!-- Chat API Token Steps -->
+          <div style="background: #f8fafc; border-left: 4px solid #26a69a; padding: 12px 16px; margin-bottom: 16px; border-radius: 2px;">
+            <strong>Chat API Authentication (Bearer Token):</strong>
             <ol style="margin: 8px 0 0 18px; padding: 0;">
-              <li>Go to the <a href="@routes.ProjectsController.view(dataset.getProject().getId())">Project Dashboard</a>.</li>
-              <li>Locate the <strong>API Access</strong> section.</li>
-              <li>Copy your <strong>Participation Token</strong> (e.g., <code>df-your-token-here</code>).</li>
+              <li>Go to <a href="@routes.ProjectsController.edit(dataset.getProject().getId())#api-access">Project &raquo; Edit</a>.</li>
+              <li>Locate the <strong>Project API access</strong> section.</li>
+              <li>Copy your <strong>Project API key</strong> (e.g., <code>df-your-token-here</code>).</li>
             </ol>
-            Include this token in the <code>Authorization: Bearer YOUR_API_KEY</code> HTTP header.
+            Include this token in the <code>Authorization: Bearer YOUR_PROJECT_API_KEY</code> HTTP header for <code>/chat</code> requests.
           </div>
+
+          <!-- Knowledge Base File Upload Token Management -->
+          @views.html.tools.chatbots.apiTokenSection(dataset, csrfToken)
 
           <p style="font-size: 0.95rem; margin-bottom: 16px;">
             <b>Multi-turn conversations.</b> Leave out <code>conversationId</code> on the first message.
@@ -566,20 +570,20 @@
               <p><b>Chat API (OpenAI Compatible)</b></p>
               <pre><code class="api-snippet"># 1st message: omit conversationId
 curl -X POST "[HOST]/api/v1/chatbots/@dataset.getId()/chat" \
-     -H "Authorization: Bearer YOUR_API_KEY" \
+     -H "Authorization: Bearer YOUR_PROJECT_API_KEY" \
      -H "Content-Type: application/json" \
      -d '{"message": "Hello!"}'
 # -> response contains "conversationId": "3f0c...", "newConversation": true
 
 # following messages: send the returned conversationId back
 curl -X POST "[HOST]/api/v1/chatbots/@dataset.getId()/chat" \
-     -H "Authorization: Bearer YOUR_API_KEY" \
+     -H "Authorization: Bearer YOUR_PROJECT_API_KEY" \
      -H "Content-Type: application/json" \
      -d '{"message": "And what about...?", "conversationId": "3f0c..."}'</code></pre>
 
-              <p style="margin-top: 15px;"><b>Upload Knowledge Base File</b></p>
+              <p style="margin-top: 15px;"><b>Upload Knowledge Base File</b> (requires Dataset Upload API Token)</p>
               <pre><code class="api-snippet">curl -X POST "[HOST]/api/v1/chatbots/@dataset.getId()/file" \
-     -H "Authorization: Bearer YOUR_API_KEY" \
+     -H "Authorization: Bearer YOUR_UPLOAD_TOKEN" \
      -F "file=@@/path/to/document.md" \
      -F "description=My document"</code></pre>
             </div>
@@ -590,7 +594,7 @@ curl -X POST "[HOST]/api/v1/chatbots/@dataset.getId()/chat" \
               <pre><code class="api-snippet">import requests
 
 url = "[HOST]/api/v1/chatbots/@dataset.getId()/chat"
-headers = {"Authorization": "Bearer YOUR_API_KEY", "Content-Type": "application/json"}
+headers = {"Authorization": "Bearer YOUR_PROJECT_API_KEY", "Content-Type": "application/json"}
 conversation_id = None
 
 def send(message):
@@ -607,11 +611,11 @@ def send(message):
 print(send("Hello!"))
 print(send("And what about...?"))</code></pre>
 
-              <p style="margin-top: 15px;"><b>Upload Knowledge Base File</b></p>
+              <p style="margin-top: 15px;"><b>Upload Knowledge Base File</b> (requires Dataset Upload API Token)</p>
               <pre><code class="api-snippet">import requests
 
 url = "[HOST]/api/v1/chatbots/@dataset.getId()/file"
-headers = {"Authorization": "Bearer YOUR_API_KEY"}
+headers = {"Authorization": "Bearer YOUR_UPLOAD_TOKEN"}
 files = {"file": open("document.md", "rb")}
 data = {"description": "My document"}
 
@@ -629,7 +633,7 @@ async function send(message) {
   if (conversationId) body.conversationId = conversationId;
   const res = await fetch("[HOST]/api/v1/chatbots/@dataset.getId()/chat", {
     method: "POST",
-    headers: { "Authorization": "Bearer YOUR_API_KEY", "Content-Type": "application/json" },
+    headers: { "Authorization": "Bearer YOUR_PROJECT_API_KEY", "Content-Type": "application/json" },
     body: JSON.stringify(body)
   });
   const data = await res.json();
@@ -643,7 +647,7 @@ async function send(message) {
   console.log(await send("And what about...?"));
 })();</code></pre>
 
-              <p style="margin-top: 15px;"><b>Upload Knowledge Base File</b></p>
+              <p style="margin-top: 15px;"><b>Upload Knowledge Base File</b> (requires Dataset Upload API Token)</p>
               <pre><code class="api-snippet">const formData = new FormData();
 formData.append("file", fileInput.files[0]);
 formData.append("description", "My document");
@@ -651,7 +655,7 @@ formData.append("description", "My document");
 fetch("[HOST]/api/v1/chatbots/@dataset.getId()/file", {
   method: "POST",
   headers: {
-    "Authorization": "Bearer YOUR_API_KEY"
+    "Authorization": "Bearer YOUR_UPLOAD_TOKEN"
   },
   body: formData
 })
@@ -665,6 +669,38 @@ fetch("[HOST]/api/v1/chatbots/@dataset.getId()/file", {
   </div>
 
   <script>
+    function toggleKbUploadToken(btn) {
+      const input = document.getElementById('kb-upload-token-input');
+      if (!input || !btn) return;
+      if (input.type === 'password') {
+        input.type = 'text';
+        btn.textContent = 'Hide';
+      } else {
+        input.type = 'password';
+        btn.textContent = 'Reveal';
+      }
+    }
+
+    function copyKbUploadToken(btn) {
+      const input = document.getElementById('kb-upload-token-input');
+      if (!input || !btn) return;
+      const onCopied = () => {
+        const prev = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = prev; }, 1500);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(input.value).then(onCopied);
+      } else {
+        const prevType = input.type;
+        input.type = 'text';
+        input.select();
+        document.execCommand('copy');
+        input.type = prevType;
+        onCopied();
+      }
+    }
+
     document.addEventListener('DOMContentLoaded', function() {
       // Initialize Materialize Tabs
       var tabElements = document.querySelectorAll('.tabs');

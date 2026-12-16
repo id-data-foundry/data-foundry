@@ -1868,6 +1868,44 @@ public class ChatbotController extends AbstractAsyncController {
 		}, aiExecutionContext);
 	}
 
+	@Authenticated(UserAuth.class)
+	@RequireCSRFCheck
+	public Result generateApiToken(Request request, long id) {
+		return updateChatbotUploadToken(request, id, true);
+	}
+
+	@Authenticated(UserAuth.class)
+	@RequireCSRFCheck
+	public Result deleteApiToken(Request request, long id) {
+		return updateChatbotUploadToken(request, id, false);
+	}
+
+	private Result updateChatbotUploadToken(Request request, long id, boolean generate) {
+		Person user = getAuthenticatedUserOrReturn(request, redirect(LANDING));
+		Dataset ds = Dataset.find.byId(id);
+		if (ds == null || !ds.editableBy(user.getEmail())) {
+			return forbidden("Dataset not accessible");
+		}
+		if (ds.getDsType() != DatasetType.COMPLETE) {
+			return badRequest("Dataset is not a chatbot dataset");
+		}
+
+		if (generate) {
+			String newToken = tokenResolver.getDatasetToken(ds.getId());
+			ds.getConfiguration().put(Dataset.API_TOKEN, newToken);
+			ds.update();
+			LabNotesEntry.log(Dataset.class, LabNotesEntryType.CONFIGURE,
+					"Generated upload API token for chatbot: " + ds.getName(), ds.getProject());
+		} else {
+			ds.getConfiguration().remove(Dataset.API_TOKEN);
+			ds.update();
+			LabNotesEntry.log(Dataset.class, LabNotesEntryType.CONFIGURE,
+					"Revoked upload API token for chatbot: " + ds.getName(), ds.getProject());
+		}
+
+		return ok(views.html.tools.chatbots.apiTokenSection.render(ds, csrfToken(request)));
+	}
+
 	/**
 	 * API endpoint to upload a file to a chatbot knowledge base
 	 * 
@@ -1917,9 +1955,7 @@ public class ChatbotController extends AbstractAsyncController {
 				if (!token.isEmpty()) {
 					// Check against dataset API token
 					String configuredToken = ds.configuration(Dataset.API_TOKEN, "");
-					if (!configuredToken.isEmpty() && java.security.MessageDigest.isEqual(
-							token.getBytes(java.nio.charset.StandardCharsets.UTF_8),
-							configuredToken.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+					if (!configuredToken.isEmpty() && tokenResolver.isTokenMatch(token, configuredToken)) {
 						authorized = true;
 					} else {
 						// Check against user access token
