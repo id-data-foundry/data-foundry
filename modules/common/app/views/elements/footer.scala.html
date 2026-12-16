@@ -43,8 +43,13 @@
 		</div>
 	</div>
 	<div class="footer-copyright">
-		<div class="container grey-text text-darken-1" style="padding: 0 0.75rem;">
-			© 2019-2026 Industrial Design, Eindhoven University of Technology
+		<div class="container grey-text text-darken-1" style="padding: 0 0.75rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+			<span>© 2019-2026 Industrial Design, Eindhoven University of Technology</span>
+			@defining(utils.conf.ConfigurationUtils.getInstanceName()) { instanceName =>
+				@if(!instanceName.isEmpty) {
+			<span>Node: @instanceName</span>
+				}
+			}
 		</div>
 	</div>
 </footer>

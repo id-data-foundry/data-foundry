@@ -21,6 +21,7 @@ public class ConfigurationUtils {
 	private static volatile Config globalConfig = null;
 
 	public static final String DF_BASEURL = "df.base_url";
+	public static final String DF_INSTANCE_NAME = "df.instance_name";
 	public static final String DF_WEB_PROXY = "df.web_proxy";
 
 	public static final String DF_UPLOAD_DIR = "df.upload_directory";
@@ -155,6 +156,7 @@ public class ConfigurationUtils {
 	static {
 		// compile general paths
 		defaultValueFormat.put(DF_BASEURL, "\"https://your-datafoundry-installation.org\"");
+		defaultValueFormat.put(DF_INSTANCE_NAME, "\"ID Data Foundry\"");
 		defaultValueFormat.put(DF_UPLOAD_DIR, "\"data/\"");
 		defaultValueFormat.put(DF_MAX_ACTIVE_PROJECTS, "20");
 
@@ -243,6 +245,28 @@ public class ConfigurationUtils {
 					return proxy.replaceAll("/+$", "");
 				}
 			} catch (Exception ignored) {
+			}
+		}
+		return "";
+	}
+
+	/**
+	 * Resolve the configured instance label from {@code df.instance_name},
+	 * falling back to {@code df.links.organization}, or an empty string if unset.
+	 */
+	public static String getInstanceName() {
+		if (globalConfig == null) {
+			return "";
+		}
+		for (String key : new String[] { DF_INSTANCE_NAME, DF_LINKS_ORGANIZATION }) {
+			if (globalConfig.hasPath(key)) {
+				try {
+					String value = globalConfig.getString(key).trim();
+					if (!value.isEmpty()) {
+						return value;
+					}
+				} catch (Exception ignored) {
+				}
 			}
 		}
 		return "";
