@@ -42,6 +42,7 @@ import services.processing.AnalyticsService;
 import services.search.SearchService;
 import services.telegrambot.TelegramBotService;
 import utils.conf.Configurator;
+import utils.rendering.ImageUtil;
 
 /**
  * 
@@ -69,7 +70,7 @@ public class RefreshTask {
 			JSExecutorService jsExecutorService, ProjectLifecycleService projectLifecycleService,
 			AnalyticsService analytics, SearchService searchService, UnmanagedAIApiService unmanagedAIService,
 			DatasetConnector datasetConnector, DatasetUpdateQueue datasetUpdateQueue,
-			SystemNotificationService notifications) {
+			SystemNotificationService notifications, ImageUtil imageUtil) {
 
 		this.actorSystem = actorSystem;
 		this.executionContext = executionContext;
@@ -202,6 +203,16 @@ public class RefreshTask {
 		final FiniteDuration TEN_MINUTES = Duration.create(5, TimeUnit.MINUTES);
 		tasks.add(this.actorSystem.scheduler().scheduleAtFixedRate(Duration.create(5, TimeUnit.SECONDS), TEN_MINUTES,
 				() -> searchService.refresh(), this.executionContext));
+
+		// check for leftover ImageMagick temp files from crashed conversions on startup and every 5 minutes
+		tasks.add(this.actorSystem.scheduler().scheduleAtFixedRate(Duration.create(5, TimeUnit.SECONDS),
+				Duration.create(5, TimeUnit.MINUTES), () -> {
+					try {
+						imageUtil.checkAndCleanupOrphanMagickTempFiles();
+					} catch (Exception e) {
+						logger.error("Error checking leftover ImageMagick temp files", e);
+					}
+				}, this.executionContext));
 	}
 
 	private void refresh() {
