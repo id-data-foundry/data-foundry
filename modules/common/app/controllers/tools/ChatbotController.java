@@ -2497,15 +2497,21 @@ public class ChatbotController extends AbstractAsyncController {
 						+ cpds.getFolder().getAbsolutePath());
 
 				// process chunks to embeddings and store them in file
-				List<List<Double>> embeddings = aiAPIService.dispatchEmbeddingRequest("SYSTEM", chunks);
-				int counter = 0;
-				for (String str : chunks) {
+				List<List<Double>> embeddings = chunks.isEmpty() ? Collections.emptyList()
+						: aiAPIService.dispatchEmbeddingRequest("SYSTEM", chunks);
+				if (!chunks.isEmpty() && (embeddings == null || embeddings.size() < chunks.size()
+						|| embeddings.stream().anyMatch(v -> v == null || v.isEmpty()))) {
+					logger.warn(
+							"Skipping vector index for '{}' (expected {} non-empty embeddings, got {}); file stored without index.",
+							finalFileName, chunks.size(), embeddings != null ? embeddings.size() : 0);
+					return true;
+				}
+
+				for (int i = 0; i < chunks.size(); i++) {
 					ArrayNode ar = Json.newArray();
-					embeddings.get(counter++).forEach(d -> {
-						ar.add(d.floatValue());
-					});
-					documentIndex
-							.add(Json.newObject().put("file", finalFileName).put("content", str).set("embedding", ar));
+					embeddings.get(i).forEach(d -> ar.add(d.floatValue()));
+					documentIndex.add(Json.newObject().put("file", finalFileName).put("content", chunks.get(i))
+							.set("embedding", ar));
 				}
 
 				// write the index to disk

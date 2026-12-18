@@ -1520,17 +1520,28 @@ public class ChatbotControllerSecurityTest extends WithApplication {
 	}
 
 	private Http.MultipartFormData.FilePart<TemporaryFile> createMarkdownFilePart(String filename) throws Exception {
+		return createMarkdownFilePart(filename, "# " + filename + "\n");
+	}
+
+	private Http.MultipartFormData.FilePart<TemporaryFile> createMarkdownFilePart(String filename, String content)
+			throws Exception {
 		TemporaryFile tempFile = play.libs.Files.singletonTemporaryFileCreator().create("kb_", ".md");
-		Files.writeString(tempFile.path(), "# " + filename + "\n", StandardCharsets.UTF_8);
+		Files.writeString(tempFile.path(), content, StandardCharsets.UTF_8);
 		return new Http.MultipartFormData.FilePart<>("file", filename, "text/markdown", tempFile);
 	}
 
 	private Http.Request buildMultipartUploadRequest(long datasetId, String filename, String headerName,
 			String headerValue) throws Exception {
+		return buildMultipartUploadRequest(datasetId, filename, "# " + filename + "\n", headerName, headerValue);
+	}
+
+	private Http.Request buildMultipartUploadRequest(long datasetId, String filename, String content, String headerName,
+			String headerValue) throws Exception {
 		Http.RequestBuilder builder = new Http.RequestBuilder()
 				.method(POST)
 				.uri("/api/v1/chatbots/" + datasetId + "/file")
-				.bodyMultipart(Collections.emptyMap(), Collections.singletonList(createMarkdownFilePart(filename)));
+				.bodyMultipart(Collections.emptyMap(),
+						Collections.singletonList(createMarkdownFilePart(filename, content)));
 		if (headerName != null && headerValue != null) {
 			builder.header(headerName, headerValue);
 		}
@@ -1658,6 +1669,17 @@ public class ChatbotControllerSecurityTest extends WithApplication {
 				.toCompletableFuture().get(10, TimeUnit.SECONDS);
 		assertEquals(UNAUTHORIZED, nonCollabSessionRes.status());
 		assertFalse(botCpds.getFile("non_collab_session.md").isPresent());
+
+		// 10. Chunked document upload when embedding backend is offline must not throw IndexOutOfBoundsException
+		String chunkedContent = "# Section One\nThis document has body text so produceChunks returns at least one chunk.\n";
+		Result chunkedRes = chatbotController
+				.uploadFileApi(buildMultipartUploadRequest(bot.getId(), "chunked_offline.md", chunkedContent,
+						"Authorization", "Bearer " + botToken), bot.getId())
+				.toCompletableFuture().get(10, TimeUnit.SECONDS);
+		assertEquals(OK, chunkedRes.status());
+		assertTrue(botCpds.getFile("chunked_offline.md").isPresent());
+		assertFalse("Corrupt/empty .idx must not be written when embeddings are unavailable",
+				new File(botCpds.getFolder(), "chunked_offline.md.idx").exists());
 	}
 }
 
