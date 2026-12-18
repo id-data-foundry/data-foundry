@@ -4,7 +4,9 @@ import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -1137,19 +1139,24 @@ public class Project extends Model {
 
 	public Map<String, String> getAllDatasetUIStringSet() {
 		return this.datasets.stream().filter(ds -> !ds.isStudyManagement() && !ds.isSavedExport())
+				.sorted(Comparator.comparingInt(ds -> ds.isScript() ? 1 : (ds.isChatbot() ? 2 : 0)))
 				.collect(Collectors.toMap(ds -> {
 					if (ds.isScript()) {
 						return "SCRIPT";
+					} else if (ds.isChatbot()) {
+						return ds.toUIString();
 					} else {
 						return ds.getDsType().toUIString();
 					}
 				}, ds -> {
 					if (ds.isScript()) {
 						return "orange lighten-3";
+					} else if (ds.isChatbot()) {
+						return "deep-orange lighten-3";
 					} else {
 						return ds.getDsType().toColorBG();
 					}
-				}, (a, b) -> a));
+				}, (a, b) -> a, LinkedHashMap::new));
 	}
 
 	/**
