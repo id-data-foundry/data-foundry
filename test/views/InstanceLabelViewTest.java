@@ -71,10 +71,12 @@ public class InstanceLabelViewTest {
 		String participatingHtml = views.html.participating.render("Study", "tok", "en", Html.apply("")).body();
 		String formHtml = views.html.form.render("Survey", Html.apply("")).body();
 
+		String indexMainHtml = indexHtml.split("<footer")[0];
 		String loginCardHtml = loginHtml.split("<footer")[0];
 		String ssoLoginCardHtml = ssoLoginHtml.split("<footer")[0];
 
-		assertTrue(indexHtml.contains("Hospital study Data Foundry"));
+		assertFalse(indexMainHtml.contains("Hospital study Data Foundry"));
+		assertTrue(indexHtml.contains("<span>Node: Hospital study Data Foundry</span>"));
 		assertTrue(loginCardHtml.contains("<span class=\"grey-text\" style=\"font-size: 0.9rem;\">Hospital study Data Foundry</span>"));
 		assertFalse(loginCardHtml.contains("Node:"));
 		assertTrue(ssoLoginCardHtml.contains("<div class=\"right-align grey-text\" style=\"font-size: 0.9rem; margin-top: 1.5rem;\">Hospital study Data Foundry</div>"));
@@ -89,7 +91,7 @@ public class InstanceLabelViewTest {
 		configure("", "ID Eindhoven");
 		Http.Request request = Helpers.fakeRequest("GET", "/").build();
 
-		assertTrue(views.html.home.index.render("ID Eindhoven", request).body().contains("ID Eindhoven"));
+		assertTrue(views.html.home.index.render("ID Eindhoven", request).body().contains("<span>Node: ID Eindhoven</span>"));
 		assertTrue(views.html.home.login.render(false, false, false, "", "csrf").body().contains("ID Eindhoven"));
 		assertTrue(views.html.home.login.render(true, false, false, "", "csrf").body().contains("ID Eindhoven"));
 		assertTrue(views.html.elements.footer.render().body().contains("<span>Node: ID Eindhoven</span>"));
@@ -100,7 +102,7 @@ public class InstanceLabelViewTest {
 		String ssoLoginUnset = views.html.home.login.render(true, false, false, "", "csrf").body();
 		String footerUnset = views.html.elements.footer.render().body();
 
-		assertFalse(indexUnset.contains("letter-spacing: 0.02em;"));
+		assertFalse(indexUnset.contains("Node:"));
 		assertFalse(loginUnset.contains("<span class=\"grey-text\""));
 		assertFalse(ssoLoginUnset.contains("<div class=\"right-align grey-text\""));
 		assertFalse(footerUnset.contains("Node:"));

@@ -37,11 +37,6 @@
 	<div class="row">
 		<div class="col s12">
 			<img src="@routes.Assets.versioned("images/logo.png")" style="height: 48px;">
-			@defining(utils.conf.ConfigurationUtils.getInstanceName()) { instanceName =>
-				@if(!instanceName.isEmpty) {
-			<div style="font-size: 1rem; font-weight: 600; color: #546e7a; margin-top: 0.35rem; letter-spacing: 0.02em;">@instanceName</div>
-				}
-			}
 			<br>
 			<span style="font-size: 3rem; font-weight: 900; color: black;">Data Collection and Prototyping <span style="color: white; background: black; padding: 0.5rem; white-space: nowrap;">for Designers</span></span>
 		</div>
