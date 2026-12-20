@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.0.1] - 2026-12-20
+### Added
+- Add configurable instance label across landing, login, and footer views ([4cdd188](https://github.com/id-data-foundry/data-foundry/commit/4cdd1886d93ba0fa428358949a55734b6a6074d7))
+- Show chatbot (`BOT`) and archived dataset labels on project cards with deterministic label ordering (`Project.getAllDatasetUIStringSet()`, `projectCard.scala.html`, `ProjectDatasetUIStringTest`) ([ceda809](https://github.com/id-data-foundry/data-foundry/commit/ceda809adeb00f6d490a3525a9373781d067adfd))
+
+### Changed
+- Bump version to `1.0.1` in `build.sbt` and `StringUtils.VERSION`, and update `CITATION.cff` release date
+
+### Fixed
+- Guard chatbot knowledgebase upload with dataset token UI and fix Base64 `=` key lookup ([0ed18a5](https://github.com/id-data-foundry/data-foundry/commit/0ed18a57d298d9fd03badcd1936be39a0e1d6e29))
+- Replace p5.js with Blades CSS and native mobile sensor/audio APIs in the datalogger ([eca6795](https://github.com/id-data-foundry/data-foundry/commit/eca67953e8041da53aa29f14419096b6438ce20d))
+- Harden `ImageUtil` validation, resource limits, and orphan temp file cleanup ([86992cd](https://github.com/id-data-foundry/data-foundry/commit/86992cd2dff8969daffcf0827b4f302c67606018))
+- Skip chatbot vector index (`.idx`) generation with a warning when embeddings are unavailable or incomplete instead of throwing `IndexOutOfBoundsException` ([f9ecddc](https://github.com/id-data-foundry/data-foundry/commit/f9ecddc51eea60d9cf3bb475baaa18851bd27fc7))
+- Remove duplicate instance label from the landing page hero so it renders only in the footer on home ([c3fe587](https://github.com/id-data-foundry/data-foundry/commit/c3fe5875d0dc48cf0bd99919723540af661be19d))
+- Center the instance label on the SSO login view and remove outer margin from `.logger-board` in the datalogger ([19b1fc5](https://github.com/id-data-foundry/data-foundry/commit/19b1fc564b40212d5965b2ccc994a3ba557570cb))
+
 ## [v1.0.0] - 2026-12-04
 ### Added
 - Add `/healthz` liveness and loopback-restricted `/readyz` readiness endpoints (`HealthController`, `HealthCheckService`) with single-flight readiness caching, shutdown stop-hook draining, DB/evolutions/storage checks, and loopback-exempt per-IP rate limiting ([3f16d1c](https://github.com/id-data-foundry/data-foundry/commit/3f16d1c2b3a40862ae3b76cd8d2434b37fbc68a5))
@@ -1826,6 +1842,7 @@ Fixed: Improved text used in HostingTour ([42c6e02](https://gitlab.tue.nl/id-dep
 
 ---
 
+[v1.0.1]: https://github.com/id-data-foundry/data-foundry/compare/v1.0.0...v1.0.1
 [v1.0.0]: https://github.com/id-data-foundry/data-foundry/compare/v1.0.0-rc3...v1.0.0
 [v1.0.0-rc3]: https://github.com/id-data-foundry/data-foundry/compare/v1.0.0-rc2...v1.0.0-rc3
 [v1.0.0-rc2]: https://github.com/id-data-foundry/data-foundry/compare/v1.0.0-rc1...v1.0.0-rc2

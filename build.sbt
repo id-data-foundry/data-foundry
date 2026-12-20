@@ -1,6 +1,6 @@
 name := """DataFoundry"""
 organization := "TUe-ID"
-version := "1.0.0"
+version := "1.0.1"
 maintainer := "m.funk@tue.nl"
 
 scalaVersion := "2.13.18"
