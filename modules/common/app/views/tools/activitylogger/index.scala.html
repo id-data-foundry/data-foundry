@@ -106,10 +106,10 @@
     <div class="col s12">
       <h4>1. Select project and dataset</h4>
       <p>
-        The activity logger will attempt to log into a dataset in this project. To keep things organized, select a participant that you want log activities for. If you don't want that, make sure the dataset is switched to "open participation".
+        The activity logger will attempt to log into a dataset in this project. Select a project and DiaryDS dataset below to configure its activities and view logged data.
       </p>
     </div>
-    <div class="col s12 m4">
+    <div class="col s12 m6">
       <div class="input-field">
         <select id="project-select" name="project-select" onchange="loadDatasets()">
           @for(projectEntry <- projectsAndDatasets.fields()) {
@@ -119,20 +119,12 @@
         <label for="project-select">Select Project:</label>
       </div>
     </div>
-    <div class="col s12 m4">
+    <div class="col s12 m6">
       <div class="input-field">
         <select id="dataset-select" name="dataset-select" onchange="loadDatasetDetails()">
           <option value="">-- Select a dataset --</option>
         </select>
         <label for="dataset-select">Select Dataset (DiaryDS):</label>
-      </div>
-    </div>
-    <div class="col s12 m4">
-      <div class="input-field">
-        <select id="participant-select" name="participant-select" onchange="updateLoggerLinks()">
-          <option value="NO_PARTICIPANT">-- Optional: Select a participant --</option>
-        </select>
-        <label for="participant-select">Select Participant:</label>
       </div>
     </div>
   </div>
@@ -197,6 +189,17 @@
       <h4>4. Use activity logger</h4>
     </div>
     <div class="col s12 m6">
+      <div id="participant-selector-group">
+        <p>
+          Optionally select a participant to include in the logger link and QR code (or enable "open participation" on the dataset).
+        </p>
+        <div class="input-field" style="margin-top: 1.5rem;">
+          <select id="participant-select" name="participant-select" onchange="updateLoggerLinks()">
+            <option value="NO_PARTICIPANT">-- Optional: Select a participant --</option>
+          </select>
+          <label for="participant-select">Select Participant:</label>
+        </div>
+      </div>
       <p>
         Click below to open the Activity Logger in a new window, or scan the QR code on the right.
       </p>
@@ -369,7 +372,11 @@
                 datasetSelect.appendChild(option);
             }
 
-            const participants = projectsAndDatasets[selectedProjectId].participants;
+            const participants = projectsAndDatasets[selectedProjectId].participants || [];
+            const participantGroup = document.getElementById('participant-selector-group');
+            if (participantGroup) {
+                participantGroup.style.display = participants.length > 0 ? '' : 'none';
+            }
             participants.forEach(p => {
                 const option = document.createElement('option');
                 option.value = p.id;
