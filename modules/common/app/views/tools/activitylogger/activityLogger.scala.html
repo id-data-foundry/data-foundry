@@ -162,6 +162,35 @@
       border-color: var(--logger-danger);
     }
 
+    .header-stop-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      width: auto;
+      margin: 0;
+      padding: 0.18rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      line-height: 1.25;
+      background: var(--logger-danger-soft);
+      color: var(--logger-danger);
+      border: 1px solid var(--logger-danger);
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .header-stop-btn:hover,
+    .header-stop-btn:focus-visible {
+      background: var(--logger-danger);
+      color: #ffffff;
+    }
+
+    .header-stop-btn[hidden] {
+      display: none;
+    }
+
     #activity {
       font-size: 1rem;
       color: var(--logger-blue);
@@ -609,6 +638,7 @@
       </div>
       <div class="header-status">
         <span id="participantPill" class="status-pill">@participantName</span>
+        <button type="button" id="stopAllBtn" class="header-stop-btn" hidden>Stop all</button>
         <span id="netStatus" class="status-pill" data-state="idle" hidden>Offline/Err</span>
         <span id="activity" aria-label="Sending data">&starf;</span>
       </div>
@@ -949,6 +979,59 @@
       modal.addEventListener('click', (e) => {
         if (e.target === modal) closeAddModal();
       });
+
+      document.getElementById('stopAllBtn').addEventListener('click', handleStopAllStates);
+      updateStopAllButton();
+    }
+
+    function updateStopAllButton() {
+      const stopBtn = document.getElementById('stopAllBtn');
+      const activeCount = document.querySelectorAll('.activity-button[data-activity-type="state"].state-on').length;
+      if (activeCount > 0) {
+        stopBtn.hidden = false;
+        stopBtn.textContent = `Stop all (${activeCount})`;
+      } else {
+        stopBtn.hidden = true;
+      }
+    }
+
+    async function handleStopAllStates() {
+      const activeButtons = Array.from(document.querySelectorAll('.activity-button[data-activity-type="state"].state-on'));
+      if (activeButtons.length === 0) return;
+
+      const stopBtn = document.getElementById('stopAllBtn');
+      stopBtn.disabled = true;
+      stopBtn.setAttribute('aria-busy', 'true');
+
+      let stoppedCount = 0;
+      try {
+        for (const button of activeButtons) {
+          const activityName = button.dataset.activityName;
+          const payload = {
+            activity: activityName + ':off',
+            participantId: participantId,
+            timestamp: Date.now()
+          };
+          const success = await logActivity(payload, true);
+          if (success) {
+            button.classList.remove('state-on');
+            const hintEl = button.querySelector('.activity-button-hint');
+            if (hintEl) hintEl.textContent = 'Off';
+            stoppedCount++;
+          }
+        }
+        if (stoppedCount === activeButtons.length) {
+          setLastLogged(`Stopped all (${stoppedCount})`);
+        } else if (stoppedCount > 0) {
+          setLastLogged(`Stopped ${stoppedCount} of ${activeButtons.length} states`);
+        } else {
+          setLastLogged('Failed to stop active states');
+        }
+      } finally {
+        stopBtn.disabled = false;
+        stopBtn.removeAttribute('aria-busy');
+        updateStopAllButton();
+      }
     }
 
     function openAddModal(category) {
@@ -1110,6 +1193,7 @@
             showStatus('Started: ' + activityName);
             setLastLogged(activityName + ' (started)');
           }
+          updateStopAllButton();
         }
       }
     }
@@ -1144,7 +1228,7 @@
       submitButton.removeAttribute('aria-busy');
     }
 
-    async function logActivity(payload) {
+    async function logActivity(payload, silent = false) {
       try {
         const response = await fetch(logEndpointUrl, {
           method: 'POST',
@@ -1158,7 +1242,7 @@
           const errorText = await response.text();
           console.error('Failed to log activity:', errorText);
           flashHeaderActivity(true);
-          showStatus('Error: ' + errorText, 5000, true);
+          if (!silent) showStatus('Error: ' + errorText, 5000, true);
           return false;
         }
         flashHeaderActivity(false);
@@ -1166,7 +1250,7 @@
       } catch (error) {
         console.error('Network error while logging activity:', error);
         flashHeaderActivity(true);
-        showStatus('Network Error', 5000, true);
+        if (!silent) showStatus('Network Error', 5000, true);
         return false;
       }
     }
