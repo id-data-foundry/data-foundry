@@ -22,6 +22,58 @@
     .vg-tooltip table tbody {
       border: 0;
     }
+    .activity-list .chip {
+      cursor: pointer;
+      border: 2px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      margin: 0.2rem 0.35rem 0.2rem 0;
+    }
+    .activity-list .chip .chip-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .style-emoji-grid {
+      display: grid;
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+      gap: 0.35rem;
+      margin-top: 0.5rem;
+    }
+    .style-emoji-btn {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      border-radius: 4px;
+      padding: 0.3rem 0;
+      font-size: 1.1rem;
+      cursor: pointer;
+    }
+    .style-emoji-btn.selected {
+      border-color: #26a69a;
+      background: #e0f2f1;
+    }
+    .style-swatches {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      margin-top: 0.35rem;
+    }
+    .style-swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,0.15);
+    }
+    .style-swatch.selected {
+      border-color: #111;
+      transform: scale(1.1);
+    }
   </style>
 
   <!-- navigation -->
@@ -173,13 +225,122 @@
       </div>
     </div>
   </div>
+  <!-- Modal for editing activity button name, emoji & color -->
+  <div id="activity-style-modal" class="modal">
+    <div class="modal-content">
+      <h5>Edit Activity Button</h5>
+      <div style="margin-top: 0.75rem;">
+        <label for="style-modal-name-input" style="font-size: 0.9rem; color: #333;">Button text</label>
+        <input id="style-modal-name-input" type="text" maxlength="80" autocomplete="off" style="margin: 0.25rem 0 0 0;">
+        <p id="style-modal-name-error" class="red-text text-darken-2" style="display: none; font-size: 0.85rem; margin: 0.25rem 0 0 0;"></p>
+        <p class="grey-text" style="font-size: 0.8rem; margin: 0.25rem 0 0 0;">Renaming only affects future logged events; previously logged records keep their original name.</p>
+      </div>
+      <div style="margin-top: 1rem;">
+        <label for="style-modal-emoji" style="font-size: 0.9rem; color: #333;">Emoji</label>
+        <div style="display: flex; align-items: center; gap: 0.75rem;">
+          <input id="style-modal-emoji" type="text" maxlength="16" placeholder="Default" style="width: 90px; text-align: center; font-size: 1.25rem; margin: 0;">
+          <a href="#!" id="style-modal-reset" class="grey-text text-darken-1" style="font-size: 0.85rem; text-decoration: underline;">Reset to default</a>
+        </div>
+        <div id="style-modal-emoji-grid" class="style-emoji-grid"></div>
+      </div>
+      <div style="margin-top: 1.25rem;">
+        <label style="font-size: 0.9rem; color: #333; display: block;">Color</label>
+        <div id="style-modal-swatches" class="style-swatches">
+          <input id="style-modal-color" type="color" value="#0d9488" style="width: 36px; height: 32px; border: 1px solid #ccc; border-radius: 4px; padding: 1px; cursor: pointer;">
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <a href="#!" class="modal-close btn-flat">Cancel</a>
+      <a href="#!" id="style-modal-save" class="btn">Save</a>
+    </div>
+  </div>
+
   <script src="@routes.DatasetsController.jsRoutes()" type="text/javascript"></script>
   <script>
     const projectsAndDatasets = @Html(projectsAndDatasets.toString().replace("<", "\\u003c"));
     const updateActivitiesUrlTemplate = '@updateActivitiesUrl';
     const activityLoggerUrlTemplate = '@activityLoggerUrlTemplate';
 
+    const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+    const EMOJI_PRESETS = [
+      '⚡', '🔄', '☕', '🍽️', '💧', '🚶', '🏃', '💻', '📚', '📝',
+      '💬', '🎧', '📞', '😴', '🧠', '🎯', '❤️', '⭐', '✅', '⚠️'
+    ];
+    const COLOR_SWATCHES = [
+      '#0d9488', '#0284c7', '#4f46e5', '#9333ea', '#db2777',
+      '#dc2626', '#ea580c', '#d97706', '#16a34a', '#475569'
+    ];
+
     let currentSelectedDataset = null;
+    let currentStyles = { direct: {}, state: {} };
+    let editingStyleTarget = null;
+    let styleModalColor = '';
+
+    function parseStyles(raw) {
+      const empty = { direct: {}, state: {} };
+      if (!raw || typeof raw !== 'string') return empty;
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return empty;
+        for (const cat of ['direct', 'state']) {
+          if (parsed[cat] && typeof parsed[cat] === 'object' && !Array.isArray(parsed[cat])) {
+            for (const [k, v] of Object.entries(parsed[cat])) {
+              if (!v || typeof v !== 'object') continue;
+              const entry = {};
+              if (typeof v.emoji === 'string' && v.emoji.trim()) entry.emoji = v.emoji.trim().slice(0, 16);
+              if (typeof v.color === 'string' && HEX_COLOR_RE.test(v.color.trim())) entry.color = v.color.trim().toLowerCase();
+              if (Object.keys(entry).length > 0) empty[cat][k] = entry;
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('Could not parse activity button styles:', e);
+      }
+      return empty;
+    }
+
+    function getActivityStyle(type, name) {
+      const cat = currentStyles[type];
+      if (cat && Object.prototype.hasOwnProperty.call(cat, name)) {
+        return cat[name] || {};
+      }
+      return {};
+    }
+
+    function buildTimelineColorEncoding(processedData) {
+      const uniqueActivities = Array.from(new Set(processedData.map(d => d.activityName)));
+      const fallbackPalette = [
+        '#4c78a8', '#f58518', '#e45756', '#72b7b2', '#54a24b',
+        '#eeca3b', '#b279a2', '#ff9da6', '#9d755d', '#bab0ac'
+      ];
+      const domain = [];
+      const range = [];
+      let fallbackIdx = 0;
+
+      uniqueActivities.forEach(name => {
+        const s = getActivityStyle('state', name);
+        const d = getActivityStyle('direct', name);
+        const customColor = (s.color && HEX_COLOR_RE.test(s.color))
+          ? s.color
+          : ((d.color && HEX_COLOR_RE.test(d.color)) ? d.color : null);
+
+        domain.push(name);
+        if (customColor) {
+          range.push(customColor);
+        } else if (name === 'Comments') {
+          range.push('#64748b');
+        } else {
+          range.push(fallbackPalette[fallbackIdx % fallbackPalette.length]);
+          fallbackIdx++;
+        }
+      });
+
+      if (domain.length === 0) {
+        return {"field": "activityName", "type": "nominal", "legend": null};
+      }
+      return {"field": "activityName", "type": "nominal", "legend": null, "scale": {"domain": domain, "range": range}};
+    }
 
     function loadDatasets() {
         const projectSelect = document.getElementById('project-select');
@@ -240,6 +401,7 @@
 
             if (dataset) {
                 currentSelectedDataset = dataset;
+                currentStyles = parseStyles(dataset.activity_button_styles);
                 document.getElementById('selectedDatasetId').value = dataset.id;
                 renderActivities('direct', dataset.direct_event_activities);
                 renderActivities('state', dataset.state_event_activities);
@@ -428,6 +590,7 @@
             }
 
             // Vega-Lite specification for the timeline
+            const colorEncoding = buildTimelineColorEncoding(processedData);
             const vegaLiteSpec = {
               "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
               "description": "Activity Timeline for Dataset",
@@ -488,7 +651,7 @@
                     "x2": {
                       "field": "endTimeVal"
                     },
-                    "color": {"field": "activityName", "type": "nominal", "legend": null},
+                    "color": colorEncoding,
                     "tooltip": [
                       {"field": "activityName", "type": "nominal", "title": "Activity"},
                       {"field": "timeLabel", "type": "nominal", "title": "Time/Duration"},
@@ -497,14 +660,15 @@
                   }
                 },
                 {
-                  "description": "Start endpoint dot for state durations",
+                  "description": "Start endpoint triangle (pointing right/inward) for state durations",
                   "transform": [
                     {"filter": "datum.type === 'state'"}
                   ],
                   "mark": {
                     "type": "point",
+                    "shape": "triangle-right",
                     "filled": true,
-                    "size": 100,
+                    "size": 120,
                     "tooltip": true
                   },
                   "encoding": {
@@ -519,7 +683,7 @@
                       "type": "temporal",
                       "title": "Time"
                     },
-                    "color": {"field": "activityName", "type": "nominal", "legend": null},
+                    "color": colorEncoding,
                     "tooltip": [
                       {"field": "activityName", "type": "nominal", "title": "Activity (start)"},
                       {"field": "timeLabel", "type": "nominal", "title": "Time/Duration"},
@@ -528,16 +692,15 @@
                   }
                 },
                 {
-                  "description": "End endpoint dot for state durations",
+                  "description": "End endpoint triangle (pointing left/inward) for state durations",
                   "transform": [
                     {"filter": "datum.type === 'state'"}
                   ],
                   "mark": {
                     "type": "point",
+                    "shape": "triangle-left",
                     "filled": true,
-                    "fill": "white",
-                    "strokeWidth": 2.5,
-                    "size": 100,
+                    "size": 120,
                     "tooltip": true
                   },
                   "encoding": {
@@ -552,7 +715,7 @@
                       "type": "temporal",
                       "title": "Time"
                     },
-                    "color": {"field": "activityName", "type": "nominal", "legend": null},
+                    "color": colorEncoding,
                     "tooltip": [
                       {"field": "activityName", "type": "nominal", "title": "Activity (end)"},
                       {"field": "timeLabel", "type": "nominal", "title": "Time/Duration"},
@@ -583,7 +746,7 @@
                       "type": "temporal",
                       "title": "Time"
                     },
-                    "color": {"field": "activityName", "type": "nominal", "legend": null},
+                    "color": colorEncoding,
                     "shape": {
                       "condition": { "test": "datum.activityName === 'Comments'", "value": "diamond" },
                       "value": "circle"
@@ -617,12 +780,33 @@
         const activities = activitiesString ? activitiesString.split(',').map(s => s.trim()).filter(s => s.length > 0) : [];
 
         if (activities.length === 0) {
-            listElement.innerHTML = '<span class="placeholder">No ' + type + ' activities defined.</span>';
+            const placeholder = document.createElement('span');
+            placeholder.className = 'placeholder';
+            placeholder.textContent = 'No ' + type + ' activities defined.';
+            listElement.appendChild(placeholder);
         } else {
             activities.forEach(activity => {
+                const style = getActivityStyle(type, activity);
                 const div = document.createElement('div');
                 div.className = 'chip';
-                div.textContent = activity;
+                div.title = 'Click to edit emoji & color';
+                if (style.color && HEX_COLOR_RE.test(style.color)) {
+                    div.style.borderColor = style.color;
+                    const dot = document.createElement('span');
+                    dot.className = 'chip-dot';
+                    dot.style.backgroundColor = style.color;
+                    div.appendChild(dot);
+                }
+                const iconSpan = document.createElement('span');
+                iconSpan.textContent = style.emoji || (type === 'direct' ? '⚡' : '🔄');
+                div.appendChild(iconSpan);
+
+                const nameSpan = document.createElement('span');
+                nameSpan.textContent = activity;
+                div.appendChild(nameSpan);
+
+                div.onclick = () => openStyleModal(type, activity);
+
                 const removeBtn = document.createElement('span');
                 removeBtn.className = 'close';
                 removeBtn.innerHTML = '&times;';
@@ -635,6 +819,146 @@
                 listElement.appendChild(div);
             });
         }
+    }
+
+    function openStyleModal(type, activityName) {
+        editingStyleTarget = { type, name: activityName };
+        const existing = getActivityStyle(type, activityName);
+        const nameInput = document.getElementById('style-modal-name-input');
+        const nameError = document.getElementById('style-modal-name-error');
+        nameInput.value = activityName;
+        nameError.textContent = '';
+        nameError.style.display = 'none';
+        const emojiInput = document.getElementById('style-modal-emoji');
+        const colorInput = document.getElementById('style-modal-color');
+        emojiInput.value = existing.emoji || '';
+        styleModalColor = existing.color || '';
+        colorInput.value = styleModalColor || (type === 'direct' ? '#0d9488' : '#0284c7');
+        syncStyleModalSelections();
+        const modal = M.Modal.getInstance(document.getElementById('activity-style-modal'));
+        if (modal) modal.open();
+        nameInput.focus();
+    }
+
+    function syncStyleModalSelections() {
+        const emojiVal = document.getElementById('style-modal-emoji').value.trim();
+        document.querySelectorAll('#style-modal-emoji-grid .style-emoji-btn').forEach(btn => {
+            btn.classList.toggle('selected', btn.dataset.emoji === emojiVal);
+        });
+        document.querySelectorAll('#style-modal-swatches .style-swatch').forEach(btn => {
+            btn.classList.toggle('selected', btn.dataset.color === styleModalColor);
+        });
+    }
+
+    function initStyleModal() {
+        const emojiGrid = document.getElementById('style-modal-emoji-grid');
+        const emojiInput = document.getElementById('style-modal-emoji');
+        const swatchesWrap = document.getElementById('style-modal-swatches');
+        const colorInput = document.getElementById('style-modal-color');
+
+        EMOJI_PRESETS.forEach(emoji => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'style-emoji-btn';
+            btn.textContent = emoji;
+            btn.dataset.emoji = emoji;
+            btn.onclick = () => {
+                emojiInput.value = emoji;
+                syncStyleModalSelections();
+            };
+            emojiGrid.appendChild(btn);
+        });
+
+        COLOR_SWATCHES.forEach(color => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'style-swatch';
+            btn.style.backgroundColor = color;
+            btn.dataset.color = color;
+            btn.setAttribute('aria-label', color);
+            btn.onclick = () => {
+                styleModalColor = color;
+                colorInput.value = color;
+                syncStyleModalSelections();
+            };
+            swatchesWrap.insertBefore(btn, colorInput);
+        });
+
+        emojiInput.addEventListener('input', syncStyleModalSelections);
+        colorInput.addEventListener('input', () => {
+            styleModalColor = colorInput.value.toLowerCase();
+            syncStyleModalSelections();
+        });
+
+        document.getElementById('style-modal-reset').onclick = (e) => {
+            e.preventDefault();
+            emojiInput.value = '';
+            styleModalColor = '';
+            syncStyleModalSelections();
+        };
+
+        document.getElementById('style-modal-save').onclick = (e) => {
+            e.preventDefault();
+            if (!editingStyleTarget || !currentSelectedDataset) return;
+            const { type, name: oldName } = editingStyleTarget;
+            const nameInput = document.getElementById('style-modal-name-input');
+            const nameError = document.getElementById('style-modal-name-error');
+            const newName = nameInput.value.trim();
+
+            if (!newName) {
+                nameError.textContent = 'Button text cannot be empty.';
+                nameError.style.display = 'block';
+                return;
+            }
+            if (newName.includes(',')) {
+                nameError.textContent = 'Button text cannot contain commas.';
+                nameError.style.display = 'block';
+                return;
+            }
+
+            const key = `${type}_event_activities`;
+            const activities = currentSelectedDataset[key]
+                ? currentSelectedDataset[key].split(',').map(s => s.trim()).filter(s => s.length > 0)
+                : [];
+
+            if (newName !== oldName && activities.includes(newName)) {
+                nameError.textContent = 'An activity with this name already exists in this category.';
+                nameError.style.display = 'block';
+                return;
+            }
+
+            nameError.style.display = 'none';
+
+            if (newName !== oldName) {
+                const idx = activities.indexOf(oldName);
+                if (idx !== -1) {
+                    activities[idx] = newName;
+                }
+                currentSelectedDataset[key] = activities.join(',');
+            }
+
+            const emoji = emojiInput.value.trim().slice(0, 16);
+            const entry = {};
+            if (emoji) entry.emoji = emoji;
+            if (styleModalColor && HEX_COLOR_RE.test(styleModalColor)) entry.color = styleModalColor;
+            if (!currentStyles[type]) currentStyles[type] = {};
+
+            if (newName !== oldName) {
+                delete currentStyles[type][oldName];
+            }
+            if (Object.keys(entry).length > 0) {
+                currentStyles[type][newName] = entry;
+            } else {
+                delete currentStyles[type][newName];
+            }
+
+            currentSelectedDataset.activity_button_styles = JSON.stringify(currentStyles);
+            renderActivities(type, currentSelectedDataset[key]);
+            saveActivities();
+            renderActivityTimeline(currentSelectedDataset.id);
+            const modal = M.Modal.getInstance(document.getElementById('activity-style-modal'));
+            if (modal) modal.close();
+        };
     }
 
     function addActivity(type) {
@@ -701,7 +1025,8 @@
             body: JSON.stringify({
                 datasetId: datasetId,
                 directEventActivities: directEventActivities,
-                stateEventActivities: stateEventActivities
+                stateEventActivities: stateEventActivities,
+                activityButtonStyles: currentStyles
             })
         });
 
@@ -722,6 +1047,7 @@
         const datasetSelect = document.getElementById('dataset-select');
         M.FormSelect.init(projectSelect);
         M.FormSelect.init(datasetSelect);
+        initStyleModal();
         loadDatasets();
     });
   </script>

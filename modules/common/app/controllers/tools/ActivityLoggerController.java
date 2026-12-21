@@ -1,10 +1,13 @@
 package controllers.tools;
 
 import java.util.Date;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -49,6 +52,10 @@ public class ActivityLoggerController extends AbstractAsyncController {
 	TokenResolverUtil tokenResolverUtil;
 
 	private static final Logger.ALogger logger = Logger.of(ActivityLoggerController.class);
+	private static final Pattern HEX_COLOR_PATTERN = Pattern.compile("^#[0-9a-fA-F]{6}$");
+	private static final int MAX_STYLES_JSON_LENGTH = 65536;
+	private static final int MAX_EMOJI_LENGTH = 16;
+	private static final int MAX_STYLE_KEY_LENGTH = 120;
 
 	/**
 	 * Renders the setup page for the Activity Logger. Authenticated access required.
@@ -86,7 +93,8 @@ public class ActivityLoggerController extends AbstractAsyncController {
 					datasetsNode.putObject(ds.getId() + "").put("id", ds.getId()).put("name", ds.getName())
 							.put("open", ds.isOpenParticipation()).put("token", ds.configuration(Dataset.API_TOKEN, ""))
 							.put("direct_event_activities", ds.configuration(Dataset.DIRECT_EVENT_ACTIVITIES, ""))
-							.put("state_event_activities", ds.configuration(Dataset.STATE_EVENT_ACTIVITIES, ""));
+							.put("state_event_activities", ds.configuration(Dataset.STATE_EVENT_ACTIVITIES, ""))
+							.put("activity_button_styles", ds.configuration(Dataset.ACTIVITY_BUTTON_STYLES, "{}"));
 				});
 
 				ArrayNode participants = projectNode.putArray("participants");
@@ -148,13 +156,14 @@ public class ActivityLoggerController extends AbstractAsyncController {
 				.updateActivities(datasetId).absoluteURL(request, !environment.isDev()) : "";
 		String token = canEdit ? csrfToken(request) : "";
 
-		// Retrieve configured activities from dataset
+		// Retrieve configured activities and button styles from dataset
 		String directActivities = ds.configuration(Dataset.DIRECT_EVENT_ACTIVITIES, "");
 		String stateActivities = ds.configuration(Dataset.STATE_EVENT_ACTIVITIES, "");
+		String activityButtonStyles = ds.configuration(Dataset.ACTIVITY_BUTTON_STYLES, "{}");
 
 		return ok(views.html.tools.activitylogger.activityLogger.render(project.getName(), ds.getName(), datasetId,
 				part.isPresent() ? part.get().getName() : "No participant selected", participantId, directActivities,
-				stateActivities, logEndpointUrl, canEdit, updateActivitiesUrl, token));
+				stateActivities, activityButtonStyles, logEndpointUrl, canEdit, updateActivitiesUrl, token));
 	}
 
 	/**
@@ -189,6 +198,20 @@ public class ActivityLoggerController extends AbstractAsyncController {
 
 			ds.getConfiguration().put(Dataset.DIRECT_EVENT_ACTIVITIES, directEventActivities);
 			ds.getConfiguration().put(Dataset.STATE_EVENT_ACTIVITIES, stateActivities);
+
+			if (json.has("activityButtonStyles")) {
+				JsonNode stylesNode = json.get("activityButtonStyles");
+				if (!stylesNode.isObject()) {
+					return badRequest("activityButtonStyles must be a JSON object");
+				}
+				ObjectNode sanitized = sanitizeActivityButtonStyles(stylesNode);
+				String serialized = sanitized.toString();
+				if (serialized.length() > MAX_STYLES_JSON_LENGTH) {
+					return badRequest("activityButtonStyles exceeds maximum allowed size");
+				}
+				ds.getConfiguration().put(Dataset.ACTIVITY_BUTTON_STYLES, serialized);
+			}
+
 			ds.update();
 
 			return ok("Activities updated successfully");
@@ -196,6 +219,45 @@ public class ActivityLoggerController extends AbstractAsyncController {
 			logger.error("Error updating activities for dataset " + datasetId, e);
 			return internalServerError("Failed to update activities: " + e.getMessage());
 		});
+	}
+
+	private ObjectNode sanitizeActivityButtonStyles(JsonNode input) {
+		ObjectNode out = Json.newObject();
+		for (String category : new String[] { "direct", "state" }) {
+			if (!input.has(category) || !input.get(category).isObject()) {
+				continue;
+			}
+			ObjectNode categoryOut = Json.newObject();
+			Iterator<Map.Entry<String, JsonNode>> fields = input.get(category).fields();
+			while (fields.hasNext()) {
+				Map.Entry<String, JsonNode> entry = fields.next();
+				String name = entry.getKey();
+				JsonNode styleVal = entry.getValue();
+				if (name == null || name.isBlank() || name.length() > MAX_STYLE_KEY_LENGTH || !styleVal.isObject()) {
+					continue;
+				}
+				ObjectNode styleOut = Json.newObject();
+				if (styleVal.has("emoji") && styleVal.get("emoji").isTextual()) {
+					String emoji = styleVal.get("emoji").asText().trim();
+					if (!emoji.isEmpty() && emoji.length() <= MAX_EMOJI_LENGTH) {
+						styleOut.put("emoji", emoji);
+					}
+				}
+				if (styleVal.has("color") && styleVal.get("color").isTextual()) {
+					String color = styleVal.get("color").asText().trim();
+					if (HEX_COLOR_PATTERN.matcher(color).matches()) {
+						styleOut.put("color", color.toLowerCase());
+					}
+				}
+				if (!styleOut.isEmpty()) {
+					categoryOut.set(name, styleOut);
+				}
+			}
+			if (!categoryOut.isEmpty()) {
+				out.set(category, categoryOut);
+			}
+		}
+		return out;
 	}
 
 	/**

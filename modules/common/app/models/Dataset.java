@@ -97,6 +97,7 @@ public class Dataset extends Model {
 	// Activity Logger
 	public static final String DIRECT_EVENT_ACTIVITIES = "direct_event_activities";
 	public static final String STATE_EVENT_ACTIVITIES = "state_event_activities";
+	public static final String ACTIVITY_BUTTON_STYLES = "activity_button_styles";
 
 	// saved exports
 	public static final String SAVED_EXPORT_LIMIT = "SAVED_EXPORT_LIMIT";
@@ -1022,6 +1023,7 @@ public class Dataset extends Model {
 		on.put(SAVED_EXPORT_DATASETS, this.configuration(SAVED_EXPORT_DATASETS, null));
 		on.put(DIRECT_EVENT_ACTIVITIES, this.configuration(DIRECT_EVENT_ACTIVITIES, null));
 		on.put(STATE_EVENT_ACTIVITIES, this.configuration(STATE_EVENT_ACTIVITIES, null));
+		on.put(ACTIVITY_BUTTON_STYLES, this.configuration(ACTIVITY_BUTTON_STYLES, null));
 
 		return on.toPrettyString();
 	}
