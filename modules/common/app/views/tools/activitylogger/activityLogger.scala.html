@@ -405,13 +405,60 @@
       color: var(--logger-muted);
     }
 
-    #last-logged {
-      font-size: 0.78rem;
-      color: var(--logger-muted);
-      padding-top: 0.45rem;
+    .recent-history {
+      padding-top: 0.5rem;
       border-top: 1px solid var(--logger-border);
-      min-height: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .recent-history-title {
+      margin: 0;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--logger-muted);
+    }
+
+    #recent-events-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.1rem;
+      font-size: 0.76rem;
       word-break: break-word;
+    }
+
+    #recent-events-list li {
+      display: flex;
+      align-items: baseline;
+      gap: 0.4rem;
+      margin: 0;
+      padding: 0;
+      color: var(--logger-muted);
+      line-height: 1.15;
+    }
+
+    #recent-events-list li:first-child {
+      color: var(--logger-text);
+      font-weight: 600;
+    }
+
+    .recent-event-time {
+      font-variant-numeric: tabular-nums;
+      font-weight: 400;
+      color: var(--logger-muted);
+      font-size: 0.72rem;
+      flex-shrink: 0;
+    }
+
+    .recent-event-empty {
+      color: var(--logger-muted);
+      font-style: italic;
     }
 
     /* Native modal dialog styled with Blades */
@@ -593,7 +640,12 @@
           <button type="submit" id="comment-submit">Log Comment</button>
           <p class="comments-hint">Tip: Press Ctrl+Enter (or Cmd+Enter) to log quickly.</p>
         </form>
-        <div id="last-logged" aria-live="polite"></div>
+        <div class="recent-history" aria-live="polite">
+          <h3 class="recent-history-title">Recent events</h3>
+          <ul id="recent-events-list">
+            <li class="recent-event-empty">No events logged yet in this session.</li>
+          </ul>
+        </div>
       </aside>
     </div>
 
@@ -754,13 +806,33 @@
       }, duration);
     }
 
+    const MAX_RECENT_EVENTS = 5;
+    const recentEvents = [];
+
     function setLastLogged(label) {
-      const el = document.getElementById('last-logged');
       const now = new Date();
       const hh = String(now.getHours()).padStart(2, '0');
       const mm = String(now.getMinutes()).padStart(2, '0');
       const ss = String(now.getSeconds()).padStart(2, '0');
-      el.textContent = `Last logged (${hh}:${mm}:${ss}): ${label}`;
+
+      recentEvents.unshift({ time: `${hh}:${mm}:${ss}`, label: String(label) });
+      if (recentEvents.length > MAX_RECENT_EVENTS) {
+        recentEvents.length = MAX_RECENT_EVENTS;
+      }
+
+      const listEl = document.getElementById('recent-events-list');
+      listEl.innerHTML = '';
+      recentEvents.forEach(entry => {
+        const li = document.createElement('li');
+        const timeEl = document.createElement('span');
+        timeEl.className = 'recent-event-time';
+        timeEl.textContent = entry.time;
+        const labelEl = document.createElement('span');
+        labelEl.textContent = entry.label;
+        li.appendChild(timeEl);
+        li.appendChild(labelEl);
+        listEl.appendChild(li);
+      });
     }
 
     function flashHeaderActivity(hasError = false) {
