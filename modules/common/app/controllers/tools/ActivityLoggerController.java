@@ -114,12 +114,14 @@ public class ActivityLoggerController extends AbstractAsyncController {
 	 * @param deviceId
 	 * @return
 	 */
+	@AddCSRFToken
 	public Result logger(Request request, long projectId, long datasetId, String datasetToken, String participantId) {
 		Project project = Project.find.byId(projectId);
 		Dataset ds = Dataset.find.byId(datasetId);
 
 		// Basic authorization checks
-		if (ds == null || !ds.getProject().getId().equals(projectId) || !ds.isActive()
+		if (project == null || ds == null || ds.getProject() == null || !ds.getProject().getId().equals(projectId)
+				|| !ds.isActive()
 				|| !Hash.constantTimeEquals(datasetToken, ds.configuration(Dataset.API_TOKEN, ""))) {
 			logger.warn("Access denied for activity logger: datasetId={}, projectId={}, participantId={}", datasetId,
 					projectId, participantId);
@@ -140,13 +142,19 @@ public class ActivityLoggerController extends AbstractAsyncController {
 		String logEndpointUrl = controllers.tools.routes.ActivityLoggerController
 				.log(datasetId, datasetToken, participantId).absoluteURL(request, !environment.isDev());
 
+		Optional<Person> currentUser = getAuthenticatedUser(request);
+		boolean canEdit = currentUser.isPresent() && ds.editableBy(currentUser.get());
+		String updateActivitiesUrl = canEdit ? controllers.tools.routes.ActivityLoggerController
+				.updateActivities(datasetId).absoluteURL(request, !environment.isDev()) : "";
+		String token = canEdit ? csrfToken(request) : "";
+
 		// Retrieve configured activities from dataset
 		String directActivities = ds.configuration(Dataset.DIRECT_EVENT_ACTIVITIES, "");
 		String stateActivities = ds.configuration(Dataset.STATE_EVENT_ACTIVITIES, "");
 
-		return ok(views.html.tools.activitylogger.activityLogger.render(ds.getName(),
+		return ok(views.html.tools.activitylogger.activityLogger.render(project.getName(), ds.getName(), datasetId,
 				part.isPresent() ? part.get().getName() : "No participant selected", participantId, directActivities,
-				stateActivities, logEndpointUrl));
+				stateActivities, logEndpointUrl, canEdit, updateActivitiesUrl, token));
 	}
 
 	/**

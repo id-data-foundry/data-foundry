@@ -1,350 +1,1039 @@
-@(datasetName: String, participantName: String, participantId: String, directActivities: String, stateActivities: String, logEndpointUrl: String)
-
-@import helper._
+@(projectName: String, datasetName: String, datasetId: Long, participantName: String, participantId: String, directActivities: String, stateActivities: String, logEndpointUrl: String, canEdit: Boolean, updateActivitiesUrl: String, csrfToken: String)
 @import play.libs.Json
-@import utils.auth.TokenResolverUtil
+@safeJson(value: Object) = @{ Html(Json.toJson(value).toString().replace("<", "\\u003c").replace(">", "\\u003e").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")) }
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-compact>
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Activity Logger</title>
-    <link rel="stylesheet" href="@routes.Assets.versioned("stylesheets/picoCSS/pico.min.css")">
-    <link rel="stylesheet" href="@routes.Assets.versioned("stylesheets/picoCSS/pico.colors.min.css")">
-    <style>
-        :root {
-            --pico-border-radius: 1rem;
-        }
-        main.container {
-            display: flex;
-            flex-direction: column;
-            min-height: calc(100vh - 40px);
-        }
-        .upper-content {
-            flex: 1;
-        }
-        .lower-content {
-            margin-top: 40px;
-            padding-top: 20px;
-            border-top: 1px solid var(--pico-muted-border-color);
-        }
-        .activity-buttons {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-            gap: 15px;
-            margin-top: 20px;
-        }
-        .activity-button {
-            height: 120px;
-            font-size: 1.1em;
-            font-weight: 600;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            word-break: break-word;
-            padding: 15px;
-            cursor: pointer;
-            transition: transform 0.1s ease, filter 0.2s ease, box-shadow 0.2s ease;
-            user-select: none;
-            -webkit-user-select: none;
-            touch-action: manipulation;
-        }
-        .activity-button:active {
-            transform: scale(0.95);
-            filter: brightness(0.9);
-        }
-        .activity-button.state-on {
-            background-color: var(--pico-color-jade-300);
-            color: var(--pico-color-white);
-            border-color: var(--pico-color-jade-600);
-            animation: pulse 2s infinite;
-        }
-        @@keyframes pulse {
-            0% { background-color: var(--pico-color-jade-300); }
-            50% { background-color: var(--pico-color-jade-100); }
-            100% { background-color: var(--pico-color-jade-300); }
-        }
-        #status-message {
-            position: fixed;
-            bottom: 20px;
-            left: 50%;
-            transform: translateX(-50%);
-            padding: 10px 20px;
-            border-radius: 2rem;
-            background: var(--pico-card-background-color);
-            box-shadow: var(--pico-box-shadow);
-            z-index: 1000;
-            display: none;
-            font-size: 0.9rem;
-            border: 1px solid var(--pico-muted-border-color);
-        }
-        .success-flash {
-            background-color: var(--pico-color-jade-100) !important;
-            transition: background-color 0.2s ease-in-out;
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <title>@projectName / @datasetName — Activity Logger</title>
+  <link rel="stylesheet" type="text/css" href="@routes.Assets.versioned("stylesheets/blades/blades.min.css")">
+  <style type="text/css">
+    :root {
+      --pico-primary: #4f46e5;
+      --pico-primary-background: #4f46e5;
+      --pico-primary-hover: #4338ca;
+      --pico-primary-hover-background: #4338ca;
+      --pico-primary-focus: rgba(79, 70, 229, 0.2);
+      --pico-primary-inverse: #ffffff;
+
+      --logger-bg: #f8fafc;
+      --logger-surface: #ffffff;
+      --logger-surface-muted: #f1f5f9;
+      --logger-border: #cbd5e1;
+      --logger-text: #0f172a;
+      --logger-muted: #475569;
+      --logger-header-bg: rgba(255, 255, 255, 0.92);
+      --logger-teal: #0d9488;
+      --logger-teal-soft: rgba(13, 148, 136, 0.16);
+      --logger-blue: #0284c7;
+      --logger-blue-soft: rgba(2, 132, 199, 0.16);
+      --logger-flash: #f59e0b;
+      --logger-flash-soft: rgba(245, 158, 11, 0.25);
+      --logger-danger: #dc2626;
+      --logger-danger-soft: rgba(220, 38, 38, 0.14);
+      --logger-state-on-bg: #0d9488;
+      --logger-state-on-bg-pulse: #14b8a6;
+      --logger-state-on-text: #ffffff;
+    }
+
+    @@media (prefers-color-scheme: dark) {
+      :root {
+        --pico-primary: #6366f1;
+        --pico-primary-background: #6366f1;
+        --pico-primary-hover: #818cf8;
+        --pico-primary-hover-background: #818cf8;
+        --pico-primary-focus: rgba(99, 102, 241, 0.25);
+
+        --logger-bg: #000000;
+        --logger-surface: #121417;
+        --logger-surface-muted: #1b1f26;
+        --logger-border: #2c313a;
+        --logger-text: #f8fafc;
+        --logger-muted: #94a3b8;
+        --logger-header-bg: rgba(18, 20, 23, 0.92);
+        --logger-teal: #78dec7;
+        --logger-teal-soft: rgba(120, 222, 199, 0.18);
+        --logger-blue: #84e9ff;
+        --logger-blue-soft: rgba(132, 233, 255, 0.18);
+        --logger-flash: #facc15;
+        --logger-flash-soft: rgba(250, 204, 21, 0.28);
+        --logger-danger: #f35588;
+        --logger-danger-soft: rgba(243, 85, 136, 0.18);
+        --logger-state-on-bg: #115e59;
+        --logger-state-on-bg-pulse: #0f766e;
+        --logger-state-on-text: #f0fdfa;
+      }
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: var(--logger-bg);
+      color: var(--logger-text);
+    }
+
+    body {
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    .actilogger-shell {
+      display: flex;
+      flex-direction: column;
+      min-height: 100dvh;
+      width: 100%;
+      box-sizing: border-box;
+      padding:
+        max(0.5rem, env(safe-area-inset-top))
+        max(0.75rem, env(safe-area-inset-right))
+        max(0.75rem, env(safe-area-inset-bottom))
+        max(0.75rem, env(safe-area-inset-left));
+      gap: 0.75rem;
+    }
+
+    /* Compact headline component modeled on datalogger.scala.html */
+    #header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.4rem 0.75rem;
+      padding: 0.5rem 0.85rem;
+      border-radius: 0.75rem;
+      background: var(--logger-header-bg);
+      border: 1px solid var(--logger-border);
+      font-size: 0.9rem;
+      line-height: 1.25;
+      flex-shrink: 0;
+    }
+
+    .header-title {
+      font-weight: 700;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--logger-text);
+    }
+
+    .header-sep {
+      margin: 0 0.35rem;
+      color: var(--logger-muted);
+      font-weight: 400;
+    }
+
+    .header-dataset {
+      font-weight: 600;
+    }
+
+    .header-status {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.15rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: var(--logger-surface-muted);
+      color: var(--logger-muted);
+      border: 1px solid var(--logger-border);
+    }
+
+    .status-pill[data-state="active"] {
+      color: var(--logger-teal);
+      border-color: var(--logger-teal);
+    }
+
+    .status-pill[data-state="error"] {
+      color: var(--logger-danger);
+      border-color: var(--logger-danger);
+    }
+
+    #activity {
+      font-size: 1rem;
+      color: var(--logger-blue);
+      opacity: 0;
+      transition: opacity 0.18s ease;
+    }
+
+    #activity.is-visible {
+      opacity: 1;
+    }
+
+    /* Main responsive workspace */
+    .actilogger-layout {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.85rem;
+      align-items: start;
+      min-height: 0;
+    }
+
+    .categories-pane {
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+      min-width: 0;
+    }
+
+    .category-section {
+      background: var(--logger-surface);
+      border: 1px solid var(--logger-border);
+      border-radius: 0.9rem;
+      padding: 0.85rem;
+    }
+
+    .category-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.65rem;
+    }
+
+    .category-title {
+      margin: 0;
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--logger-muted);
+    }
+
+    .category-scope {
+      font-size: 0.72rem;
+      color: var(--logger-muted);
+    }
+
+    .activity-buttons {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: 0.65rem;
+    }
+
+    .activity-button {
+      height: 108px;
+      margin: 0;
+      padding: 0.7rem;
+      border-radius: 0.85rem;
+      background: var(--logger-surface);
+      color: var(--logger-text);
+      border: 2px solid var(--logger-teal);
+      font-size: 0.98rem;
+      font-weight: 700;
+      line-height: 1.25;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.3rem;
+      text-align: center;
+      word-break: break-word;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+      transition: transform 0.08s ease, background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .activity-button[data-activity-type="state"] {
+      border-color: var(--logger-blue);
+    }
+
+    .activity-button:hover {
+      background: var(--logger-surface-muted);
+    }
+
+    .activity-button:active {
+      transform: scale(0.96);
+    }
+
+    .activity-button.is-custom {
+      background: var(--logger-teal-soft);
+    }
+
+    .activity-button.is-custom[data-activity-type="state"] {
+      background: var(--logger-blue-soft);
+    }
+
+    .activity-button.success-flash {
+      background: var(--logger-flash-soft) !important;
+      border-color: var(--logger-flash) !important;
+    }
+
+    .activity-button.state-on {
+      background: var(--logger-state-on-bg);
+      color: var(--logger-state-on-text);
+      border-color: var(--logger-teal);
+      animation: statePulse 2s ease-in-out infinite;
+    }
+
+    .activity-button-icon {
+      font-size: 1.15rem;
+      line-height: 1;
+    }
+
+    .activity-button-label {
+      font-size: 0.95rem;
+      font-weight: 700;
+    }
+
+    .activity-button-hint {
+      font-size: 0.7rem;
+      font-weight: 500;
+      opacity: 0.75;
+    }
+
+    .add-activity-button {
+      height: 108px;
+      margin: 0;
+      padding: 0.7rem;
+      border-radius: 0.85rem;
+      background: transparent;
+      color: var(--logger-muted);
+      border: 2px dashed var(--logger-border);
+      font-size: 0.9rem;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.25rem;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .add-activity-button:hover,
+    .add-activity-button:focus-visible {
+      background: var(--logger-surface-muted);
+      border-color: var(--logger-teal);
+      color: var(--logger-text);
+    }
+
+    .add-activity-button[data-category="state"]:hover,
+    .add-activity-button[data-category="state"]:focus-visible {
+      border-color: var(--logger-blue);
+    }
+
+    .add-activity-plus {
+      font-size: 1.6rem;
+      font-weight: 400;
+      line-height: 1;
+    }
+
+    @@keyframes statePulse {
+      0%, 100% { background-color: var(--logger-state-on-bg); }
+      50% { background-color: var(--logger-state-on-bg-pulse); }
+    }
+
+    /* Right-side Comments column (stacks below on small screens) */
+    .comments-pane {
+      display: flex;
+      flex-direction: column;
+      background: var(--logger-surface);
+      border: 1px solid var(--logger-border);
+      border-radius: 0.9rem;
+      padding: 0.85rem;
+      gap: 0.65rem;
+      min-width: 0;
+    }
+
+    .comments-title {
+      margin: 0;
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--logger-muted);
+    }
+
+    #comment-form {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+      margin: 0;
+      flex: 1;
+    }
+
+    #comment-text {
+      width: 100%;
+      min-height: 110px;
+      margin: 0;
+      resize: vertical;
+      background: var(--logger-bg);
+      color: var(--logger-text);
+      border-color: var(--logger-border);
+      border-radius: 0.65rem;
+      padding: 0.65rem 0.75rem;
+      font-size: 0.95rem;
+    }
+
+    #comment-submit {
+      margin: 0;
+      width: 100%;
+      border-radius: 0.65rem;
+      font-weight: 600;
+    }
+
+    .comments-hint {
+      margin: 0;
+      font-size: 0.75rem;
+      color: var(--logger-muted);
+    }
+
+    #last-logged {
+      font-size: 0.78rem;
+      color: var(--logger-muted);
+      padding-top: 0.45rem;
+      border-top: 1px solid var(--logger-border);
+      min-height: 1.25rem;
+      word-break: break-word;
+    }
+
+    /* Native modal dialog styled with Blades */
+    dialog#addActivityModal {
+      background: transparent;
+      padding: 1rem;
+    }
+
+    dialog#addActivityModal article {
+      width: min(100%, 400px);
+      margin: 0;
+      background: var(--logger-surface);
+      color: var(--logger-text);
+      border: 1px solid var(--logger-border);
+      border-radius: 0.9rem;
+      padding: 1.1rem;
+    }
+
+    dialog#addActivityModal header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 0 0 0.75rem 0;
+      padding: 0;
+      background: transparent;
+      border: 0;
+    }
+
+    dialog#addActivityModal h3 {
+      margin: 0;
+      font-size: 1.05rem;
+    }
+
+    dialog#addActivityModal label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 0.35rem;
+      color: var(--logger-text);
+    }
+
+    #modal-activity-name {
+      width: 100%;
+      margin: 0;
+      background: var(--logger-bg);
+      color: var(--logger-text);
+      border-color: var(--logger-border);
+      border-radius: 0.65rem;
+      padding: 0.6rem 0.75rem;
+    }
+
+    #modal-save-note {
+      margin: 0.45rem 0 0 0;
+      font-size: 0.75rem;
+      color: var(--logger-muted);
+    }
+
+    #modal-error {
+      margin: 0.45rem 0 0 0;
+      font-size: 0.8rem;
+      color: var(--logger-danger);
+      display: none;
+    }
+
+    #modal-error.is-visible {
+      display: block;
+    }
+
+    .modal-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.55rem;
+      margin-top: 0.9rem;
+    }
+
+    .modal-actions button {
+      margin: 0;
+      border-radius: 0.65rem;
+    }
+
+    /* Toast status message */
+    #status-message {
+      position: fixed;
+      bottom: max(1rem, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 0.5rem 1rem;
+      border-radius: 999px;
+      background: var(--logger-surface);
+      color: var(--logger-text);
+      border: 1px solid var(--logger-border);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+      z-index: 1000;
+      display: none;
+      font-size: 0.85rem;
+      font-weight: 600;
+      max-width: calc(100vw - 2rem);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #status-message.is-error {
+      border-color: var(--logger-danger);
+      color: var(--logger-danger);
+    }
+
+    /* Tablet / desktop two-column split: Comments always visible on the right */
+    @@media (min-width: 768px) {
+      .actilogger-layout {
+        grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+        align-items: stretch;
+      }
+
+      .comments-pane {
+        position: sticky;
+        top: max(0.5rem, env(safe-area-inset-top));
+        height: calc(100dvh - 4.75rem);
+        max-height: 760px;
+      }
+
+      #comment-text {
+        flex: 1;
+        min-height: 160px;
+        resize: none;
+      }
+    }
+
+    /* Very small phones */
+    @@media (max-width: 480px) {
+      .activity-buttons {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .activity-button,
+      .add-activity-button {
+        height: 92px;
+        padding: 0.55rem;
+      }
+    }
+  </style>
 </head>
 <body>
-    <main class="container">
-        <header>
-            <hgroup>
-                <h1>Activity Logger</h1>
-                <p>
-                    @datasetName: <strong>@participantName</strong>
-                </p>
-            </hgroup>
-        </header>
+  <main class="actilogger-shell">
+    <header id="header">
+      <div class="header-title" title="@projectName / @datasetName">
+        <span class="header-project">@projectName</span><span class="header-sep" aria-hidden="true">/</span><span class="header-dataset">@datasetName</span>
+      </div>
+      <div class="header-status">
+        <span id="participantPill" class="status-pill">@participantName</span>
+        <span id="netStatus" class="status-pill" data-state="idle" hidden>Offline/Err</span>
+        <span id="activity" aria-label="Sending data">&starf;</span>
+      </div>
+    </header>
 
-        <div class="upper-content">
-            <div class="activity-buttons" id="activity-buttons-container">
-                <!-- Buttons will be rendered here by JavaScript -->
-            </div>
+    <div class="actilogger-layout">
+      <div class="categories-pane">
+        <section class="category-section" aria-labelledby="direct-heading">
+          <div class="category-header">
+            <h2 id="direct-heading" class="category-title">Direct Events</h2>
+            <span class="category-scope" id="direct-scope">Tap to log</span>
+          </div>
+          <div class="activity-buttons" id="direct-buttons-container"></div>
+        </section>
+
+        <section class="category-section" aria-labelledby="state-heading">
+          <div class="category-header">
+            <h2 id="state-heading" class="category-title">State Activities</h2>
+            <span class="category-scope" id="state-scope">Tap to start / stop</span>
+          </div>
+          <div class="activity-buttons" id="state-buttons-container"></div>
+        </section>
+      </div>
+
+      <aside class="comments-pane" aria-labelledby="comments-heading">
+        <h2 id="comments-heading" class="comments-title">Comments</h2>
+        <form id="comment-form">
+          <textarea id="comment-text" placeholder="Type your comment here..." aria-label="Comment" required></textarea>
+          <button type="submit" id="comment-submit">Log Comment</button>
+          <p class="comments-hint">Tip: Press Ctrl+Enter (or Cmd+Enter) to log quickly.</p>
+        </form>
+        <div id="last-logged" aria-live="polite"></div>
+      </aside>
+    </div>
+
+    <div id="status-message" role="status" aria-live="polite"></div>
+  </main>
+
+  <dialog id="addActivityModal" aria-labelledby="modal-title">
+    <article>
+      <header>
+        <h3 id="modal-title">Add Activity Button</h3>
+        <button type="button" id="modal-close-btn" class="outline secondary" aria-label="Close" style="padding: 0.25rem 0.55rem; margin: 0;">&times;</button>
+      </header>
+      <form id="add-activity-form">
+        <label for="modal-activity-name">Button name</label>
+        <input type="text" id="modal-activity-name" placeholder="e.g., Drinking Water" maxlength="80" autocomplete="off" required>
+        <p id="modal-save-note"></p>
+        <p id="modal-error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" id="modal-cancel-btn" class="outline secondary">Cancel</button>
+          <button type="submit" id="modal-submit-btn">Add Button</button>
         </div>
+      </form>
+    </article>
+  </dialog>
 
-        <div class="lower-content">
-            <h3>Comments</h3>
-            <form id="comment-form">
-                <textarea id="comment-text" placeholder="Type your comment here..." required></textarea>
-                <button type="submit" id="comment-submit">Log Comment</button>
-            </form>
+  <script type="text/javascript">
+    const logEndpointUrl = @safeJson(logEndpointUrl);
+    const directActivitiesString = @safeJson(directActivities);
+    const stateActivitiesString = @safeJson(stateActivities);
+    const participantId = @safeJson(participantId);
+    const datasetId = @safeJson(datasetId);
+    const canEdit = @safeJson(canEdit);
+    const updateActivitiesUrl = @safeJson(updateActivitiesUrl);
+    const csrfToken = @safeJson(csrfToken);
 
-            <hr>
+    const storageKey = `actilogger_custom_buttons_${datasetId}_${participantId}`;
+    const legacyStorageKey = `actilogger_custom_buttons_${participantId}`;
 
-            <h3>Ad-hoc Activity</h3>
-            <form id="adhoc-form">
-                <div class="grid">
-                    <input type="text" id="adhoc-activity" placeholder="Activity title" required>
-                    <button type="submit" id="adhoc-submit">Log Activity</button>
-                </div>
-                <textarea id="adhoc-message" placeholder="Optional text message (erased after submission)"></textarea>
-                <label for="adhoc-add-button">
-                    <input type="checkbox" id="adhoc-add-button">
-                    Add as button for this session
-                </label>
-            </form>
-        </div>
+    let directActivities = parseActivityList(directActivitiesString);
+    let stateActivities = parseActivityList(stateActivitiesString);
+    let activeModalCategory = null;
+    let statusTimer = null;
+    let activityFlashTimer = null;
 
-        <div id="status-message"></div>
-    </main>
+    function parseActivityList(str) {
+      if (!str || typeof str !== 'string') return [];
+      return str.split(',').map(s => s.trim()).filter(s => s.length > 0);
+    }
 
-    <script>
-        const logEndpointUrl = '@logEndpointUrl';
-        const directActivitiesString = '@directActivities';
-        const stateActivitiesString = '@stateActivities';
-        const participantId = '@participantId';
-
-        // Use a more reliable way to get a unique key for this logger session
-        const storageKey = `actilogger_custom_buttons_${participantId}`;
-
-        let stateActivityTimers = {};
-
-        function showStatus(message, duration = 2000) {
-            const statusEl = document.getElementById('status-message');
-            statusEl.textContent = message;
-            statusEl.style.display = 'block';
-            setTimeout(() => {
-                statusEl.style.display = 'none';
-            }, duration);
+    function loadLocalCustomButtons() {
+      const result = { direct: [], state: [] };
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            if (Array.isArray(parsed.direct)) result.direct = parsed.direct.filter(s => typeof s === 'string' && s.trim());
+            if (Array.isArray(parsed.state)) result.state = parsed.state.filter(s => typeof s === 'string' && s.trim());
+            return result;
+          }
         }
-
-        function initializeActivityLogger() {
-            const container = document.getElementById('activity-buttons-container');
-            container.innerHTML = '';
-
-            const directActivities = directActivitiesString ? directActivitiesString.split(',').map(s => s.trim()).filter(s => s.length > 0) : [];
-            const stateActivities = stateActivitiesString ? stateActivitiesString.split(',').map(s => s.trim()).filter(s => s.length > 0) : [];
-
-            directActivities.forEach(activityName => {
-                const button = createActivityButton(activityName, 'direct');
-                container.appendChild(button);
-            });
-
-            // Load custom buttons from localStorage
-            const customButtons = JSON.parse(localStorage.getItem(storageKey) || '[]');
-            customButtons.forEach(activityName => {
-                if (!directActivities.includes(activityName)) {
-                    const button = createActivityButton(activityName, 'direct', true);
-                    container.appendChild(button);
-                }
-            });
-
-            stateActivities.forEach(activityName => {
-                const button = createActivityButton(activityName, 'state');
-                container.appendChild(button);
-            });
-
-            document.getElementById('adhoc-form').onsubmit = handleAdhocSubmit;
-            document.getElementById('comment-form').onsubmit = handleCommentSubmit;
+        // Read fallback for legacy array format (direct buttons only)
+        const legacyRaw = localStorage.getItem(legacyStorageKey);
+        if (legacyRaw) {
+          const legacyParsed = JSON.parse(legacyRaw);
+          if (Array.isArray(legacyParsed)) {
+            result.direct = legacyParsed.filter(s => typeof s === 'string' && s.trim());
+          }
         }
+      } catch (e) {
+        console.warn('Could not load custom buttons from localStorage:', e);
+      }
+      return result;
+    }
 
-        function createActivityButton(activityName, type, isCustom = false) {
-            const button = document.createElement('button');
-            button.className = 'activity-button ' + (isCustom ? 'primary outline' : 'secondary outline');
-            button.setAttribute('data-activity-name', activityName);
-            button.setAttribute('data-activity-type', type);
-
-            const icon = type === 'direct' ? (isCustom ? '⭐' : '⚡') : '🔄';
-            button.innerHTML = `<div>${icon}<br>${activityName}</div>`;
-
-            button.onclick = () => handleActivityClick(activityName, type, button);
-            return button;
+    function saveLocalCustomButton(category, activityName) {
+      const stored = loadLocalCustomButtons();
+      if (!stored[category].includes(activityName)) {
+        stored[category].push(activityName);
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(stored));
+        } catch (e) {
+          console.warn('Could not save custom button to localStorage:', e);
         }
+      }
+    }
 
-        async function handleActivityClick(activityName, type, button) {
-            const payload = {
-                activity: activityName,
-                participantId: participantId,
-                timestamp: Date.now()
-            };
+    function showStatus(message, duration = 2000, isError = false) {
+      const statusEl = document.getElementById('status-message');
+      statusEl.textContent = message;
+      statusEl.classList.toggle('is-error', isError);
+      statusEl.style.display = 'block';
+      if (statusTimer) clearTimeout(statusTimer);
+      statusTimer = setTimeout(() => {
+        statusEl.style.display = 'none';
+      }, duration);
+    }
 
-            if (type === 'direct') {
-                const success = await logActivity(payload);
-                if (success) {
-                    triggerVisualFeedback(button);
-                    showStatus('Logged: ' + activityName);
-                }
-            } else if (type === 'state') {
-                const isOn = button.classList.contains('state-on');
-                const newActivity = activityName + (isOn ? ':off' : ':on');
-                payload.activity = newActivity;
+    function setLastLogged(label) {
+      const el = document.getElementById('last-logged');
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+      el.textContent = `Last logged (${hh}:${mm}:${ss}): ${label}`;
+    }
 
-                const success = await logActivity(payload);
-                if (success) {
-                    if (isOn) {
-                        button.classList.remove('state-on');
-                        button.classList.add('outline');
-                        button.classList.add('secondary');
-                        showStatus('Stopped: ' + activityName);
-                    } else {
-                        button.classList.add('state-on');
-                        button.classList.remove('outline');
-                        button.classList.remove('secondary');
-                        showStatus('Started: ' + activityName);
-                    }
-                }
-            }
+    function flashHeaderActivity(hasError = false) {
+      const netStatus = document.getElementById('netStatus');
+      const activityEl = document.getElementById('activity');
+      if (hasError) {
+        netStatus.hidden = false;
+        netStatus.dataset.state = 'error';
+        netStatus.textContent = 'Offline/Err';
+        return;
+      }
+      netStatus.hidden = true;
+      netStatus.dataset.state = 'active';
+      activityEl.classList.add('is-visible');
+      if (activityFlashTimer) clearTimeout(activityFlashTimer);
+      activityFlashTimer = setTimeout(() => activityEl.classList.remove('is-visible'), 650);
+    }
+
+    function hasActivityButton(container, activityName) {
+      const buttons = container.querySelectorAll('.activity-button');
+      for (const btn of buttons) {
+        if (btn.dataset.activityName === activityName) return true;
+      }
+      return false;
+    }
+
+    function createActivityButton(activityName, type, isCustom = false) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'activity-button' + (isCustom ? ' is-custom' : '');
+      button.dataset.activityName = activityName;
+      button.dataset.activityType = type;
+
+      const iconEl = document.createElement('span');
+      iconEl.className = 'activity-button-icon';
+      iconEl.setAttribute('aria-hidden', 'true');
+      iconEl.textContent = type === 'direct' ? (isCustom ? '⭐' : '⚡') : (isCustom ? '⭐' : '🔄');
+
+      const labelEl = document.createElement('span');
+      labelEl.className = 'activity-button-label';
+      labelEl.textContent = activityName;
+
+      const hintEl = document.createElement('span');
+      hintEl.className = 'activity-button-hint';
+      hintEl.textContent = type === 'direct' ? 'Tap to log' : 'Off';
+
+      button.appendChild(iconEl);
+      button.appendChild(labelEl);
+      button.appendChild(hintEl);
+
+      button.addEventListener('click', () => handleActivityClick(activityName, type, button));
+      return button;
+    }
+
+    function createAddButton(category) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'add-activity-button';
+      button.dataset.category = category;
+      button.setAttribute('aria-label', category === 'direct' ? 'Add direct event button' : 'Add state activity button');
+
+      const plusEl = document.createElement('span');
+      plusEl.className = 'add-activity-plus';
+      plusEl.setAttribute('aria-hidden', 'true');
+      plusEl.textContent = '+';
+
+      const labelEl = document.createElement('span');
+      labelEl.textContent = 'Add button';
+
+      button.appendChild(plusEl);
+      button.appendChild(labelEl);
+
+      button.addEventListener('click', () => openAddModal(category));
+      return button;
+    }
+
+    function renderCategory(category, serverList, localList) {
+      const container = document.getElementById(category === 'direct' ? 'direct-buttons-container' : 'state-buttons-container');
+      container.innerHTML = '';
+
+      serverList.forEach(activityName => {
+        container.appendChild(createActivityButton(activityName, category, false));
+      });
+
+      if (!canEdit) {
+        localList.forEach(activityName => {
+          if (!serverList.includes(activityName)) {
+            container.appendChild(createActivityButton(activityName, category, true));
+          }
+        });
+      }
+
+      container.appendChild(createAddButton(category));
+    }
+
+    function initializeActivityLogger() {
+      const localButtons = loadLocalCustomButtons();
+      renderCategory('direct', directActivities, localButtons.direct);
+      renderCategory('state', stateActivities, localButtons.state);
+
+      document.getElementById('comment-form').addEventListener('submit', handleCommentSubmit);
+      document.getElementById('comment-text').addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          document.getElementById('comment-form').requestSubmit();
         }
+      });
 
-        async function handleCommentSubmit(event) {
-            event.preventDefault();
-            const commentInput = document.getElementById('comment-text');
-            const submitButton = document.getElementById('comment-submit');
-            const comment = commentInput.value.trim();
+      const modal = document.getElementById('addActivityModal');
+      document.getElementById('add-activity-form').addEventListener('submit', handleAddButtonSubmit);
+      document.getElementById('modal-cancel-btn').addEventListener('click', closeAddModal);
+      document.getElementById('modal-close-btn').addEventListener('click', closeAddModal);
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeAddModal();
+      });
+    }
 
-            if (!comment) return;
+    function openAddModal(category) {
+      activeModalCategory = category;
+      const modal = document.getElementById('addActivityModal');
+      const titleEl = document.getElementById('modal-title');
+      const inputEl = document.getElementById('modal-activity-name');
+      const noteEl = document.getElementById('modal-save-note');
+      const errorEl = document.getElementById('modal-error');
 
-            submitButton.disabled = true;
-            submitButton.setAttribute('aria-busy', 'true');
+      titleEl.textContent = category === 'direct' ? 'Add Direct Event Button' : 'Add State Activity Button';
+      noteEl.textContent = canEdit
+        ? 'This button will be saved to the dataset configuration for all users.'
+        : 'This button will be saved locally in this browser.';
+      inputEl.value = '';
+      errorEl.textContent = '';
+      errorEl.classList.remove('is-visible');
 
-            const payload = {
-                activity: 'Comments',
-                text: comment,
-                participantId: participantId,
-                timestamp: Date.now()
-            };
+      if (typeof modal.showModal === 'function') {
+        modal.showModal();
+      } else {
+        modal.setAttribute('open', '');
+      }
+      inputEl.focus();
+    }
 
-            const success = await logActivity(payload);
-            if (success) {
-                showStatus('Comment logged');
-                commentInput.value = '';
-            }
+    function closeAddModal() {
+      const modal = document.getElementById('addActivityModal');
+      if (typeof modal.close === 'function') {
+        modal.close();
+      } else {
+        modal.removeAttribute('open');
+      }
+      activeModalCategory = null;
+    }
 
-            submitButton.disabled = false;
-            submitButton.removeAttribute('aria-busy');
+    function showModalError(message) {
+      const errorEl = document.getElementById('modal-error');
+      errorEl.textContent = message;
+      errorEl.classList.add('is-visible');
+    }
+
+    async function handleAddButtonSubmit(event) {
+      event.preventDefault();
+      if (!activeModalCategory) return;
+
+      const inputEl = document.getElementById('modal-activity-name');
+      const submitBtn = document.getElementById('modal-submit-btn');
+      const activityName = inputEl.value.trim();
+
+      if (!activityName) {
+        showModalError('Please enter a button name.');
+        return;
+      }
+
+      if (activityName.includes(',')) {
+        showModalError('Button names cannot contain commas.');
+        return;
+      }
+
+      const category = activeModalCategory;
+      const container = document.getElementById(category === 'direct' ? 'direct-buttons-container' : 'state-buttons-container');
+
+      if (hasActivityButton(container, activityName)) {
+        showModalError('A button with this name already exists in this category.');
+        return;
+      }
+
+      if (canEdit) {
+        submitBtn.disabled = true;
+        submitBtn.setAttribute('aria-busy', 'true');
+
+        const targetList = category === 'direct' ? directActivities : stateActivities;
+        const previousList = targetList.slice();
+        targetList.push(activityName);
+
+        try {
+          const response = await fetch(updateActivitiesUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Csrf-Token': csrfToken
+            },
+            body: JSON.stringify({
+              datasetId: datasetId,
+              directEventActivities: directActivities.join(','),
+              stateEventActivities: stateActivities.join(',')
+            })
+          });
+
+          if (!response.ok) {
+            targetList.length = 0;
+            previousList.forEach(item => targetList.push(item));
+            const errorText = await response.text();
+            showModalError('Could not save button: ' + (errorText || response.statusText));
+            return;
+          }
+
+          insertActivityButton(container, activityName, category, false);
+          showStatus('Saved button: ' + activityName);
+          closeAddModal();
+        } catch (err) {
+          targetList.length = 0;
+          previousList.forEach(item => targetList.push(item));
+          console.error('Error saving new activity button:', err);
+          showModalError('Network error while saving button.');
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.removeAttribute('aria-busy');
         }
+      } else {
+        saveLocalCustomButton(category, activityName);
+        insertActivityButton(container, activityName, category, true);
+        showStatus('Added button: ' + activityName);
+        closeAddModal();
+      }
+    }
 
-        async function handleAdhocSubmit(event) {
-            event.preventDefault();
-            const activityInput = document.getElementById('adhoc-activity');
-            const messageInput = document.getElementById('adhoc-message');
-            const addButtonCheckbox = document.getElementById('adhoc-add-button');
-            const submitButton = document.getElementById('adhoc-submit');
+    function insertActivityButton(container, activityName, category, isCustom) {
+      const newButton = createActivityButton(activityName, category, isCustom);
+      const addTile = container.querySelector('.add-activity-button');
+      if (addTile) {
+        container.insertBefore(newButton, addTile);
+      } else {
+        container.appendChild(newButton);
+      }
+    }
 
-            const activityName = activityInput.value.trim();
-            const message = messageInput.value.trim();
+    async function handleActivityClick(activityName, type, button) {
+      const payload = {
+        activity: activityName,
+        participantId: participantId,
+        timestamp: Date.now()
+      };
 
-            if (!activityName) return;
-
-            submitButton.disabled = true;
-            submitButton.setAttribute('aria-busy', 'true');
-
-            const payload = {
-                activity: activityName,
-                text: message,
-                participantId: participantId,
-                timestamp: Date.now()
-            };
-
-            const success = await logActivity(payload);
-            if (success) {
-                showStatus('Logged: ' + activityName);
-                
-                if (addButtonCheckbox.checked) {
-                    const container = document.getElementById('activity-buttons-container');
-                    // Avoid duplicates in the UI
-                    if (!document.querySelector(`[data-activity-name="${activityName}"]`)) {
-                        const button = createActivityButton(activityName, 'direct', true);
-                        
-                        // Insert before first state button, or append if no state button exists
-                        const firstStateButton = container.querySelector('[data-activity-type="state"]');
-                        if (firstStateButton) {
-                            container.insertBefore(button, firstStateButton);
-                        } else {
-                            container.appendChild(button);
-                        }
-                        
-                        // Persist to localStorage
-                        const customButtons = JSON.parse(localStorage.getItem(storageKey) || '[]');
-                        if (!customButtons.includes(activityName)) {
-                            customButtons.push(activityName);
-                            localStorage.setItem(storageKey, JSON.stringify(customButtons));
-                        }
-                    }
-                }
-
-                messageInput.value = '';
-                activityInput.value = '';
-                addButtonCheckbox.checked = false;
-            }
-
-            submitButton.disabled = false;
-            submitButton.removeAttribute('aria-busy');
+      if (type === 'direct') {
+        const success = await logActivity(payload);
+        if (success) {
+          triggerVisualFeedback(button);
+          showStatus('Logged: ' + activityName);
+          setLastLogged(activityName);
         }
+      } else if (type === 'state') {
+        const isOn = button.classList.contains('state-on');
+        const newActivity = activityName + (isOn ? ':off' : ':on');
+        payload.activity = newActivity;
 
-        async function logActivity(payload) {
-            try {
-                const response = await fetch(logEndpointUrl, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify(payload)
-                });
-
-                if (!response.ok) {
-                    const errorText = await response.text();
-                    console.error('Failed to log activity:', errorText);
-                    showStatus('Error: ' + errorText, 5000);
-                    return false;
-                }
-                return true;
-            } catch (error) {
-                console.error('Network error while logging activity:', error);
-                showStatus('Network Error', 5000);
-                return false;
-            }
+        const success = await logActivity(payload);
+        if (success) {
+          const hintEl = button.querySelector('.activity-button-hint');
+          if (isOn) {
+            button.classList.remove('state-on');
+            if (hintEl) hintEl.textContent = 'Off';
+            showStatus('Stopped: ' + activityName);
+            setLastLogged(activityName + ' (stopped)');
+          } else {
+            button.classList.add('state-on');
+            if (hintEl) hintEl.textContent = 'Active';
+            showStatus('Started: ' + activityName);
+            setLastLogged(activityName + ' (started)');
+          }
         }
+      }
+    }
 
-        function triggerVisualFeedback(button) {
-            button.classList.add('success-flash');
-            setTimeout(() => {
-                button.classList.remove('success-flash');
-            }, 150);
+    async function handleCommentSubmit(event) {
+      event.preventDefault();
+      const commentInput = document.getElementById('comment-text');
+      const submitButton = document.getElementById('comment-submit');
+      const comment = commentInput.value.trim();
+
+      if (!comment) return;
+
+      submitButton.disabled = true;
+      submitButton.setAttribute('aria-busy', 'true');
+
+      const payload = {
+        activity: 'Comments',
+        text: comment,
+        participantId: participantId,
+        timestamp: Date.now()
+      };
+
+      const success = await logActivity(payload);
+      if (success) {
+        showStatus('Comment logged');
+        setLastLogged('Comment — "' + (comment.length > 48 ? comment.slice(0, 48) + '…' : comment) + '"');
+        commentInput.value = '';
+        commentInput.focus();
+      }
+
+      submitButton.disabled = false;
+      submitButton.removeAttribute('aria-busy');
+    }
+
+    async function logActivity(payload) {
+      try {
+        const response = await fetch(logEndpointUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(payload)
+        });
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          console.error('Failed to log activity:', errorText);
+          flashHeaderActivity(true);
+          showStatus('Error: ' + errorText, 5000, true);
+          return false;
         }
+        flashHeaderActivity(false);
+        return true;
+      } catch (error) {
+        console.error('Network error while logging activity:', error);
+        flashHeaderActivity(true);
+        showStatus('Network Error', 5000, true);
+        return false;
+      }
+    }
 
-        document.addEventListener('DOMContentLoaded', initializeActivityLogger);
-    </script>
+    function triggerVisualFeedback(button) {
+      button.classList.add('success-flash');
+      setTimeout(() => {
+        button.classList.remove('success-flash');
+      }, 180);
+    }
+
+    document.addEventListener('DOMContentLoaded', initializeActivityLogger);
+  </script>
 </body>
 </html>
