@@ -5,6 +5,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.regex.Pattern;
@@ -53,6 +54,8 @@ public class ActivityLoggerController extends AbstractAsyncController {
 
 	private static final Logger.ALogger logger = Logger.of(ActivityLoggerController.class);
 	private static final Pattern HEX_COLOR_PATTERN = Pattern.compile("^#[0-9a-fA-F]{6}$");
+	private static final Set<String> FORBIDDEN_STYLE_KEYS = Set.of("__proto__", "constructor", "prototype");
+	private static final int MAX_ACTIVITIES_PER_CATEGORY = 30;
 	private static final int MAX_STYLES_JSON_LENGTH = 65536;
 	private static final int MAX_EMOJI_LENGTH = 16;
 	private static final int MAX_STYLE_KEY_LENGTH = 120;
@@ -196,6 +199,13 @@ public class ActivityLoggerController extends AbstractAsyncController {
 					: "";
 			String stateActivities = json.has("stateEventActivities") ? json.get("stateEventActivities").asText() : "";
 
+			if (countActivities(directEventActivities) > MAX_ACTIVITIES_PER_CATEGORY) {
+				return badRequest("Maximum of " + MAX_ACTIVITIES_PER_CATEGORY + " direct event activities allowed");
+			}
+			if (countActivities(stateActivities) > MAX_ACTIVITIES_PER_CATEGORY) {
+				return badRequest("Maximum of " + MAX_ACTIVITIES_PER_CATEGORY + " state activities allowed");
+			}
+
 			ds.getConfiguration().put(Dataset.DIRECT_EVENT_ACTIVITIES, directEventActivities);
 			ds.getConfiguration().put(Dataset.STATE_EVENT_ACTIVITIES, stateActivities);
 
@@ -221,6 +231,19 @@ public class ActivityLoggerController extends AbstractAsyncController {
 		});
 	}
 
+	private int countActivities(String activitiesCsv) {
+		if (activitiesCsv == null || activitiesCsv.isBlank()) {
+			return 0;
+		}
+		int count = 0;
+		for (String part : activitiesCsv.split(",")) {
+			if (!part.trim().isEmpty()) {
+				count++;
+			}
+		}
+		return count;
+	}
+
 	private ObjectNode sanitizeActivityButtonStyles(JsonNode input) {
 		ObjectNode out = Json.newObject();
 		for (String category : new String[] { "direct", "state" }) {
@@ -233,7 +256,8 @@ public class ActivityLoggerController extends AbstractAsyncController {
 				Map.Entry<String, JsonNode> entry = fields.next();
 				String name = entry.getKey();
 				JsonNode styleVal = entry.getValue();
-				if (name == null || name.isBlank() || name.length() > MAX_STYLE_KEY_LENGTH || !styleVal.isObject()) {
+				if (name == null || name.isBlank() || name.length() > MAX_STYLE_KEY_LENGTH
+						|| FORBIDDEN_STYLE_KEYS.contains(name) || !styleVal.isObject()) {
 					continue;
 				}
 				ObjectNode styleOut = Json.newObject();

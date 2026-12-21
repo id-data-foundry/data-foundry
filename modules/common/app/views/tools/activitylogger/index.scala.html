@@ -284,11 +284,13 @@
 
   <script src="@routes.DatasetsController.jsRoutes()" type="text/javascript"></script>
   <script>
-    const projectsAndDatasets = @Html(projectsAndDatasets.toString().replace("<", "\\u003c"));
+    const projectsAndDatasets = @Html(projectsAndDatasets.toString().replace("<", "\\u003c").replace(">", "\\u003e").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"));
     const updateActivitiesUrlTemplate = '@updateActivitiesUrl';
     const activityLoggerUrlTemplate = '@activityLoggerUrlTemplate';
 
     const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+    const FORBIDDEN_STYLE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+    const MAX_ACTIVITIES_PER_CATEGORY = 30;
     const EMOJI_PRESETS = [
       '⚡', '🔄', '☕', '🍽️', '💧', '🚶', '🏃', '💻', '📚', '📝',
       '💬', '🎧', '📞', '😴', '🧠', '🎯', '❤️', '⭐', '✅', '⚠️'
@@ -312,7 +314,7 @@
         for (const cat of ['direct', 'state']) {
           if (parsed[cat] && typeof parsed[cat] === 'object' && !Array.isArray(parsed[cat])) {
             for (const [k, v] of Object.entries(parsed[cat])) {
-              if (!v || typeof v !== 'object') continue;
+              if (FORBIDDEN_STYLE_KEYS.has(k) || !v || typeof v !== 'object') continue;
               const entry = {};
               if (typeof v.emoji === 'string' && v.emoji.trim()) entry.emoji = v.emoji.trim().slice(0, 16);
               if (typeof v.color === 'string' && HEX_COLOR_RE.test(v.color.trim())) entry.color = v.color.trim().toLowerCase();
@@ -500,6 +502,7 @@
         const srcStyles = parseStyles(srcDataset.activity_button_styles);
         const addedCounts = { direct: 0, state: 0 };
         let skippedCount = 0;
+        let limitReached = false;
 
         for (const type of ['direct', 'state']) {
             const key = `${type}_event_activities`;
@@ -509,10 +512,18 @@
             if (!currentStyles[type]) currentStyles[type] = {};
 
             incoming.forEach(name => {
+                if (FORBIDDEN_STYLE_KEYS.has(name)) {
+                    skippedCount++;
+                    return;
+                }
                 if (!existing.includes(name)) {
+                    if (existing.length >= MAX_ACTIVITIES_PER_CATEGORY) {
+                        limitReached = true;
+                        return;
+                    }
                     existing.push(name);
                     addedCounts[type]++;
-                    if (srcStyles[type] && srcStyles[type][name]) {
+                    if (srcStyles[type] && Object.prototype.hasOwnProperty.call(srcStyles[type], name)) {
                         currentStyles[type][name] = { ...srcStyles[type][name] };
                     }
                 } else {
@@ -533,11 +544,14 @@
 
         if (feedbackEl) {
             const totalAdded = addedCounts.direct + addedCounts.state;
+            const limitNote = limitReached ? ` Stopped at limit of ${MAX_ACTIVITIES_PER_CATEGORY} per category.` : '';
             if (totalAdded === 0) {
-                feedbackEl.textContent = `All activities from "${srcDataset.name}" are already present (${skippedCount} skipped).`;
+                feedbackEl.textContent = limitReached
+                    ? `Maximum of ${MAX_ACTIVITIES_PER_CATEGORY} activities per category reached.`
+                    : `All activities from "${srcDataset.name}" are already present (${skippedCount} skipped).`;
             } else {
                 const skipNote = skippedCount > 0 ? ` (${skippedCount} duplicate${skippedCount === 1 ? '' : 's'} skipped)` : '';
-                feedbackEl.textContent = `Imported ${addedCounts.direct} direct and ${addedCounts.state} state activit${totalAdded === 1 ? 'y' : 'ies'} from "${srcDataset.name}"${skipNote}.`;
+                feedbackEl.textContent = `Imported ${addedCounts.direct} direct and ${addedCounts.state} state activit${totalAdded === 1 ? 'y' : 'ies'} from "${srcDataset.name}"${skipNote}.${limitNote}`;
             }
             feedbackEl.style.display = 'block';
         }
@@ -1072,6 +1086,11 @@
                 nameError.style.display = 'block';
                 return;
             }
+            if (FORBIDDEN_STYLE_KEYS.has(newName)) {
+                nameError.textContent = 'This activity name is reserved.';
+                nameError.style.display = 'block';
+                return;
+            }
             if (newName.includes(',')) {
                 nameError.textContent = 'Button text cannot contain commas.';
                 nameError.style.display = 'block';
@@ -1133,10 +1152,18 @@
         }
 
         if (newActivity) {
+            if (FORBIDDEN_STYLE_KEYS.has(newActivity)) {
+                alert('This activity name is reserved.');
+                return;
+            }
             const currentActivitiesString = currentSelectedDataset[`${type}_event_activities`];
             const activities = currentActivitiesString ? currentActivitiesString.split(',').map(s => s.trim()).filter(s => s.length > 0) : [];
 
             if (!activities.includes(newActivity)) {
+                if (activities.length >= MAX_ACTIVITIES_PER_CATEGORY) {
+                    alert(`Maximum of ${MAX_ACTIVITIES_PER_CATEGORY} ${type} activities reached.`);
+                    return;
+                }
                 activities.push(newActivity);
                 currentSelectedDataset[`${type}_event_activities`] = activities.join(',');
                 renderActivities(type, currentSelectedDataset[`${type}_event_activities`]);

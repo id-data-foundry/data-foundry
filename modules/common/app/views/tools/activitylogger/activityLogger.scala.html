@@ -716,6 +716,8 @@
     const legacyStorageKey = `actilogger_custom_buttons_${participantId}`;
 
     const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+    const FORBIDDEN_STYLE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+    const MAX_ACTIVITIES_PER_CATEGORY = 30;
 
     let directActivities = parseActivityList(directActivitiesString);
     let stateActivities = parseActivityList(stateActivitiesString);
@@ -733,7 +735,7 @@
         for (const cat of ['direct', 'state']) {
           if (parsed[cat] && typeof parsed[cat] === 'object' && !Array.isArray(parsed[cat])) {
             for (const [k, v] of Object.entries(parsed[cat])) {
-              if (!v || typeof v !== 'object') continue;
+              if (FORBIDDEN_STYLE_KEYS.has(k) || !v || typeof v !== 'object') continue;
               const entry = {};
               if (typeof v.emoji === 'string' && v.emoji.trim()) entry.emoji = v.emoji.trim().slice(0, 16);
               if (typeof v.color === 'string' && HEX_COLOR_RE.test(v.color.trim())) entry.color = v.color.trim().toLowerCase();
@@ -1090,6 +1092,11 @@
         return;
       }
 
+      if (FORBIDDEN_STYLE_KEYS.has(activityName)) {
+        showModalError('This button name is reserved.');
+        return;
+      }
+
       if (activityName.includes(',')) {
         showModalError('Button names cannot contain commas.');
         return;
@@ -1101,10 +1108,14 @@
       }
 
       if (canEdit) {
+        const targetList = category === 'direct' ? directActivities : stateActivities;
+        if (targetList.length >= MAX_ACTIVITIES_PER_CATEGORY) {
+          showModalError(`Maximum of ${MAX_ACTIVITIES_PER_CATEGORY} ${category} activities reached.`);
+          return;
+        }
         submitBtn.disabled = true;
         submitBtn.setAttribute('aria-busy', 'true');
 
-        const targetList = category === 'direct' ? directActivities : stateActivities;
         const previousList = targetList.slice();
         targetList.push(activityName);
 
