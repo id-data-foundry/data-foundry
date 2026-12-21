@@ -143,8 +143,31 @@
     <input type="hidden" id="selectedDatasetId" name="datasetId">
 
     <div class="row">
+      <div class="col s12">
+        <h4>2. Configuration</h4>
+      </div>
+      <div class="col s12" id="import-buttons-section" style="margin-bottom: 1rem;">
+        <details id="import-buttons-details" class="card-panel grey lighten-5" style="padding: 0.65rem 1rem; margin: 0;">
+          <summary style="cursor: pointer; font-weight: 600;">Import activities from another dataset</summary>
+          <div class="row" style="margin-top: 0.5rem; margin-bottom: 0; display: flex; flex-wrap: wrap; align-items: center;">
+            <div class="col s12 m8">
+              <div class="input-field" style="margin-top: 0.75rem; margin-bottom: 0.5rem;">
+                <select id="import-dataset-select" onchange="document.getElementById('import-buttons-btn').disabled = !this.value;">
+                  <option value="">-- Select a dataset to import activities from --</option>
+                </select>
+                <label for="import-dataset-select">Source dataset</label>
+              </div>
+            </div>
+            <div class="col s12 m4">
+              <button type="button" id="import-buttons-btn" class="btn" onclick="importButtonsFromDataset()" disabled>Import activities</button>
+            </div>
+          </div>
+          <p id="import-feedback" class="grey-text text-darken-1" style="font-size: 0.85rem; margin: 0 0 0.25rem 0; display: none;"></p>
+        </details>
+      </div>
+
       <div class="col s12 m6">
-        <h4>2. Define direct event activities</h4>
+        <h5>Direct event activities</h5>
         <p>
           These are activities that occur at a specific point in time, without a duration. Examples include discrete actions like "Drinking Water," "Button Press," or "Feedback Submitted." Define names for these single, instantaneous events that you wish to log for the selected dataset.
         </p>
@@ -158,7 +181,7 @@
       </div>
 
       <div class="col s12 m6">
-        <h4>3. Define state activities</h4>
+        <h5>State activities</h5>
         <p>
           These activities represent a continuous state over a period, having both a start and an end time. Examples include prolonged actions like "Reading," "Working," or "Sleeping." Define names for these activities to track their duration within the selected dataset.
         </p>
@@ -186,7 +209,7 @@
 
   <div id="use-logger-section" class="row selected-dataset">
     <div class="col s12">
-      <h4>4. Use activity logger</h4>
+      <h4>3. Use activity logger</h4>
     </div>
     <div class="col s12 m6">
       <div id="participant-selector-group">
@@ -389,6 +412,137 @@
         }
     }
 
+    function parseActivityNames(str) {
+        return str ? str.split(',').map(s => s.trim()).filter(s => s.length > 0) : [];
+    }
+
+    function populateImportDatasetSelect(currentProjectId, currentDatasetId) {
+        const selectEl = document.getElementById('import-dataset-select');
+        const importBtn = document.getElementById('import-buttons-btn');
+        const feedbackEl = document.getElementById('import-feedback');
+        if (!selectEl) return;
+
+        selectEl.innerHTML = '<option value="">-- Select a dataset to import activities from --</option>';
+        if (importBtn) importBtn.disabled = true;
+        if (feedbackEl) {
+            feedbackEl.textContent = '';
+            feedbackEl.style.display = 'none';
+        }
+
+        const sameProjectOptions = [];
+        const otherProjectOptions = [];
+
+        for (const projId in projectsAndDatasets) {
+            const proj = projectsAndDatasets[projId];
+            if (!proj || !proj.datasets) continue;
+            for (const dsId in proj.datasets) {
+                const ds = proj.datasets[dsId];
+                if (!ds || String(ds.id) === String(currentDatasetId)) continue;
+                const dCount = parseActivityNames(ds.direct_event_activities).length;
+                const sCount = parseActivityNames(ds.state_event_activities).length;
+                if (dCount === 0 && sCount === 0) continue;
+
+                const option = document.createElement('option');
+                option.value = `${projId}:${dsId}`;
+                const counts = `${dCount} direct, ${sCount} state`;
+                if (String(projId) === String(currentProjectId)) {
+                    option.textContent = `${ds.name} (${counts})`;
+                    sameProjectOptions.push(option);
+                } else {
+                    option.textContent = `${proj.name} / ${ds.name} (${counts})`;
+                    otherProjectOptions.push(option);
+                }
+            }
+        }
+
+        if (sameProjectOptions.length > 0) {
+            const group = document.createElement('optgroup');
+            group.label = 'Same project';
+            sameProjectOptions.forEach(opt => group.appendChild(opt));
+            selectEl.appendChild(group);
+        }
+
+        if (otherProjectOptions.length > 0) {
+            const group = document.createElement('optgroup');
+            group.label = 'Other projects';
+            otherProjectOptions.forEach(opt => group.appendChild(opt));
+            selectEl.appendChild(group);
+        }
+
+        if (sameProjectOptions.length === 0 && otherProjectOptions.length === 0 && feedbackEl) {
+            feedbackEl.textContent = 'No other datasets with configured activities are available to import from.';
+            feedbackEl.style.display = 'block';
+        }
+
+        M.FormSelect.init(selectEl);
+
+        const detailsEl = document.getElementById('import-buttons-details');
+        if (detailsEl && currentSelectedDataset) {
+            const hasExistingButtons =
+                parseActivityNames(currentSelectedDataset.direct_event_activities).length > 0 ||
+                parseActivityNames(currentSelectedDataset.state_event_activities).length > 0;
+            detailsEl.open = !hasExistingButtons;
+        }
+    }
+
+    function importButtonsFromDataset() {
+        if (!currentSelectedDataset) return;
+        const selectEl = document.getElementById('import-dataset-select');
+        const feedbackEl = document.getElementById('import-feedback');
+        const value = selectEl ? selectEl.value : '';
+        if (!value) return;
+
+        const [srcProjectId, srcDatasetId] = value.split(':');
+        const srcProject = projectsAndDatasets[srcProjectId];
+        const srcDataset = srcProject && srcProject.datasets ? srcProject.datasets[srcDatasetId] : null;
+        if (!srcDataset) return;
+
+        const srcStyles = parseStyles(srcDataset.activity_button_styles);
+        const addedCounts = { direct: 0, state: 0 };
+        let skippedCount = 0;
+
+        for (const type of ['direct', 'state']) {
+            const key = `${type}_event_activities`;
+            const existing = parseActivityNames(currentSelectedDataset[key]);
+            const incoming = parseActivityNames(srcDataset[key]);
+
+            if (!currentStyles[type]) currentStyles[type] = {};
+
+            incoming.forEach(name => {
+                if (!existing.includes(name)) {
+                    existing.push(name);
+                    addedCounts[type]++;
+                    if (srcStyles[type] && srcStyles[type][name]) {
+                        currentStyles[type][name] = { ...srcStyles[type][name] };
+                    }
+                } else {
+                    skippedCount++;
+                }
+            });
+
+            currentSelectedDataset[key] = existing.join(',');
+            renderActivities(type, currentSelectedDataset[key]);
+        }
+
+        currentSelectedDataset.activity_button_styles = JSON.stringify(currentStyles);
+
+        if (addedCounts.direct > 0 || addedCounts.state > 0) {
+            saveActivities();
+            renderActivityTimeline(currentSelectedDataset.id);
+        }
+
+        if (feedbackEl) {
+            const totalAdded = addedCounts.direct + addedCounts.state;
+            if (totalAdded === 0) {
+                feedbackEl.textContent = `All activities from "${srcDataset.name}" are already present (${skippedCount} skipped).`;
+            } else {
+                const skipNote = skippedCount > 0 ? ` (${skippedCount} duplicate${skippedCount === 1 ? '' : 's'} skipped)` : '';
+                feedbackEl.textContent = `Imported ${addedCounts.direct} direct and ${addedCounts.state} state activit${totalAdded === 1 ? 'y' : 'ies'} from "${srcDataset.name}"${skipNote}.`;
+            }
+            feedbackEl.style.display = 'block';
+        }
+    }
+
     function loadDatasetDetails() {
         const projectSelect = document.getElementById('project-select');
         const datasetSelect = document.getElementById('dataset-select');
@@ -412,6 +566,7 @@
                 document.getElementById('selectedDatasetId').value = dataset.id;
                 renderActivities('direct', dataset.direct_event_activities);
                 renderActivities('state', dataset.state_event_activities);
+                populateImportDatasetSelect(selectedProjectId, dataset.id);
                 M.FormSelect.init(datasetSelect);
 
                 // Update form action with actual datasetId
