@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.0.2] - 2026-12-22
+### Added
+- Migrate the Activity Logger UI to Blades CSS with a responsive split Comments column and per-category add modals, plus CSRF/XSS hardening (`ActivityLoggerController`, `activityLogger.scala.html`) ([92ddf93](https://github.com/id-data-foundry/data-foundry/commit/92ddf93c92805f1e87f65eea41d2240342da85c6))
+- Add per-button emoji and color styling, activity button renaming in configuration, and timeline color/endpoint fixes in the Activity Logger ([b806733](https://github.com/id-data-foundry/data-foundry/commit/b8067331b118da6f79bda7bdac783bca5e20a3a9))
+- Show the last 5 recent events in a compact session history list in the Activity Logger ([3eeafa3](https://github.com/id-data-foundry/data-foundry/commit/3eeafa351f8ad5d7565400795611ff51846b209c))
+- Add a header `Stop all` button for active state activities in the Activity Logger ([d3f8730](https://github.com/id-data-foundry/data-foundry/commit/d3f87301d832d2d8c70a4a7a8a2754feef43281c))
+- Merge Activity Logger configuration sections and add a collapsible import-activities panel from other datasets ([c492d29](https://github.com/id-data-foundry/data-foundry/commit/c492d292b9faf2d88f516dbace63083ea8332e93))
+
+### Changed
+- Move the participant selector to the launch section of Activity Logger setup and hide it when the project has no participants ([9aa9c85](https://github.com/id-data-foundry/data-foundry/commit/9aa9c8539f801151d760e6ca947ac4180264756c))
+- Bump version to `1.0.2` in `build.sbt` and `StringUtils.VERSION`, and update `CITATION.cff` release date
+
+### Fixed
+- Connect state activity durations with rounded rules and endpoint dots in the Activity Logger timeline, scoping open intervals by participant and preserving short durations ([3f611b8](https://github.com/id-data-foundry/data-foundry/commit/3f611b8e40245859b59eae224defe2f2eeec6c53))
+- Reject prototype-polluting object keys (`__proto__`, `constructor`, `prototype`), cap activities at 30 per category, and harden inline JSON escaping in the Activity Logger ([27ac176](https://github.com/id-data-foundry/data-foundry/commit/27ac176cf0f3882ee5ccd67ac519557bb45aec2c))
+- Harden mobile `AudioContext` initialization, microphone track lifecycle handling, deferred upload timer, and viewport CSS fallbacks in the datalogger ([e0cb412](https://github.com/id-data-foundry/data-foundry/commit/e0cb4121d745d4b7aab3fb6d8a74d016514eccbb))
+
 ## [v1.0.1] - 2026-12-20
 ### Added
 - Add configurable instance label across landing, login, and footer views ([4cdd188](https://github.com/id-data-foundry/data-foundry/commit/4cdd1886d93ba0fa428358949a55734b6a6074d7))
@@ -1842,6 +1859,7 @@ Fixed: Improved text used in HostingTour ([42c6e02](https://gitlab.tue.nl/id-dep
 
 ---
 
+[v1.0.2]: https://github.com/id-data-foundry/data-foundry/compare/v1.0.1...v1.0.2
 [v1.0.1]: https://github.com/id-data-foundry/data-foundry/compare/v1.0.0...v1.0.1
 [v1.0.0]: https://github.com/id-data-foundry/data-foundry/compare/v1.0.0-rc3...v1.0.0
 [v1.0.0-rc3]: https://github.com/id-data-foundry/data-foundry/compare/v1.0.0-rc2...v1.0.0-rc3
