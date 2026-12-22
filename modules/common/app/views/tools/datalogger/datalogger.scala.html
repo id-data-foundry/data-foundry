@@ -86,6 +86,7 @@
     .logger-shell {
       display: flex;
       flex-direction: column;
+      height: 100%;
       height: 100dvh;
       width: 100%;
       box-sizing: border-box;
@@ -281,6 +282,10 @@
 
     .meter-ring {
       position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
       inset: 0;
       border-radius: 50%;
       border: 2px solid var(--logger-teal);
@@ -358,6 +363,10 @@
 
     .start-overlay {
       position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
       inset: 0;
       z-index: 1000;
       display: flex;
@@ -550,11 +559,14 @@
     let gravityState = null;
 
     let audioCtx = null;
+    let micSource = null;
+    let silentGain = null;
     let analyserNode = null;
     let audioBufferFloat = null;
     let audioBufferByte = null;
     let micStream = null;
     let micTimerId = null;
+    let uploadTimerId = null;
 
     let uiDirty = false;
     let uiRafScheduled = false;
@@ -648,6 +660,7 @@
       const now = Date.now();
       if (now - lastBtn1Ts < 150) return;
       lastBtn1Ts = now;
+      ensureAudioContextRunning();
       flashElement(btn1El, 'is-active', 350);
       sendData({ button1: 1, button2: 0 });
     });
@@ -657,6 +670,7 @@
       const now = Date.now();
       if (now - lastBtn2Ts < 150) return;
       lastBtn2Ts = now;
+      ensureAudioContextRunning();
       flashElement(btn2El, 'is-active', 350);
       sendData({ button1: 0, button2: 1 });
     });
@@ -682,6 +696,7 @@
     sliderInputEl.addEventListener('pointerdown', () => {
       sliderGestureActive = true;
       sliderSentInGesture = false;
+      ensureAudioContextRunning();
     });
 
     sliderInputEl.addEventListener('input', () => {
@@ -855,6 +870,42 @@
       }
     }
 
+    function ensureAudioContextRunning() {
+      if (audioCtx && audioCtx.state !== 'running' && audioCtx.state !== 'closed' && typeof audioCtx.resume === 'function') {
+        return audioCtx.resume().catch(() => {});
+      }
+      return Promise.resolve();
+    }
+
+    function cleanupMicrophone() {
+      if (micTimerId) {
+        window.clearInterval(micTimerId);
+        micTimerId = null;
+      }
+      if (micSource) {
+        try { micSource.disconnect(); } catch (_) {}
+        micSource = null;
+      }
+      if (analyserNode) {
+        try { analyserNode.disconnect(); } catch (_) {}
+        analyserNode = null;
+      }
+      if (silentGain) {
+        try { silentGain.disconnect(); } catch (_) {}
+        silentGain = null;
+      }
+      if (micStream && typeof micStream.getTracks === 'function') {
+        micStream.getTracks().forEach(t => t.stop());
+        micStream = null;
+      }
+      if (audioCtx) {
+        if (typeof audioCtx.close === 'function' && audioCtx.state !== 'closed') {
+          audioCtx.close().catch(() => {});
+        }
+        audioCtx = null;
+      }
+    }
+
     async function initMicrophone() {
       if (!window.isSecureContext) {
         soundCardEl.classList.add('is-unsupported');
@@ -878,19 +929,87 @@
         return;
       }
 
+      // Initiate AudioContext creation/resume and getUserMedia synchronously
+      // within the user click gesture (critical for Firefox for Android & iOS Safari).
+      let resumePromise = Promise.resolve();
       try {
-        if (!audioCtx) {
+        if (!audioCtx || audioCtx.state === 'closed') {
           audioCtx = new AudioCtx();
         }
         if (audioCtx.state !== 'running') {
-          await audioCtx.resume();
+          resumePromise = audioCtx.resume().catch(() => {});
+        }
+      } catch (err) {
+        console.error('AudioContext init error:', err);
+      }
+
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (!audioCtx || audioCtx.state === 'closed') {
+          audioCtx = new AudioCtx();
         }
 
-        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const source = audioCtx.createMediaStreamSource(micStream);
+        try {
+          micSource = audioCtx.createMediaStreamSource(micStream);
+        } catch (srcErr) {
+          // Firefox for Android can throw NotSupportedError if the pre-created AudioContext
+          // sample rate differs from the microphone stream (e.g., Bluetooth SCO / HAL mismatch).
+          if (srcErr && srcErr.name === 'NotSupportedError') {
+            if (typeof audioCtx.close === 'function' && audioCtx.state !== 'closed') {
+              audioCtx.close().catch(() => {});
+            }
+            const audioTrack = typeof micStream.getAudioTracks === 'function' ? micStream.getAudioTracks()[0] : null;
+            const trackRate = audioTrack && typeof audioTrack.getSettings === 'function'
+              ? audioTrack.getSettings().sampleRate
+              : undefined;
+            try {
+              audioCtx = trackRate ? new AudioCtx({ sampleRate: trackRate }) : new AudioCtx();
+            } catch (_) {
+              audioCtx = new AudioCtx();
+            }
+            micSource = audioCtx.createMediaStreamSource(micStream);
+          } else {
+            throw srcErr;
+          }
+        }
+
         analyserNode = audioCtx.createAnalyser();
         analyserNode.fftSize = 1024;
-        source.connect(analyserNode);
+        micSource.connect(analyserNode);
+
+        // Pull graph silently so mobile engines keep processing frames.
+        if (typeof audioCtx.createGain === 'function' && audioCtx.destination) {
+          silentGain = audioCtx.createGain();
+          silentGain.gain.value = 0;
+          analyserNode.connect(silentGain);
+          silentGain.connect(audioCtx.destination);
+        }
+
+        // Re-attempt resume after getUserMedia resolves (handles iOS 'interrupted'/'suspended'
+        // after native permission modals and recreated AudioContexts) without deadlocking UI.
+        const postConnectResume = ensureAudioContextRunning();
+        await Promise.race([
+          Promise.all([resumePromise, postConnectResume]),
+          postConnectResume,
+          new Promise(resolve => window.setTimeout(resolve, 1000))
+        ]);
+
+        // Detect OS-terminated microphone tracks (e.g., iOS backgrounding/screen lock).
+        if (typeof micStream.getAudioTracks === 'function') {
+          micStream.getAudioTracks().forEach(track => {
+            if (typeof track.addEventListener === 'function') {
+              track.addEventListener('ended', () => {
+                if (micTimerId) {
+                  window.clearInterval(micTimerId);
+                  micTimerId = null;
+                }
+                soundCardEl.classList.add('is-unsupported');
+                setPill(micStatusEl, 'Mic: Ended', 'error');
+                soundValueEl.textContent = 'Stream ended';
+              }, { once: true });
+            }
+          });
+        }
 
         soundCardEl.classList.remove('is-unsupported');
         setPill(micStatusEl, 'Mic: Active', 'active');
@@ -900,6 +1019,7 @@
           micTimerId = window.setInterval(sampleMicrophone, 100);
         }
       } catch (err) {
+        cleanupMicrophone();
         soundCardEl.classList.add('is-unsupported');
         const denied = err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
         setPill(micStatusEl, denied ? 'Mic: Denied' : 'Mic: Error', 'error');
@@ -908,8 +1028,31 @@
       }
     }
 
+    function startPeriodicUpload() {
+      if (uploadTimerId) {
+        return;
+      }
+      // Periodic 10-second sound & acceleration summary upload
+      uploadTimerId = window.setInterval(() => {
+        sendData({
+          acceleration: acceleration,
+          sound: volume,
+          button1: 0,
+          button2: 0
+        });
+
+        volume = 0;
+        acceleration = 0;
+        currentAccelInstant = 0;
+        flashElement(soundCardEl, 'is-upload-flash', 450);
+        flashElement(accelCardEl, 'is-upload-flash', 450);
+        scheduleMeterRender();
+      }, 10 * 1000);
+    }
+
     function dismissOverlay() {
       startOverlayEl.setAttribute('hidden', '');
+      startPeriodicUpload();
     }
 
     startSensorsBtn.addEventListener('click', async () => {
@@ -933,27 +1076,10 @@
     });
 
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && audioCtx && audioCtx.state === 'suspended') {
-        audioCtx.resume().catch(() => {});
+      if (!document.hidden) {
+        ensureAudioContextRunning();
       }
     });
-
-    // Periodic 10-second sound & acceleration summary upload
-    window.setInterval(() => {
-      sendData({
-        acceleration: acceleration,
-        sound: volume,
-        button1: 0,
-        button2: 0
-      });
-
-      volume = 0;
-      acceleration = 0;
-      currentAccelInstant = 0;
-      flashElement(soundCardEl, 'is-upload-flash', 450);
-      flashElement(accelCardEl, 'is-upload-flash', 450);
-      scheduleMeterRender();
-    }, 10 * 1000);
   </script>
 </body>
 </html>
